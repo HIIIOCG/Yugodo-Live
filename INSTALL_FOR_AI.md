@@ -6,7 +6,7 @@ This file is for AI assistants that can run commands on the user's PC (Claude Co
 
 The user usually says one sentence, such as "Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live". Do everything below from start to finish without asking further questions, except where a step says to ask. Talk to the user in their own language.
 
-Yugodo is HIIIO's real-time 3D avatar app. Its engine is `vrm-view`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
+Yugodo is HIIIO's real-time 3D avatar app. The main program is `yugodo.exe`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
 
 ## The whole flow
 
@@ -50,7 +50,7 @@ After that:
 
 - Never move the user's mouse or type on their keyboard, and never bring a window to the foreground. Always open Yugodo with `--focus off` (`start.ps1` does this by default).
 - Never bind ports 4191-4206 with any program to "check" them. To check a window, only use `GET http://127.0.0.1:<port>/api/window`.
-- Never close Yugodo / vrm-view windows the user already has open. The only exception is step 4, when the running executable is inside the folder you are installing to, and only after asking the user.
+- Never close Yugodo windows the user already has open. The only exception is step 4, when the running executable is inside the folder you are installing to, and only after asking the user.
 - Never touch files in `models\private\` (the user's own characters).
 - Never click "allow" on Windows prompts (SmartScreen, firewall, UAC) for the user. Tell them what to expect and let them decide.
 - Run the commands below in PowerShell. Read the output of every step; if something fails, stop and follow "When things go wrong".
@@ -122,10 +122,10 @@ if (Test-Path $sha) {
 
 ### 4. Unpack into the install folder
 
-First check whether `vrm-view.exe` from the install folder is running (a running file can't be overwritten):
+First check whether `yugodo.exe` from the install folder is running (a running file can't be overwritten):
 
 ```powershell
-Get-Process vrm-view -ErrorAction SilentlyContinue |
+Get-Process yugodo, vrm-view -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase) } |
     Select-Object Id, Path
 ```
@@ -160,7 +160,7 @@ Copy-Item (Join-Path $dest 'skill\*') $skillDir -Recurse -Force
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1')
 ```
 
-`start.ps1` runs `vrm-view.exe window --workspace default --focus off`, waits for the control API, and prints one line of JSON:
+`start.ps1` runs `yugodo.exe window --workspace default --focus off`, waits for the control API, and prints one line of JSON:
 
 ```json
 {"ok":true,"pid":1234,"port":4191,"url":"http://127.0.0.1:4191/","home":"...","model":"vroid-hairsample-female/HairSample_Female.vrm","workspace":"default","log":"..."}
@@ -215,7 +215,7 @@ Briefly, in the user's language:
 
 - Where Yugodo is installed (`$dest`) and that the window is open (port).
 - In your streaming software, pick Yugodo (for now: a window capture of the Yugodo window).
-- To open it again later: double-click `$dest\vrm-view.exe`, or ask the AI to "open Yugodo".
+- To open it again later: double-click `$dest\yugodo.exe`, or ask the AI to "open Yugodo".
 - Their own characters go in `$dest\models\private\`.
 - They can ask the AI to change the character, camera, lighting, or take screenshots (where the skill was installed; a new conversation is guaranteed to see a newly installed skill).
 - **Offer what they can try next, unasked.** End with 3 or 4 example sentences they can say, picked to fit what they just set up, for example: "zoom in on the face", "light her from the left", "add a gaming chair and have her sit on it", "show me what it looks like now", "undo that". Only offer things the skill / `features\README.md` actually supports. Do the same whenever the user asks "what can you do?" or seems unsure what to ask.
@@ -226,9 +226,9 @@ Briefly, in the user's language:
 
 | Problem | What to do |
 |---|---|
-| `start.ps1` returns `ok:false` with `error` `vrm-view exited...` | Read `log_tail` in the JSON (full log at `log`). Usually an old GPU driver or no DirectX 12 / Vulkan: tell the user to update their graphics driver. |
+| `start.ps1` returns `ok:false` with `error` `yugodo exited...` | Read `log_tail` in the JSON (full log at `log`). Usually an old GPU driver or no DirectX 12 / Vulkan: tell the user to update their graphics driver. |
 | `no "listening on" line` | Ports 4191-4206 are all in use. Ask the user to close some Yugodo windows and try again. Don't close them yourself. |
-| `Expand-Archive` says a file is in use | `vrm-view.exe` in the install folder is still running. Go back to step 4. |
+| `Expand-Archive` says a file is in use | `yugodo.exe` in the install folder is still running. Go back to step 4. |
 | Download fails | Tell the user the error message. They may need to allow network access, or give you a local copy of the zip. |
 | Windows SmartScreen blocks the executable | The executable isn't code-signed yet. Tell the user this is expected and let them decide whether to allow it. Don't click for them. |
 | iPhone tracking gets no data | Same Wi-Fi? Correct IP? Firewall allowed on private networks? If Windows marks the Wi-Fi as a "Public" network, the private-network rule doesn't apply. Check `http://127.0.0.1:<port>/signal`. |

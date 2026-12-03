@@ -51,9 +51,10 @@
     Say "安裝位置：$dest"
 
     # Something from this install still running? Then the files cannot be replaced.
-    $busy = @(Get-Process vrm-view, yugodo-mcp -ErrorAction SilentlyContinue |
+    # vrm-view: the window's file name in older packages.
+    $busy = @(Get-Process yugodo, vrm-view, yugodo-mcp -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -and $_.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase) })
-    $windowRunning = [bool]($busy | Where-Object { $_.ProcessName -eq 'vrm-view' })
+    $windowRunning = [bool]($busy | Where-Object { $_.ProcessName -in 'yugodo', 'vrm-view' })
 
     # 2. Download and check -------------------------------------------------------
     $pkg = if ($env:YUGODO_PACKAGE) { $env:YUGODO_PACKAGE } else { $releaseUrl }
@@ -123,6 +124,8 @@
             try { Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force } catch {
                 return Finish "解壓縮失敗：$($_.Exception.Message)。如果有 Yugodo 視窗或 AI App 開著，請關掉後再貼一次。"
             }
+            # Older packages named the window vrm-view.exe: remove it so only yugodo.exe is left.
+            Remove-Item -LiteralPath (Join-Path $dest 'vrm-view.exe') -Force -ErrorAction SilentlyContinue
             Say '已解壓'
         }
         if (Test-Path $versionFile) { $result.version = [string](Get-Content $versionFile | Select-Object -Skip 1 -First 1) }
@@ -179,7 +182,7 @@
         } else {
             $result.window = $s
             $why = if ($s -and $s.error) { $s.error } else { "start.ps1: $line" }
-            return Finish "Yugodo 裝好了，但視窗沒有開起來（$why）。常見原因是顯示卡驅動太舊，請更新顯示卡驅動後，連按兩下 $dest\vrm-view.exe。"
+            return Finish "Yugodo 裝好了，但視窗沒有開起來（$why）。常見原因是顯示卡驅動太舊，請更新顯示卡驅動後，連按兩下 $dest\yugodo.exe。"
         }
     }
     $result.window = $window
@@ -204,7 +207,7 @@
     }
     foreach ($f in $failed) { Write-Host "  $($names[$f.app]) 登記失敗：$($f.error)" -ForegroundColor Yellow }
     Write-Host "  自己的角色檔（.vrm）放進：$dest\models\private\"
-    Write-Host "  之後要再開：連按兩下 $dest\vrm-view.exe"
-    Write-Host '  直播軟體（OBS）：先加「視窗擷取」選 vrm-view.exe 的視窗（虛擬攝影機輸出之後的版本會有）。'
+    Write-Host "  之後要再開：連按兩下 $dest\yugodo.exe"
+    Write-Host '  直播軟體（OBS）：先加「視窗擷取」選 yugodo.exe 的視窗（虛擬攝影機輸出之後的版本會有）。'
     Finish $null
 }
