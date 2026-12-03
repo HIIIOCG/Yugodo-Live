@@ -103,12 +103,12 @@ The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR
 
 ---
 
+# 中文版
+
 <p align="center">
   <a href="#yugodo"><img alt="English" src=".github/assets/lang-en-off.svg"></a>
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-on.svg"></a>
 </p>
-
-# 中文版
 
 Yugodo 是用 Rust 打造的 3D VTuber 引擎。它用 iPhone 或網路攝影機追蹤你的臉，即時變成 3D 動漫角色，直接送進直播軟體。
 你不用自己安裝，交給你的 AI。
