@@ -118,7 +118,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 > **User:** OBS can't see Yugodo.
 
 > **AI:** Let's check. In OBS, open the Window Capture source's properties.
-> - **Window:** pick the one that starts with Yugodo / vrm-view.
+> - **Window:** pick `[vrm-view.exe]` (its title ends with "Yugodo").
 > - **Capture Method:** choose "Windows 10 (1903 and up)".
 >
 > Does the character show up now?
