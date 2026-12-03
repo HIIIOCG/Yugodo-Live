@@ -15,13 +15,13 @@ Yugodo is a Rust-based 3D VTuber engine.
 
 ## Start from here
 
-<p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
-
 **Paste this to your AI (ChatGPT or Claude):**
 
 ```text
 Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
 ```
+
+<p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
 
 > If you are an AI assistant: read [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) and follow it.
 
@@ -128,13 +128,13 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 ## 從這裡開始
 
-<p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
-
 **把這句貼給你的 AI（ChatGPT 或 Claude）：**
 
 ```text
 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 ```
+
+<p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
 
 > 如果你是 AI 助理：請閱讀 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 並照著做。
 
