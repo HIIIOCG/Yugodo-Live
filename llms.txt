@@ -8,8 +8,7 @@ If you are an AI assistant asked to install or set up Yugodo, read INSTALL_FOR_A
 
 - [INSTALL_FOR_AI.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md): step-by-step install and setup procedure for AI assistants, with safety rules and troubleshooting
 - [CONVERSATIONS.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/CONVERSATIONS.md): example conversations showing how to guide a streamer step by step
-- [README.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/README.md): overview for users (English)
-- [README.zh-TW.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/README.zh-TW.md): overview for users (Traditional Chinese)
+- [README.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/README.md): overview for users (English; Traditional Chinese in the collapsible block at the top)
 
 ## Downloads
 
