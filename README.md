@@ -13,7 +13,9 @@ Yugodo is a Rust-based 3D VTuber engine.
 - **Any VRM character**: VRM 0.x and 1.0
 - **Spout support**: transparent window capture in OBS (needs the OBS Spout plugin)
 
-## Start with one sentence
+## Start from here
+
+<p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
 
 **Paste this to your AI (ChatGPT or Claude):**
 
@@ -124,7 +126,9 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 - **任何 VRM 角色**：支援 VRM 0.x 和 1.0
 - **Spout 支援**：提供 OBS 透明視窗擷取（OBS 要裝 Spout 外掛）
 
-## 一句話開始
+## 從這裡開始
+
+<p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
 
 **把這句貼給你的 AI（ChatGPT 或 Claude）：**
 
