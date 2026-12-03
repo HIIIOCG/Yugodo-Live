@@ -7,11 +7,13 @@
 
 Yugodo is a Rust-based 3D VTuber engine.
 
-- **Motion capture**: face tracking from your iPhone (found automatically on the same Wi-Fi) or webcam, plus VMC input
-- **Your AI does everything**: install, characters, camera, lighting, tracking and the stream picture, and it can add new features
-- **Performance you won't believe**: 1,000 characters and 27 million triangles on screen at 60 FPS (RTX 5080)
-- **Any VRM character**: VRM 0.x and 1.0
-- **Spout support**: transparent window capture in OBS (needs the OBS Spout plugin)
+<table>
+  <tr><td><b>Motion capture</b></td><td>iPhone (found automatically on your Wi-Fi), webcam or VMC</td></tr>
+  <tr><td><b>Your AI does everything</b></td><td>Install, characters, camera, lighting, tracking, stream picture. It can add new features too.</td></tr>
+  <tr><td><b>Performance you won't believe</b></td><td>1,000 characters, 27 million triangles, 60 FPS (RTX 5080)</td></tr>
+  <tr><td><b>Any VRM character</b></td><td>VRM 0.x and 1.0</td></tr>
+  <tr><td><b>Spout support</b></td><td>Transparent window capture in OBS (needs the OBS Spout plugin)</td></tr>
+</table>
 
 ## Start from here
 
@@ -120,11 +122,13 @@ The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR
 
 Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
-- **捕捉動作**：iPhone（同一個 Wi-Fi 自動找到）或 webcam 追蹤臉部，也能接 VMC
-- **AI 幫你操作全部**：安裝、換角色、調鏡頭和燈光、接追蹤、準備直播畫面，還能新增更多功能
-- **你無法想像的高效能**：1,000 個角色、2,700 萬個三角形同時在畫面上，維持 60 FPS（RTX 5080）
-- **任何 VRM 角色**：支援 VRM 0.x 和 1.0
-- **Spout 支援**：提供 OBS 透明視窗擷取（OBS 要裝 Spout 外掛）
+<table>
+  <tr><td><b>捕捉動作</b></td><td>iPhone（同一個 Wi-Fi 自動找到）、webcam 或 VMC</td></tr>
+  <tr><td><b>AI 幫你操作全部</b></td><td>安裝、換角色、鏡頭、燈光、追蹤、直播畫面，還能新增更多功能</td></tr>
+  <tr><td><b>你無法想像的高效能</b></td><td>1,000 個角色、2,700 萬個三角形、60 FPS（RTX 5080）</td></tr>
+  <tr><td><b>任何 VRM 角色</b></td><td>VRM 0.x 和 1.0</td></tr>
+  <tr><td><b>Spout 支援</b></td><td>提供 OBS 透明視窗擷取（OBS 要裝 Spout 外掛）</td></tr>
+</table>
 
 ## 從這裡開始
 
