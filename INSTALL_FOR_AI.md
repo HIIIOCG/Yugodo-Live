@@ -1,0 +1,233 @@
+<!-- Source of truth: tools/yugodo-install/install.md in the dev repo (HIIIOCG/Yugodo-Live-dev). Keep this file in sync with it. -->
+
+# Installing and setting up Yugodo (instructions for AI assistants)
+
+This file is for AI assistants that can run commands on the user's PC (Claude Code, the Claude desktop app in Code / Cowork, Codex, the ChatGPT desktop app, and similar).
+
+The user usually says one sentence, such as "Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live". Do everything below from start to finish without asking further questions, except where a step says to ask. Talk to the user in their own language.
+
+Yugodo is HIIIO's real-time 3D avatar app. Its engine is `vrm-view`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
+
+## The whole flow
+
+1. **Find an existing install or window** (step 1). If Yugodo is already installed and open, reuse it.
+2. **Install** (steps 2-5): check the PC, download, verify, unpack, install the skill.
+3. **Open the window** (step 6) and confirm it responds (step 7).
+4. **Character** (step 8): keep the bundled sample, or load the user's own `.vrm`.
+5. **Face tracking** (step 9): iPhone (iFacialMocap / Facemotion3d), webcam, or VMC.
+6. **Output** (step 10): get the picture into the user's streaming software.
+7. **Verify with a screenshot** (step 11): grab a frame and look at it.
+8. **Report** (step 12): tell the user where Yugodo is and to pick Yugodo in their streaming software.
+
+**Never start the stream, and never ask for or handle the user's stream key.** Stop once the picture is ready.
+
+How to talk to the user along the way (short steps, plain words, what to ask, what to decline): see [CONVERSATIONS.md](CONVERSATIONS.md).
+
+## If you cannot run commands
+
+If you are in a plain web chat (claude.ai, chatgpt.com, or any AI without access to the user's PC), you cannot do this yourself. Give the user one PowerShell line to paste into PowerShell on their Windows PC, explain in one sentence what it does, and ask them to tell you what it printed.
+
+Ask them to open PowerShell (press the Windows key, type PowerShell, press Enter), paste this line and press Enter:
+
+```powershell
+irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
+```
+
+It downloads the latest release, checks it, installs it to `%LOCALAPPDATA%\Yugodo`, registers Yugodo with the Claude desktop app, Codex / ChatGPT desktop app and Claude Code when they are installed, opens the window, and prints a short summary plus a line starting with `YUGODO_RESULT`. Nothing needs administrator rights.
+
+After that:
+
+- **Desktop AI apps** (Claude desktop, ChatGPT desktop): the user fully quits the app (Claude: right-click its tray icon, then Quit) and opens it again. In a new chat the AI can operate Yugodo directly ("zoom in", "change my character").
+- **Web chats only** (claude.ai, chatgpt.com): to let you operate Yugodo from the browser, the user runs this once in PowerShell. It prints a connector URL:
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Yugodo\web-chat.ps1"
+  ```
+
+  Then: claude.ai, Settings, Connectors, Add custom connector, paste the URL, no sign-in. ChatGPT: a workspace admin must allow Developer mode first; then add a connector with the URL and "No authentication". Tell the user the URL works like a key and must not be shared. `web-chat.ps1 -Rotate` makes a new URL, `-Stop` turns it off, `-Revoke` removes it.
+
+## Rules
+
+- Never move the user's mouse or type on their keyboard, and never bring a window to the foreground. Always open Yugodo with `--focus off` (`start.ps1` does this by default).
+- Never bind ports 4191-4206 with any program to "check" them. To check a window, only use `GET http://127.0.0.1:<port>/api/window`.
+- Never close Yugodo / vrm-view windows the user already has open. The only exception is step 4, when the running executable is inside the folder you are installing to, and only after asking the user.
+- Never touch files in `models\private\` (the user's own characters).
+- Never click "allow" on Windows prompts (SmartScreen, firewall, UAC) for the user. Tell them what to expect and let them decide.
+- Run the commands below in PowerShell. Read the output of every step; if something fails, stop and follow "When things go wrong".
+
+## Parameters (environment variables; defaults apply when unset)
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `YUGODO_PACKAGE` | Where the package is: a local path or an `https://` URL | `https://github.com/HIIIOCG/Yugodo-Live/releases/latest/download/Yugodo-windows-x64.zip` |
+| `YUGODO_HOME` | Install folder | `%LOCALAPPDATA%\Yugodo` |
+| `YUGODO_SKILL_DIR` | Where to install the skill (usage instructions for AI) | Claude Code: `%USERPROFILE%\.claude\skills\yugodo`; Codex: `%USERPROFILE%\.codex\skills\yugodo` |
+
+## Steps
+
+### 1. Look for an existing install and open windows
+
+```powershell
+$dest = if ($env:YUGODO_HOME) { $env:YUGODO_HOME } else { Join-Path $env:LOCALAPPDATA 'Yugodo' }
+if (Test-Path (Join-Path $dest 'VERSION.txt')) { "installed: $dest"; Get-Content (Join-Path $dest 'VERSION.txt') } else { 'not installed' }
+4191..4206 | ForEach-Object {
+  try { $w = Invoke-RestMethod -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "window port=$_ pid=$($w.pid) model=$($w.model)" } catch {}
+}
+```
+
+- A window is already open: skip to step 8 and use it. If there are several, ask the user which one to use (describe them by `model` or `title`).
+- Installed but no window: skip to step 6.
+- Not installed: continue with step 2.
+
+### 2. Check the PC
+
+```powershell
+[Environment]::OSVersion.VersionString
+[Environment]::Is64BitOperatingSystem
+$PSVersionTable.PSVersion.ToString()
+```
+
+- It must be 64-bit Windows 10 or 11. Otherwise stop and tell the user: only Windows is available for now; macOS is planned.
+- A GPU with DirectX 12 or Vulkan is required (almost every recent PC has one).
+
+### 3. Download and verify the package
+
+```powershell
+$pkg  = if ($env:YUGODO_PACKAGE) { $env:YUGODO_PACKAGE } else { 'https://github.com/HIIIOCG/Yugodo-Live/releases/latest/download/Yugodo-windows-x64.zip' }
+$work = Join-Path $env:TEMP ("yugodo-install-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $work | Out-Null
+if ($pkg -match '^https?://') {
+    $zip = Join-Path $work 'Yugodo-windows-x64.zip'
+    Invoke-WebRequest -UseBasicParsing $pkg -OutFile $zip
+    try { Invoke-WebRequest -UseBasicParsing "$pkg.sha256" -OutFile "$zip.sha256" } catch { 'no .sha256 found online' }
+} else {
+    $zip = (Resolve-Path $pkg).Path
+}
+"package: $zip"; "install to: $dest"
+```
+
+If a `.sha256` file exists next to the zip, compare it:
+
+```powershell
+$sha = "$zip.sha256"
+if (Test-Path $sha) {
+    $want = ((Get-Content $sha -TotalCount 1) -split '\s+')[0].ToLower()
+    $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+    if ($want -ne $got) { throw "sha256 mismatch: $got (expected $want)" } else { 'sha256 ok' }
+}
+```
+
+- A mismatch means the download is broken or not the official file. Stop and tell the user; do not install it.
+- The package can't be found: stop and ask the user where the zip is (or to set `YUGODO_PACKAGE`).
+
+### 4. Unpack into the install folder
+
+First check whether `vrm-view.exe` from the install folder is running (a running file can't be overwritten):
+
+```powershell
+Get-Process vrm-view -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase) } |
+    Select-Object Id, Path
+```
+
+- Something is listed: ask the user whether you may close it (it may have unsaved changes). Only if they agree, send `POST http://127.0.0.1:<port>/api/window/close` so the window itself asks them whether to save. If they don't agree, stop.
+- Nothing listed: unpack. An old install is overwritten, but `models\private\`, the user's own files in workspace folders, and `preferences.json` are not in the zip and are kept.
+
+```powershell
+New-Item -ItemType Directory -Force $dest | Out-Null
+Expand-Archive -Path $zip -DestinationPath $dest -Force
+Get-Content (Join-Path $dest 'VERSION.txt')
+```
+
+### 5. Install the skill
+
+`skill\SKILL.md` in the package tells AI assistants how to operate Yugodo afterwards (control API, camera, lighting, characters). Copy it to where your AI tool reads skills:
+
+```powershell
+$skillDir = if ($env:YUGODO_SKILL_DIR) { $env:YUGODO_SKILL_DIR } else { Join-Path $env:USERPROFILE '.claude\skills\yugodo' }
+New-Item -ItemType Directory -Force $skillDir | Out-Null
+Copy-Item (Join-Path $dest 'skill\*') $skillDir -Recurse -Force
+"skill: $skillDir"
+```
+
+- If you are Codex and `YUGODO_SKILL_DIR` is not set, use `%USERPROFILE%\.codex\skills\yugodo` instead.
+- If this step fails, the app still works. Note it and tell the user at the end.
+- Read `$dest\skill\SKILL.md` yourself now: the later steps use the control API it describes.
+
+### 6. Open the window
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1')
+```
+
+`start.ps1` runs `vrm-view.exe window --workspace default --focus off`, waits for the control API, and prints one line of JSON:
+
+```json
+{"ok":true,"pid":1234,"port":4191,"url":"http://127.0.0.1:4191/","home":"...","model":"vroid-hairsample-female/HairSample_Female.vrm","workspace":"default","log":"..."}
+```
+
+- Success means exit code 0 and `"ok": true`. Remember `pid` and `port`.
+- If port 4191 is already used by another window, the new window takes the next free port (up to 4206). Always use the `port` from the JSON.
+
+### 7. Confirm it responds
+
+```powershell
+$w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:<port>/api/window"
+"open=$($w.open) pid=$($w.pid) port=$($w.port) model=$($w.model) fps=$($w.fps)"
+```
+
+It is installed when `open` is `True` and `pid` matches step 6. Clean up: `Remove-Item -Recurse -Force $work`.
+
+### 8. Character
+
+- The bundled sample character (HairSample_Female, CC0) is loaded by default. Keep it unless the user has their own.
+- If the user has their own `.vrm`, ask for the file path, then `POST /api/window/model/import?path=<full path>&row=<row>`. List available models with `GET /api/models` and switch with `POST /api/window/model?name=<name>`.
+- Frame the shot for streaming, for example `POST /api/window/view?preset=face` or `preset=body`.
+
+### 9. Face tracking
+
+Ask the user which they have: an iPhone with iFacialMocap or Facemotion3d (best quality), a webcam, or another app that sends VMC.
+
+- Use the control API in `SKILL.md` if it covers tracking. If it doesn't, guide the user through the **Face** card in the character row of the Yugodo window; don't click it for them.
+- **iPhone (iFacialMocap / Facemotion3d):** the user installs the app from the App Store, puts the phone on the same Wi-Fi as the PC, and reads the phone's IP address in the app. In the Face card, choose "iPhone: iFacialMocap / Facemotion3d", enter that IP, and connect. Data arrives on UDP 49983. Windows Firewall will ask the first time: tell the user to allow it on **private networks**. Facemotion3d must be in its iFacialMocap-compatible mode.
+- **VMC** (VSeeFace, Warudo, VMagicMirror, etc.): choose "VMC receive" (port 39539). If the sender is on another device, turn on LAN in the card.
+- **Webcam:** choose the camera in the card and start it.
+- To check whether data is arriving, open `http://127.0.0.1:<port>/signal` in a browser (read-only diagnostics).
+- iPhone pairing by QR code is coming in v1 and is not available yet.
+
+### 10. Output to the streaming software
+
+- Virtual camera / Spout output is coming in v1 and is not available yet. Don't tell the user it exists.
+- For now: tell the user to add a **Window Capture** source in their streaming software (for example OBS) and select the Yugodo window.
+- Don't change the user's streaming software settings, scenes or stream key.
+
+### 11. Verify with a screenshot
+
+```powershell
+Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:<port>/api/window/frame.png" -OutFile "$env:TEMP\yugodo-frame.png"
+```
+
+Look at the image: the character should be visible and framed, and, if tracking is connected, `GET /api/window` should show tracking data. Fix what is wrong before reporting.
+
+### 12. Tell the user
+
+Briefly, in the user's language:
+
+- Where Yugodo is installed (`$dest`) and that the window is open (port).
+- In your streaming software, pick Yugodo (for now: a window capture of the Yugodo window).
+- To open it again later: double-click `$dest\vrm-view.exe`, or ask the AI to "open Yugodo".
+- Their own characters go in `$dest\models\private\`.
+- They can ask the AI to change the character, camera, lighting, or take screenshots (where the skill was installed; a new conversation is guaranteed to see a newly installed skill).
+- Anything that did not succeed (for example the skill was not installed), stated honestly.
+- That you did not start the stream; they go live themselves when ready.
+
+## When things go wrong
+
+| Problem | What to do |
+|---|---|
+| `start.ps1` returns `ok:false` with `error` `vrm-view exited...` | Read `log_tail` in the JSON (full log at `log`). Usually an old GPU driver or no DirectX 12 / Vulkan: tell the user to update their graphics driver. |
+| `no "listening on" line` | Ports 4191-4206 are all in use. Ask the user to close some Yugodo windows and try again. Don't close them yourself. |
+| `Expand-Archive` says a file is in use | `vrm-view.exe` in the install folder is still running. Go back to step 4. |
+| Download fails | Tell the user the error message. They may need to allow network access, or give you a local copy of the zip. |
+| Windows SmartScreen blocks the executable | The executable isn't code-signed yet. Tell the user this is expected and let them decide whether to allow it. Don't click for them. |
+| iPhone tracking gets no data | Same Wi-Fi? Correct IP? Firewall allowed on private networks? If Windows marks the Wi-Fi as a "Public" network, the private-network rule doesn't apply. Check `http://127.0.0.1:<port>/signal`. |
