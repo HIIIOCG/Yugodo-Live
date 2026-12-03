@@ -21,9 +21,7 @@ Yugodo is a Rust-based 3D VTuber engine.
   <tr><td><b>Spout</b></td><td>Transparent capture in OBS</td></tr>
 </table>
 
-## Start from here
-
-**Paste this to your AI (ChatGPT or Claude):**
+## Install: paste this into your AI chat (ChatGPT or Claude)
 
 ```text
 Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
@@ -122,9 +120,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
   <tr><td><b>Spout</b></td><td>OBS 透明擷取</td></tr>
 </table>
 
-## 從這裡開始
-
-**把這句貼給你的 AI（ChatGPT 或 Claude）：**
+## 安裝：把這段文字貼到你的 AI 對話（ChatGPT 或 Claude）
 
 ```text
 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
