@@ -125,7 +125,7 @@
             }
             Say '已解壓'
         }
-        if (Test-Path $versionFile) { $result.version = [string](Get-Content $versionFile | Select-Object -Skip 1 -First 1)  # plain string: Get-Content adds PS properties that ConvertTo-Json would dump }
+        if (Test-Path $versionFile) { $result.version = [string](Get-Content $versionFile | Select-Object -Skip 1 -First 1) }
     } finally {
         Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     }
