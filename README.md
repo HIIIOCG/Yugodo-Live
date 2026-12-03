@@ -1,5 +1,6 @@
+<a name="english"></a>
 <p align="center">
-  <a href="#readme"><img alt="English" src=".github/assets/lang-en-on.svg"></a>
+  <a href="#english"><img alt="English" src=".github/assets/lang-en-on.svg"></a>
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-off.svg"></a>
 </p>
 
@@ -107,7 +108,7 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
 # 中文版
 
 <p align="center">
-  <a href="#readme"><img alt="English" src=".github/assets/lang-en-off.svg"></a>
+  <a href="#english"><img alt="English" src=".github/assets/lang-en-off.svg"></a>
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-on.svg"></a>
 </p>
 
