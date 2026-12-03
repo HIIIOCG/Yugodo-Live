@@ -1,9 +1,14 @@
 <p align="center">
-  <a href="#yugodo"><img alt="English" src=".github/assets/lang-en-on.svg"></a>
+  <a href="#readme"><img alt="English" src=".github/assets/lang-en-on.svg"></a>
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-off.svg"></a>
 </p>
 
-# Yugodo
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.png">
+    <img alt="Yugodo Live" src=".github/assets/logo-light.png" width="420">
+  </picture>
+</h1>
 
 Yugodo is a Rust-based 3D VTuber engine.
 
@@ -59,24 +64,6 @@ When it's installed, your AI tells you what you can try:
 >
 > Where would you like to start?
 
-> **You:** Capture more motion
-
-> **AI:** Which kind of tracking?
-> - **iPhone** – the most detailed: blinks, mouth shapes and expressions. Install iFacialMocap on the phone and put it on the same Wi-Fi as this PC
-> - **Webcam** – nothing to install, just plug it into your PC
->
-> Pick one and I'll connect it.
-
-> **You:** iPhone
-
-> **AI:** OK, three steps:
-> - **Install the app** – install iFacialMocap on your iPhone
-> - **Same Wi-Fi** – connect the phone and this PC to the same network
-> - **Open the app** – that's all, I'll find your phone automatically
->
-> If Windows asks about the firewall, tick "Private networks" and click "Allow".
-> Tell me when it's connected.
-
 Just answer in your own words. More example conversations: [CONVERSATIONS.md](CONVERSATIONS.md).
 
 ## Status: early release
@@ -106,6 +93,10 @@ Coming in v1 (being built now):
 
 The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Example conversations for guiding users are in [CONVERSATIONS.md](CONVERSATIONS.md). A short index is in [llms.txt](llms.txt).
 
+## Made by HIIIO
+
+Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-live/). Questions and bug reports: [support@hiiiodigital.com](mailto:support@hiiiodigital.com), or open an [issue](https://github.com/HIIIOCG/Yugodo-Live/issues).
+
 ## Credits
 
 - Bundled sample character: **HairSample_Female** by the VRoid Project (pixiv Inc.), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Sources: [OpenGameArt "VRoid Studio CC0 models"](https://opengameart.org/content/vroid-studio-cc0-models), [pixiv VRoid help article](https://vroid.pixiv.help/hc/ja/articles/4402614652569).
@@ -116,7 +107,7 @@ The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR
 # 中文版
 
 <p align="center">
-  <a href="#yugodo"><img alt="English" src=".github/assets/lang-en-off.svg"></a>
+  <a href="#readme"><img alt="English" src=".github/assets/lang-en-off.svg"></a>
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-on.svg"></a>
 </p>
 
@@ -174,24 +165,6 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 >
 > 想從哪個開始？
 
-> **你：** 捕捉更多動作
-
-> **AI：** 好，你想用哪一種追蹤？
-> - **iPhone** － 追得最細，眨眼、嘴型、表情都抓得到。手機要裝 iFacialMocap，並和電腦連同一個 Wi-Fi
-> - **Webcam** － 不用裝東西，接上電腦就能用
->
-> 選一個，我幫你接好。
-
-> **你：** iPhone
-
-> **AI：** 好，三個步驟：
-> - **裝 App** － 在 iPhone 上安裝 iFacialMocap
-> - **連同一個 Wi-Fi** － 手機和這台電腦連同一個網路
-> - **打開 App** － 打開就好，我會自動找到你的手機
->
-> 如果 Windows 跳出防火牆的詢問，請勾「私人網路」，再按「允許」。
-> 連上之後跟我說一聲。
-
 用你自己的話回答就好。更多對話範例：[CONVERSATIONS.md](CONVERSATIONS.md)。
 
 ## 目前狀態：早期版本
@@ -220,6 +193,10 @@ v1 會加入（正在做）：
 ## 給 AI 助理
 
 完整步驟、安全規則和出問題時的處理寫在 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md)（英文），引導使用者的範例對話在 [CONVERSATIONS.md](CONVERSATIONS.md)。簡短索引在 [llms.txt](llms.txt)。
+
+## HIIIO 製作
+
+Yugodo Live 由 [HIIIO Digital](https://hiiiodigital.com/products/yugodo-live/) 製作。有問題或要回報錯誤：[support@hiiiodigital.com](mailto:support@hiiiodigital.com)，或開一個 [issue](https://github.com/HIIIOCG/Yugodo-Live/issues)。
 
 ## 致謝
 
