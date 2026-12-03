@@ -79,9 +79,29 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 > **AI:** 好，已經換成 mia 了。*(截圖)* 要把鏡頭拉近到上半身嗎？
 
-> **User:** Make the lighting warmer and zoom in a bit.
+> **User:** Light her from the left and zoom in a bit.
 
-> **AI:** Done: warmer light and a closer camera. *(screenshot)* Want me to save this as your default?
+> **AI:** Done: light from the left and a closer camera. *(screenshot)* To keep it as your default, press **Ctrl+S** in the Yugodo window.
+
+> **User:** 我要直播的時候有一把電競椅，角色坐在上面，跟著身體轉
+
+> **AI:** 好，做好了：電競椅放在角色後面，她坐上去了，你的頭和身體轉的時候椅子會跟著轉。我也檢查過坐姿和轉到兩邊，身體都沒有陷進椅子。*(截圖)*
+> 右邊卡片上有「轉向」「跟著身體轉」「坐的高度」「坐的前後」幾個旋鈕可以自己調。要留下來請在視窗按 **Ctrl+S**。
+
+---
+
+## 4b. When the user doesn't know what to ask
+
+> **User:** What can you do with Yugodo?
+
+> **AI:** A few things you can just say:
+> - "Zoom in on the face" or "show the whole body"
+> - "Light her from the left, a bit higher"
+> - "Add a gaming chair and have her sit on it"
+> - "Use my own character" (tell me where the `.vrm` file is)
+> - "Show me what it looks like now", and "undo that" if you don't like a change
+>
+> Want to try one?
 
 ---
 

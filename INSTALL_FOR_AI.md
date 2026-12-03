@@ -218,6 +218,7 @@ Briefly, in the user's language:
 - To open it again later: double-click `$dest\vrm-view.exe`, or ask the AI to "open Yugodo".
 - Their own characters go in `$dest\models\private\`.
 - They can ask the AI to change the character, camera, lighting, or take screenshots (where the skill was installed; a new conversation is guaranteed to see a newly installed skill).
+- **Offer what they can try next, unasked.** End with 3 or 4 example sentences they can say, picked to fit what they just set up, for example: "zoom in on the face", "light her from the left", "add a gaming chair and have her sit on it", "show me what it looks like now", "undo that". Only offer things the skill / `features\README.md` actually supports. Do the same whenever the user asks "what can you do?" or seems unsure what to ask.
 - Anything that did not succeed (for example the skill was not installed), stated honestly.
 - That you did not start the stream; they go live themselves when ready.
 

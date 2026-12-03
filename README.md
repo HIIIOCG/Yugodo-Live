@@ -34,6 +34,25 @@ It stops there. It never starts your stream, and you never need to give it your 
 - Install iFacialMocap (or Facemotion3d) on your iPhone, and keep the phone on the same Wi-Fi as your PC.
 - Add Yugodo as a source in your streaming software (OBS, etc.).
 
+## After setup: just ask
+
+Once Yugodo is installed, keep talking to your AI in plain words. Some things you can say:
+
+| You say | What happens |
+|---|---|
+| "Use my own character, it's `mia.vrm` on my desktop." | Your VRM character replaces the sample. |
+| "Zoom in on the face." / "Show the whole body." | The camera reframes the shot. |
+| "Light her from the left, a bit higher." | The light moves, and the AI sends you a screenshot to check. |
+| "Freeze her animation." / "Let her move again." | The character holds still, or goes back to idling. |
+| "Add a gaming chair and have her sit on it, turning with her body." | The AI builds the chair, seats the character, and checks that she doesn't sink into it. |
+| "Put a desk lamp next to her." | A new prop appears in the scene. |
+| "Show me what it looks like now." | The AI takes a screenshot of the Yugodo window. |
+| "Undo that." | The last change is reverted. |
+| "Open Yugodo, I'm going live." | The window opens with the setup you last saved (Ctrl+S in the Yugodo window). |
+
+Not sure what to ask? Say **"What can you do with Yugodo?"** and your AI will suggest a few ideas.
+More example conversations: [CONVERSATIONS.md](CONVERSATIONS.md).
+
 ## Status: early release
 
 Works now:
