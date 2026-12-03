@@ -23,8 +23,6 @@ Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-
 
 <p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
 
-> If you are an AI assistant: read [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) and follow it.
-
 ## What your AI will do
 
 1. Download and install Yugodo (or find the copy you already have).
@@ -35,6 +33,8 @@ Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-
 6. Take a screenshot to check, then tell you what to pick in your streaming software.
 
 It stops there. It never starts your stream, and you never need to give it your stream key.
+
+> If you are an AI assistant: read [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) and follow it.
 
 ## What you may need to do yourself
 
@@ -136,8 +136,6 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 <p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
 
-> 如果你是 AI 助理：請閱讀 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 並照著做。
-
 ## AI 會幫你做的事
 
 1. 下載並安裝 Yugodo（已經裝過就直接用）。
@@ -148,6 +146,8 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 6. 截一張圖確認，再告訴你在直播軟體裡要選哪個來源。
 
 做到這裡就停。它不會幫你開播，你也不需要把串流金鑰給它。
+
+> 如果你是 AI 助理：請閱讀 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 並照著做。
 
 ## 可能需要你自己動手的地方
 
