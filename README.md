@@ -5,8 +5,13 @@
 
 # Yugodo
 
-Yugodo is a Rust-based 3D VTuber engine. It turns your face into a live 3D anime avatar, tracked by your iPhone or webcam, and sends it to your streaming software.
-You don't install anything yourself. Your AI does it.
+Yugodo is a Rust-based 3D VTuber engine.
+
+- **Motion capture**: face tracking from your iPhone (found automatically on the same Wi-Fi) or webcam, plus VMC input
+- **Your AI does everything**: install, characters, camera, lighting, tracking and the stream picture, and it can add new features
+- **Performance you won't believe**: 1,000 characters and 27 million triangles on screen at 60 FPS (RTX 5080)
+- **Any VRM character**: VRM 0.x and 1.0
+- **Spout support**: transparent window capture in OBS (needs the OBS Spout plugin)
 
 ## Start with one sentence
 
@@ -80,10 +85,11 @@ Works now:
 - Camera, lighting and character changes by talking to your AI
 - ChatGPT / Claude desktop apps operate Yugodo directly after install
 - Web chats (claude.ai, chatgpt.com) can operate it too, through a connector link
+- Spout output with a transparent background (or capture the Yugodo window in your streaming software)
 
 Coming in v1 (being built now):
 
-- Virtual camera / Spout output. Until then, capture the Yugodo window in your streaming software.
+- Virtual camera output.
 
 ## Requirements
 
@@ -110,8 +116,13 @@ The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-on.svg"></a>
 </p>
 
-Yugodo 是用 Rust 打造的 3D VTuber 引擎。它用 iPhone 或網路攝影機追蹤你的臉，即時變成 3D 動漫角色，直接送進直播軟體。
-你不用自己安裝，交給你的 AI。
+Yugodo 是用 Rust 打造的 3D VTuber 引擎。
+
+- **捕捉動作**：iPhone（同一個 Wi-Fi 自動找到）或 webcam 追蹤臉部，也能接 VMC
+- **AI 幫你操作全部**：安裝、換角色、調鏡頭和燈光、接追蹤、準備直播畫面，還能新增更多功能
+- **你無法想像的高效能**：1,000 個角色、2,700 萬個三角形同時在畫面上，維持 60 FPS（RTX 5080）
+- **任何 VRM 角色**：支援 VRM 0.x 和 1.0
+- **Spout 支援**：提供 OBS 透明視窗擷取（OBS 要裝 Spout 外掛）
 
 ## 一句話開始
 
@@ -185,10 +196,11 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。它用 iPhone 或網路攝影機
 - 用講的叫 AI 調鏡頭、燈光、換角色
 - 裝好後，ChatGPT／Claude 桌面 App 可以直接操作 Yugodo
 - 網頁版（claude.ai、chatgpt.com）透過連接器網址也能操作
+- Spout 輸出，背景可以透明（也可以在直播軟體裡直接擷取 Yugodo 的視窗）
 
 v1 會加入（正在做）：
 
-- 虛擬攝影機／Spout 輸出。在那之前，請在直播軟體裡擷取 Yugodo 的視窗。
+- 虛擬攝影機輸出。
 
 ## 系統需求
 

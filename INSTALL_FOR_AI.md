@@ -196,8 +196,9 @@ Ask the user which they have: an iPhone with iFacialMocap or Facemotion3d (best 
 
 ### 10. Output to the streaming software
 
-- Virtual camera / Spout output is coming in v1 and is not available yet. Don't tell the user it exists.
-- For now: tell the user to add a **Window Capture** source in their streaming software (for example OBS) and select the Yugodo window.
+- Simplest: tell the user to add a **Window Capture** source in their streaming software (for example OBS) and select the Yugodo window.
+- Spout output (also gives a transparent background): follow the output section of `SKILL.md` (`POST /api/window/output?spout=1`). OBS needs the Spout2 plugin; `SKILL.md` says which version.
+- Virtual camera output is coming in v1 and is not available yet. Don't tell the user it exists.
 - Don't change the user's streaming software settings, scenes or stream key.
 
 ### 11. Verify with a screenshot
