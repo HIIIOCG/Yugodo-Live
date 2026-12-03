@@ -189,11 +189,10 @@ It is installed when `open` is `True` and `pid` matches step 6. Clean up: `Remov
 Ask the user which they have: an iPhone with iFacialMocap or Facemotion3d (best quality), a webcam, or another app that sends VMC.
 
 - Use the control API in `SKILL.md` if it covers tracking. If it doesn't, guide the user through the **Face** card in the character row of the Yugodo window; don't click it for them.
-- **iPhone (iFacialMocap / Facemotion3d):** the user installs the app from the App Store, puts the phone on the same Wi-Fi as the PC, and reads the phone's IP address in the app. In the Face card, choose "iPhone: iFacialMocap / Facemotion3d", enter that IP, and connect. Data arrives on UDP 49983. Windows Firewall will ask the first time: tell the user to allow it on **private networks**. Facemotion3d must be in its iFacialMocap-compatible mode.
+- **iPhone (iFacialMocap / Facemotion3d):** `POST http://127.0.0.1:<port>/api/window/tracking/iphone/pair?row=0`. The window shows the Face card with a QR code (it only opens the App Store page) and finds the phone by itself: no phone IP needed. The user installs the app, puts the phone on the same Wi-Fi as the PC, and opens the app. Check with `GET` on the same URL every few seconds: connected when `face.phone` has a value and `face.waiting` is `false`. Not connected after 20 seconds: ask the user to set the app's destination IP to `pc_address`. Windows Firewall will ask the first time: tell the user to allow it on **private networks**. Facemotion3d must be in its iFacialMocap-compatible mode.
 - **VMC** (VSeeFace, Warudo, VMagicMirror, etc.): choose "VMC receive" (port 39539). If the sender is on another device, turn on LAN in the card.
 - **Webcam:** choose the camera in the card and start it.
 - To check whether data is arriving, open `http://127.0.0.1:<port>/signal` in a browser (read-only diagnostics).
-- iPhone pairing by QR code is coming in v1 and is not available yet.
 
 ### 10. Output to the streaming software
 
@@ -218,7 +217,27 @@ Briefly, in the user's language:
 - To open it again later: double-click `$dest\yugodo.exe`, or ask the AI to "open Yugodo".
 - Their own characters go in `$dest\models\private\`.
 - They can ask the AI to change the character, camera, lighting, or take screenshots (where the skill was installed; a new conversation is guaranteed to see a newly installed skill).
-- **Offer what they can try next, unasked.** End with 3 or 4 example sentences they can say, picked to fit what they just set up, for example: "zoom in on the face", "light her from the left", "add a gaming chair and have her sit on it", "show me what it looks like now", "undo that". Only offer things the skill / `features\README.md` actually supports. Do the same whenever the user asks "what can you do?" or seems unsure what to ask.
+- **End with what they can try next, unasked.** Use this menu, in the user's language, each item a bold name and one short line, then ask where to start:
+
+  > Done. The Yugodo window is open on your screen, with the bundled sample character.
+  >
+  > Here's what you can try next:
+  > - **Change character** – give me the path to your character file, or drag it into this chat
+  > - **Capture more motion** – track your face and movement with your iPhone or webcam
+  > - **Transparent mode** – clear the background so your character floats over your stream
+  > - **AI assist** – tell me anything you want to adjust, or any new feature you want
+  > - **Tutorial mode** – show the basic controls on screen
+  >
+  > Where would you like to start?
+
+  Traditional Chinese wording: 「裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。接下來你可以試試：」**更換角色** － 給我你的角色檔路徑，或直接拖進對話裡／**捕捉更多動作** － 用手機或 webcam 追蹤你的臉和動作／**透明模式** － 背景變透明，角色浮在你的直播畫面上／**AI 輔助** － 想調整什麼、想加什麼新功能，都直接告訴我／**教學模式** － 在畫面中顯示基本操作，「想從哪個開始？」
+
+  Show the same menu again whenever the user asks "what can you do?" or seems unsure. When they pick one:
+  - **Change character:** step 8.
+  - **Capture more motion:** ask "iPhone or webcam?" with one line each (iPhone: the most detailed, blinks, mouth shapes and expressions, needs iFacialMocap and the same Wi-Fi; webcam: nothing to install). Then step 9. For iPhone, give three short steps (install the app, same Wi-Fi, open the app and you'll find the phone), the firewall note, and "tell me when it's connected".
+  - **Transparent mode:** `POST /api/window/transparent?on=1` (off: `on=0`). Only the character stays, floating on the desktop; take a screenshot to check. For a transparent picture in the streaming software, see the output section of `SKILL.md`.
+  - **AI assist:** anything in `SKILL.md` and `features\README.md` (camera, light, props such as a gaming chair the character sits on). Check for clipping before reporting.
+  - **Tutorial mode:** ask the user to open **Settings → Shortcuts** in the Yugodo window's left menu, and say the three basics in one line each: left-drag rotates, right-drag moves, scroll zooms.
 - Anything that did not succeed (for example the skill was not installed), stated honestly.
 - That you did not start the stream; they go live themselves when ready.
 

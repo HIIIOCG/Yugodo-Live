@@ -23,12 +23,26 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 >
 > *(checks Windows, downloads, verifies, installs, opens the window)*
 >
-> Done. The Yugodo window is open with a sample character.
-> Two quick questions, or just say "defaults":
-> - **Character:** keep the sample, or use your own `.vrm` file? (If yours, tell me where it is.)
-> - **Face tracking:** iPhone or webcam?
+> Done. The Yugodo window is open on your screen, with the bundled sample character.
+>
+> Here's what you can try next:
+> - **Change character** – give me the path to your character file, or drag it into this chat
+> - **Capture more motion** – track your face and movement with your iPhone or webcam
+> - **Transparent mode** – clear the background so your character floats over your stream
+> - **AI assist** – tell me anything you want to adjust, or any new feature you want
+> - **Tutorial mode** – show the basic controls on screen
+>
+> Where would you like to start?
 
-> **User:** defaults, webcam
+> **User:** Capture more motion
+
+> **AI:** Which kind of tracking?
+> - **iPhone** – the most detailed: blinks, mouth shapes and expressions. Install iFacialMocap on the phone and put it on the same Wi-Fi as this PC
+> - **Webcam** – nothing to install, just plug it into your PC
+>
+> Pick one and I'll connect it.
+
+> **User:** webcam
 
 > **AI:** Webcam connected. Your character now follows your face. Here's what it looks like: *(screenshot)*
 > Last step is yours: in OBS, add a source, choose **Window Capture**, and pick the Yugodo window.
@@ -50,26 +64,34 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 > **User:** *(pastes the summary)*
 
-> **AI:** 裝好了，Yugodo 視窗已經開著。
+> **AI:** 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
 > 如果你也有 Claude 或 ChatGPT 的**桌面 App**，把它完全關掉再打開，之後在桌面 App 裡直接說「把鏡頭拉近」就能操作 Yugodo。
 
 ---
 
 ## 3. iPhone face tracking
 
-> **User:** I want to use my iPhone instead.
+> **User:** 捕捉更多動作
 
-> **AI:** OK. Three things on your side:
-> - Install **iFacialMocap** from the App Store.
-> - Put the iPhone on the same Wi-Fi as this PC.
-> - Scan the QR code I'm showing in the Yugodo window now.
+> **AI:** 好，你想用哪一種追蹤？
+> - **iPhone** － 追得最細，眨眼、嘴型、表情都抓得到。手機要裝 iFacialMocap，並和電腦連同一個 Wi-Fi
+> - **Webcam** － 不用裝東西，接上電腦就能用
 >
-> If Windows asks about the firewall, tick **Private networks** and click **Allow**.
-> Tell me when the app says it's connected.
+> 選一個，我幫你接好。
 
-> **User:** done
+> **User:** iPhone
 
-> **AI:** I'm getting face data from your phone. Blink or turn your head and the character should follow.
+> **AI:** 好，三個步驟：
+> - **裝 App** － 在 iPhone 上安裝 iFacialMocap
+> - **連同一個 Wi-Fi** － 手機和這台電腦連同一個網路
+> - **打開 App** － 打開就好，我會自動找到你的手機
+>
+> 如果 Windows 跳出防火牆的詢問，請勾「私人網路」，再按「允許」。
+> 連上之後跟我說一聲。
+
+> **User:** 好了
+
+> **AI:** 已經接上你的 iPhone。眨眼或轉頭看看，角色會跟著動。
 
 ---
 
@@ -94,14 +116,21 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 > **User:** What can you do with Yugodo?
 
-> **AI:** A few things you can just say:
-> - "Zoom in on the face" or "show the whole body"
-> - "Light her from the left, a bit higher"
-> - "Add a gaming chair and have her sit on it"
-> - "Use my own character" (tell me where the `.vrm` file is)
-> - "Show me what it looks like now", and "undo that" if you don't like a change
+> **AI:** Yugodo is open on your screen. Here's what you can try:
+> - **Change character** – give me the path to your character file, or drag it into this chat
+> - **Capture more motion** – track your face and movement with your iPhone or webcam
+> - **Transparent mode** – clear the background so your character floats over your stream
+> - **AI assist** – tell me anything you want to adjust, or any new feature you want
+> - **Tutorial mode** – show the basic controls on screen
 >
-> Want to try one?
+> Where would you like to start?
+
+> **User:** Tutorial mode
+
+> **AI:** In the Yugodo window, open the left menu and choose **Settings → Shortcuts** for the full list. The three you'll use most:
+> - **Rotate** – drag with the left mouse button
+> - **Move** – drag with the right mouse button
+> - **Zoom** – scroll the wheel
 
 ---
 

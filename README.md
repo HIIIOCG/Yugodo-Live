@@ -36,22 +36,38 @@ It stops there. It never starts your stream, and you never need to give it your 
 
 ## After setup: just ask
 
-Once Yugodo is installed, keep talking to your AI in plain words. Some things you can say:
+When it's installed, your AI tells you what you can try:
 
-| You say | What happens |
-|---|---|
-| "Use my own character, it's `mia.vrm` on my desktop." | Your VRM character replaces the sample. |
-| "Zoom in on the face." / "Show the whole body." | The camera reframes the shot. |
-| "Light her from the left, a bit higher." | The light moves, and the AI sends you a screenshot to check. |
-| "Freeze her animation." / "Let her move again." | The character holds still, or goes back to idling. |
-| "Add a gaming chair and have her sit on it, turning with her body." | The AI builds the chair, seats the character, and checks that she doesn't sink into it. |
-| "Put a desk lamp next to her." | A new prop appears in the scene. |
-| "Show me what it looks like now." | The AI takes a screenshot of the Yugodo window. |
-| "Undo that." | The last change is reverted. |
-| "Open Yugodo, I'm going live." | The window opens with the setup you last saved (Ctrl+S in the Yugodo window). |
+> **AI:** Done. The Yugodo window is open on your screen, with the bundled sample character.
+>
+> Here's what you can try next:
+> - **Change character** – give me the path to your character file, or drag it into this chat
+> - **Capture more motion** – track your face and movement with your iPhone or webcam
+> - **Transparent mode** – clear the background so your character floats over your stream
+> - **AI assist** – tell me anything you want to adjust, or any new feature you want
+> - **Tutorial mode** – show the basic controls on screen
+>
+> Where would you like to start?
 
-Not sure what to ask? Say **"What can you do with Yugodo?"** and your AI will suggest a few ideas.
-More example conversations: [CONVERSATIONS.md](CONVERSATIONS.md).
+> **You:** Capture more motion
+
+> **AI:** Which kind of tracking?
+> - **iPhone** – the most detailed: blinks, mouth shapes and expressions. Install iFacialMocap on the phone and put it on the same Wi-Fi as this PC
+> - **Webcam** – nothing to install, just plug it into your PC
+>
+> Pick one and I'll connect it.
+
+> **You:** iPhone
+
+> **AI:** OK, three steps:
+> - **Install the app** – install iFacialMocap on your iPhone
+> - **Same Wi-Fi** – connect the phone and this PC to the same network
+> - **Open the app** – that's all, I'll find your phone automatically
+>
+> If Windows asks about the firewall, tick "Private networks" and click "Allow".
+> Tell me when it's connected.
+
+Just answer in your own words. More example conversations: [CONVERSATIONS.md](CONVERSATIONS.md).
 
 ## Status: early release
 
@@ -59,7 +75,7 @@ Works now:
 
 - One-sentence install and opening the window on Windows
 - VRM characters (VRM 0.x and 1.0) in a 3D scene
-- Face tracking: iPhone (iFacialMocap / Facemotion3d), webcam, VMC input
+- Face tracking: iPhone (iFacialMocap / Facemotion3d, found automatically on your Wi-Fi), webcam, VMC input
 - Camera, lighting and character changes by talking to your AI
 - ChatGPT / Claude desktop apps operate Yugodo directly after install
 - Web chats (claude.ai, chatgpt.com) can operate it too, through a connector link
@@ -67,7 +83,6 @@ Works now:
 Coming in v1 (being built now):
 
 - Virtual camera / Spout output. Until then, capture the Yugodo window in your streaming software.
-- iPhone pairing by QR code
 
 ## Requirements
 
