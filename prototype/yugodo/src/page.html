@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>VRM 檢視器</title>
+<style>
+  :root {
+    --bg: #0e1014;
+    --panel: #161a21;
+    --raised: #1e232c;
+    --line: #2b313c;
+    --text: #e7eaf0;
+    --muted: #98a1b0;
+    --accent: #8ab4ff;
+    --accent-ink: #0b1220;
+    --v0: #f0b35a;
+    --v1: #6fd6a8;
+    --bad: #ff8f8f;
+    --radius: 10px;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .04em; }
+  #gpu { margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 14px 16px 40px;
+  }
+  @media (min-width: 900px) {
+    main { grid-template-columns: minmax(0, 620px) minmax(0, 1fr); align-items: start; }
+    #picker { grid-column: 1 / -1; }
+    #stage { position: sticky; top: 14px; }
+  }
+  h2 { margin: 0 0 2px; font-size: 20px; line-height: 1.35; overflow-wrap: anywhere; }
+  h3 {
+    margin: 22px 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: .12em;
+  }
+  button, input { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--line);
+    background: var(--raised);
+    border-radius: 8px;
+    padding: 8px 14px;
+    min-height: 40px;
+    cursor: pointer;
+  }
+  button:hover { border-color: #46506190; background: #252b36; }
+  button:focus-visible, #viewport:focus-visible, input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+
+  #picker { display: flex; flex-wrap: wrap; gap: 8px; }
+  .model {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 12px;
+    text-align: left;
+    max-width: 100%;
+  }
+  .model .name { font-weight: 600; overflow-wrap: anywhere; }
+  .model .sub { font-size: 12px; color: var(--muted); }
+  .model[aria-pressed="true"] .sub { color: var(--accent-ink); }
+  .badge {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 999px;
+    font: 600 11px/18px var(--mono);
+    border: 1px solid currentColor;
+    vertical-align: 1px;
+  }
+  .badge.v0 { color: var(--v0); }
+  .badge.v1 { color: var(--v1); }
+  .model[aria-pressed="true"] .badge { color: var(--accent-ink); }
+
+  #viewport {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #viewport.dragging { cursor: grabbing; }
+  #frame { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  #overlay.error { color: var(--bad); background: #0e1014cc; overflow-wrap: anywhere; }
+  #overlay:empty { display: none; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .controls .spacer { flex: 1 1 0; }
+  .zoom { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; }
+  .zoom input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); height: 40px; }
+  .zoom span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  #readout, .hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+  #readout { font-family: var(--mono); min-height: 1.6em; }
+
+  #details { min-width: 0; }
+  #subtitle { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  .counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  .count { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .count b { display: block; font: 600 18px/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+  .count span { font-size: 12px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+  .chips li { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+  td { overflow-wrap: anywhere; }
+  td.short { white-space: nowrap; overflow-wrap: normal; }
+  td.num { font-family: var(--mono); white-space: nowrap; overflow-wrap: normal; }
+  .scroll { overflow-x: auto; }
+  .warnings { margin: 0; padding-left: 18px; color: var(--v0); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 0; }
+  .empty { color: var(--muted); }
+  .error-text { color: var(--bad); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VRM 檢視器</h1>
+  <p id="gpu">正在連線…</p>
+</header>
+<main>
+  <section id="picker" aria-label="模型清單"></section>
+
+  <section id="stage" aria-label="預覽">
+    <div id="viewport" tabindex="0" role="application" aria-label="模型預覽。拖曳或用方向鍵旋轉，加減鍵調整距離。">
+      <img id="frame" alt="">
+      <div id="overlay">請先選擇模型</div>
+    </div>
+    <div class="controls">
+      <button type="button" id="btn-body" aria-pressed="true">全身</button>
+      <button type="button" id="btn-face" aria-pressed="false">臉部</button>
+      <button type="button" id="btn-reset">重設視角</button>
+      <label class="zoom">
+        <span>距離</span>
+        <input type="range" id="dist" min="0.35" max="3" step="0.01" value="1" aria-label="鏡頭距離倍率">
+      </label>
+    </div>
+    <p class="hint">拖曳畫面可旋轉；滾輪或滑桿調整距離。</p>
+    <p id="readout" aria-live="off"></p>
+  </section>
+
+  <section id="details" aria-live="polite">
+    <p class="empty">尚未選擇模型。</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const viewport = $('viewport');
+  const frame = $('frame');
+  const overlay = $('overlay');
+  const readout = $('readout');
+  const distInput = $('dist');
+
+  const state = { name: null, preset: 'body', yaw: 0, pitch: 0, dist: 1 };
+  let busy = false;      // a render request is in flight
+  let stale = false;     // the view changed while it was
+  let lastUrl = null;    // object URL currently shown
+  let known = [];        // model names the server listed
+
+  // The model named by the address bar (`#folder/file.vrm`), if any.
+  const hashModel = () => {
+    try { return decodeURIComponent(location.hash.slice(1)); } catch (_) { return ''; }
+  };
+
+  const el = (tag, props = {}, children = []) => {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props)) {
+      if (key === 'class') node.className = value;
+      else if (key === 'text') node.textContent = value;
+      else node.setAttribute(key, value);
+    }
+    for (const child of [].concat(children)) {
+      if (child != null) node.append(child);
+    }
+    return node;
+  };
+
+  async function api(path) {
+    const response = await fetch(path, { cache: 'no-store' });
+    if (!response.ok) {
+      let message = `HTTP ${response.status}`;
+      try { message = (await response.json()).error || message; } catch (_) { /* not JSON */ }
+      throw new Error(message);
+    }
+    return response;
+  }
+
+  const number = (value) => Number(value || 0).toLocaleString('zh-TW');
+  const megabytes = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+  // ---- model list -----------------------------------------------------------
+
+  async function loadModels() {
+    const picker = $('picker');
+    try {
+      const data = await (await api('/api/models')).json();
+      $('gpu').textContent = data.gpu ? `GPU：${data.gpu}` : `無法使用 GPU：${data.gpu_error || '原因不明'}`;
+      picker.replaceChildren();
+      if (!data.models.length) {
+        picker.append(el('p', { class: 'empty', text: 'models 資料夾裡沒有 .vrm 檔。' }));
+        return;
+      }
+      for (const model of data.models) {
+        const button = el('button', { type: 'button', class: 'model', 'aria-pressed': 'false', 'data-name': model.name });
+        if (model.error) {
+          button.append(
+            el('span', { class: 'name', text: model.name }),
+            el('span', { class: 'sub error-text', text: `無法讀取：${model.error}` }),
+          );
+        } else {
+          const is1 = model.vrm_version === '1.0';
+          const sub = el('span', { class: 'sub' }, [
+            el('span', { class: `badge ${is1 ? 'v1' : 'v0'}`, text: `VRM ${model.vrm_version}` }),
+            ` ${megabytes(model.file_size)}`,
+          ]);
+          button.append(el('span', { class: 'name', text: model.title }), sub);
+        }
+        button.addEventListener('click', () => select(model.name));
+        picker.append(button);
+      }
+      known = data.models.map((m) => m.name);
+      const wanted = hashModel();
+      const first = data.models.find((m) => m.name === wanted) || data.models.find((m) => !m.error) || data.models[0];
+      select(first.name);
+    } catch (error) {
+      $('gpu').textContent = '';
+      picker.replaceChildren(el('p', { class: 'error-text', text: `讀取模型清單失敗：${error.message}` }));
+    }
+  }
+
+  function select(name) {
+    state.name = name;
+    state.preset = 'body';
+    state.yaw = 0;
+    state.pitch = 0;
+    state.dist = 1;
+    history.replaceState(null, '', `#${encodeURIComponent(name)}`);
+    for (const button of document.querySelectorAll('.model')) {
+      button.setAttribute('aria-pressed', String(button.dataset.name === name));
+    }
+    syncControls();
+    overlay.className = '';
+    overlay.textContent = '載入中…';
+    loadDetails(name);
+    refresh();
+  }
+
+  // ---- details --------------------------------------------------------------
+
+  const COUNT_LABELS = [
+    ['vertices', '頂點'], ['triangles', '三角形'], ['meshes', '網格'], ['primitives', '圖元'],
+    ['materials', '材質'], ['textures', '貼圖'], ['morph_targets', '形變目標'],
+    ['spring_bone_joints', '彈簧骨關節'], ['spring_colliders', '彈簧骨碰撞體'],
+    ['expressions', '表情'], ['nodes', '節點'], ['skins', '蒙皮'],
+  ];
+  const ALPHA_LABELS = { OPAQUE: '不透明', MASK: '鏤空', BLEND: '半透明' };
+  const SHADER_LABELS = { mtoon: 'MToon', unlit: '無光照', pbr: 'PBR' };
+
+  async function loadDetails(name) {
+    const box = $('details');
+    try {
+      const info = await (await api(`/api/model?name=${encodeURIComponent(name)}`)).json();
+      if (state.name !== name) return;
+      const is1 = info.vrm_version === '1.0';
+      const rows = [
+        ['作者', info.authors.length ? info.authors.join('、') : '（未填）'],
+        ['授權', info.license.summary],
+        ['模型版本', info.model_version || '（未填）'],
+        ['規格版本', `VRM ${info.vrm_version}${info.spec_version ? `（specVersion ${info.spec_version}）` : ''}`],
+        ['匯出工具', info.exporter || info.generator || '（未填）'],
+        ['檔案', `${info.file}，${megabytes(info.file_size)}`],
+        ['朝向', info.orientation.applied_rotation_y_degrees
+          ? `檔案內朝 ${info.orientation.source_facing}，載入時繞 Y 軸轉 ${info.orientation.applied_rotation_y_degrees}°，統一朝 +Z`
+          : `檔案內朝 ${info.orientation.source_facing}，不需轉向`],
+        ['人形骨骼', `${number(info.humanoid_bone_count)} 根`],
+      ];
+      if (info.bounds) {
+        const size = info.bounds.max.map((v, i) => (v - info.bounds.min[i]).toFixed(2));
+        rows.push(['外框尺寸', `寬 ${size[0]} × 高 ${size[1]} × 深 ${size[2]} 公尺`]);
+      }
+      const dl = el('dl');
+      for (const [label, value] of rows) dl.append(el('dt', { text: label }), el('dd', { text: value }));
+
+      const permissions = Object.entries(info.license.permissions || {});
+      const permissionTable = el('table', {}, permissions.map(([key, value]) =>
+        el('tr', {}, [el('th', { scope: 'row', text: key }), el('td', { text: String(value) })])));
+
+      const counts = el('div', { class: 'counts' }, COUNT_LABELS.map(([key, label]) =>
+        el('div', { class: 'count' }, [el('b', { text: number(info.counts[key]) }), el('span', { text: label })])));
+
+      const expressions = info.expressions.length
+        ? el('ul', { class: 'chips' }, info.expressions.map((e) => el('li', { text: e.name })))
+        : el('p', { class: 'empty', text: '沒有表情資料。' });
+
+      const materials = el('table', {}, [
+        el('tr', {}, ['名稱', '著色', '透明模式', '雙面', '繪製佇列'].map((t) => el('th', { scope: 'col', text: t }))),
+        ...info.materials.map((m) => el('tr', {}, [
+          el('td', { text: m.name }),
+          el('td', { class: 'short', text: SHADER_LABELS[m.shader] || m.shader }),
+          el('td', { class: 'short', text: ALPHA_LABELS[m.alpha_mode] || m.alpha_mode }),
+          el('td', { class: 'short', text: m.double_sided ? '是' : '否' }),
+          el('td', { class: 'num', text: String(m.render_queue) }),
+        ])),
+      ]);
+
+      // replaceChildren() would print a null argument as the text "null",
+      // so optional sections are filtered out first.
+      const sections = [
+        el('h2', { text: info.title }),
+        el('p', { id: 'subtitle' }, [
+          el('span', { class: `badge ${is1 ? 'v1' : 'v0'}`, text: `VRM ${info.vrm_version}` }),
+          ` ${name}`,
+        ]),
+        dl,
+        permissions.length
+          ? el('details', {}, [el('summary', { text: '授權欄位（檔案內的原始值）' }), el('div', { class: 'scroll' }, permissionTable)])
+          : null,
+        el('h3', { text: '數量' }),
+        counts,
+        el('h3', { text: `表情（${info.expressions.length}）` }),
+        expressions,
+        el('h3', { text: `材質（${info.materials.length}）` }),
+        el('div', { class: 'scroll' }, materials),
+        info.warnings.length ? el('h3', { text: `警告（${info.warnings.length}）` }) : null,
+        info.warnings.length ? el('ul', { class: 'warnings' }, info.warnings.map((w) => el('li', { text: w }))) : null,
+      ];
+      box.replaceChildren(...sections.filter(Boolean));
+    } catch (error) {
+      if (state.name !== name) return;
+      box.replaceChildren(el('p', { class: 'error-text', text: `讀取模型資料失敗：${error.message}` }));
+    }
+  }
+
+  // ---- rendering ------------------------------------------------------------
+
+  function renderSize() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const pixels = Math.round((viewport.clientWidth || 512) * ratio / 32) * 32;
+    return clamp(pixels, 256, 1024);
+  }
+
+  async function refresh() {
+    if (!state.name) return;
+    if (busy) { stale = true; return; }
+    busy = true;
+    stale = false;
+    const name = state.name;
+    const size = renderSize();
+    const query = new URLSearchParams({
+      name,
+      preset: state.preset,
+      yaw: state.yaw.toFixed(2),
+      pitch: state.pitch.toFixed(2),
+      dist: state.dist.toFixed(3),
+      w: String(size),
+      h: String(size),
+      bg: '161a21',
+    });
+    try {
+      const response = await api(`/api/render.png?${query}`);
+      const blob = await response.blob();
+      if (state.name === name) {
+        const url = URL.createObjectURL(blob);
+        const previous = lastUrl;
+        frame.onload = () => { if (previous) URL.revokeObjectURL(previous); };
+        frame.src = url;
+        lastUrl = url;
+        overlay.className = '';
+        overlay.textContent = '';
+        const timing = response.headers.get('Server-Timing') || '';
+        const part = (key) => {
+          const match = timing.match(new RegExp(`${key};dur=([0-9.]+)`));
+          return match ? `${Number(match[1]).toFixed(1)} ms` : '—';
+        };
+        readout.textContent =
+          `水平 ${state.yaw.toFixed(0)}°　垂直 ${state.pitch.toFixed(0)}°　距離 ${state.dist.toFixed(2)}×　` +
+          `${size}px　繪製 ${part('render')}　PNG ${part('png')}`;
+      }
+    } catch (error) {
+      if (state.name === name) {
+        overlay.className = 'error';
+        overlay.textContent = `繪製失敗：${error.message}`;
+      }
+    } finally {
+      busy = false;
+      if (stale) refresh();
+    }
+  }
+
+  function syncControls() {
+    $('btn-body').setAttribute('aria-pressed', String(state.preset === 'body'));
+    $('btn-face').setAttribute('aria-pressed', String(state.preset === 'face'));
+    distInput.value = String(state.dist);
+  }
+
+  function setPreset(preset) {
+    state.preset = preset;
+    state.dist = 1;
+    syncControls();
+    refresh();
+  }
+
+  function orbit(deltaYaw, deltaPitch) {
+    state.yaw = ((state.yaw + deltaYaw) % 360 + 360) % 360;
+    state.pitch = clamp(state.pitch + deltaPitch, -85, 85);
+    refresh();
+  }
+
+  function zoom(factor) {
+    state.dist = clamp(state.dist * factor, Number(distInput.min), Number(distInput.max));
+    syncControls();
+    refresh();
+  }
+
+  $('btn-body').addEventListener('click', () => setPreset('body'));
+  $('btn-face').addEventListener('click', () => setPreset('face'));
+  $('btn-reset').addEventListener('click', () => {
+    state.yaw = 0;
+    state.pitch = 0;
+    state.dist = 1;
+    syncControls();
+    refresh();
+  });
+  distInput.addEventListener('input', () => {
+    state.dist = Number(distInput.value);
+    refresh();
+  });
+
+  // Drag to orbit. Dragging right turns the model to the right, so the
+  // camera goes the other way; dragging down tilts the view from above.
+  let drag = null;
+  viewport.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    viewport.setPointerCapture(event.pointerId);
+    viewport.classList.add('dragging');
+  });
+  viewport.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const scale = 240 / Math.max(viewport.clientWidth, 1);
+    orbit(-(event.clientX - drag.x) * scale, (event.clientY - drag.y) * scale * 0.6);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    drag = null;
+    viewport.classList.remove('dragging');
+  };
+  viewport.addEventListener('pointerup', endDrag);
+  viewport.addEventListener('pointercancel', endDrag);
+  viewport.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    zoom(Math.exp(clamp(event.deltaY, -200, 200) * 0.0015));
+  }, { passive: false });
+  viewport.addEventListener('keydown', (event) => {
+    const step = event.shiftKey ? 15 : 5;
+    const actions = {
+      ArrowLeft: () => orbit(step, 0),
+      ArrowRight: () => orbit(-step, 0),
+      ArrowUp: () => orbit(0, step),
+      ArrowDown: () => orbit(0, -step),
+      '+': () => zoom(1 / 1.1),
+      '=': () => zoom(1 / 1.1),
+      '-': () => zoom(1.1),
+    };
+    const action = actions[event.key];
+    if (action) {
+      event.preventDefault();
+      action();
+    }
+  });
+
+  // Following a link to another model on the same page only changes the hash.
+  window.addEventListener('hashchange', () => {
+    const wanted = hashModel();
+    if (wanted !== state.name && known.includes(wanted)) select(wanted);
+  });
+
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(refresh, 200);
+  });
+
+  loadModels();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+[package]
+name = "fx"
+version = "0.1.0"
+edition = "2024"
+description = "Post-processing for yugodo: HDR bloom, tone mapping, FXAA and per-pass GPU timing"
+publish = false
+
+# Standalone crate: an empty [workspace] table stops cargo from attaching this
+# package to any Cargo.toml found in a parent folder.
+[workspace]
+
+[features]
+# Benchmark probes (yugodo/tests/bench): GPU timer scopes remember where they are in the source.
+benchmark = []
+
+[dependencies]
+# Same wgpu line and backends as yugodo, so the crate drops in unchanged.
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "metal", "wgsl"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+# Blocks on adapter / device requests in the verify tool and tests.
+pollster = "1.0.3"
+# PNG output of the verify tool.
+png = "0.18"
+
+[dev-dependencies]
+half = "2.7"
+
+[profile.dev.package."*"]
+opt-level = 3
+# Dependency debug info is not needed and wgpu-core / naga with full debug
+# info at opt-level 3 can exhaust memory when several builds run at once.
+debug = false

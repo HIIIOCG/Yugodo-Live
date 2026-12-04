@@ -1,0 +1,836 @@
+{
+  "references": [
+    {
+      "material": "carpet",
+      "name": "dirty_carpet",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/dirty_carpet",
+      "license": "CC0",
+      "size_mm": 599.9999,
+      "image": "dirty_carpet_nor_gl_2k.jpg",
+      "derivation": "掃描法線圖 2048×2048 px 對應實寬 599.9999 mm（一個像素 0.293 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.107743375
+        ],
+        [
+          4.0,
+          0.13207889
+        ],
+        [
+          8.0,
+          0.14330223
+        ],
+        [
+          16.0,
+          0.108052514
+        ],
+        [
+          32.0,
+          0.059988227
+        ],
+        [
+          64.0,
+          0.03451548
+        ],
+        [
+          128.0,
+          0.021645777
+        ]
+      ]
+    },
+    {
+      "material": "concrete",
+      "name": "concrete_floor_01",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/concrete_floor_01",
+      "license": "CC0",
+      "size_mm": 2000.0,
+      "image": "concrete_floor_01_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 2000 mm（一個像素 0.488 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.09395649
+        ],
+        [
+          8.0,
+          0.089678876
+        ],
+        [
+          16.0,
+          0.06416127
+        ],
+        [
+          32.0,
+          0.036357902
+        ],
+        [
+          64.0,
+          0.018330535
+        ],
+        [
+          128.0,
+          0.008930528
+        ],
+        [
+          256.0,
+          0.0046860403
+        ]
+      ]
+    },
+    {
+      "material": "concrete",
+      "name": "concrete_wall_004",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/concrete_wall_004",
+      "license": "CC0",
+      "size_mm": 2000.0,
+      "image": "concrete_wall_004_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 2000 mm（一個像素 0.488 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.1324163
+        ],
+        [
+          8.0,
+          0.1404967
+        ],
+        [
+          16.0,
+          0.13475704
+        ],
+        [
+          32.0,
+          0.1253756
+        ],
+        [
+          64.0,
+          0.10179868
+        ],
+        [
+          128.0,
+          0.05705015
+        ],
+        [
+          256.0,
+          0.03410411
+        ]
+      ]
+    },
+    {
+      "material": "fabric",
+      "name": "fabric_pattern_05",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/fabric_pattern_05",
+      "license": "CC0",
+      "size_mm": 500.0,
+      "image": "fabric_pattern_05_nor_gl_2k.jpg",
+      "derivation": "掃描法線圖 2048×2048 px 對應實寬 500 mm（一個像素 0.244 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.11712812
+        ],
+        [
+          4.0,
+          0.08643737
+        ],
+        [
+          8.0,
+          0.042621184
+        ],
+        [
+          16.0,
+          0.025482312
+        ],
+        [
+          32.0,
+          0.025119917
+        ],
+        [
+          64.0,
+          0.027207883
+        ],
+        [
+          128.0,
+          0.021077467
+        ]
+      ]
+    },
+    {
+      "material": "fabric",
+      "name": "poly_wool_herringbone",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/poly_wool_herringbone",
+      "license": "CC0",
+      "size_mm": 270.07886,
+      "image": "poly_wool_herringbone_nor_gl_2k.jpg",
+      "derivation": "掃描法線圖 2048×2091 px 對應實寬 270.07886 mm（一個像素 0.132 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          1.0,
+          0.11094072
+        ],
+        [
+          2.0,
+          0.07163518
+        ],
+        [
+          4.0,
+          0.033753123
+        ],
+        [
+          8.0,
+          0.013695505
+        ],
+        [
+          16.0,
+          0.0063416427
+        ],
+        [
+          32.0,
+          0.0030310801
+        ],
+        [
+          64.0,
+          0.0011627043
+        ]
+      ]
+    },
+    {
+      "material": "fabric",
+      "name": "velour_velvet",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/velour_velvet",
+      "license": "CC0",
+      "size_mm": 284.22818,
+      "image": "velour_velvet_nor_gl_2k.jpg",
+      "derivation": "掃描法線圖 2048×1971 px 對應實寬 284.22818 mm（一個像素 0.139 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          1.0,
+          0.034641154
+        ],
+        [
+          2.0,
+          0.033439476
+        ],
+        [
+          4.0,
+          0.028927997
+        ],
+        [
+          8.0,
+          0.022845237
+        ],
+        [
+          16.0,
+          0.01396215
+        ],
+        [
+          32.0,
+          0.0057316725
+        ]
+      ]
+    },
+    {
+      "material": "leather",
+      "name": "brown_leather",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/brown_leather",
+      "license": "CC0",
+      "size_mm": 400.0,
+      "image": "brown_leather_nor_gl_2k.jpg",
+      "derivation": "掃描法線圖 2048×2048 px 對應實寬 400 mm（一個像素 0.195 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.11714476
+        ],
+        [
+          4.0,
+          0.0930634
+        ],
+        [
+          8.0,
+          0.043808203
+        ],
+        [
+          16.0,
+          0.018953003
+        ],
+        [
+          32.0,
+          0.012797905
+        ],
+        [
+          64.0,
+          0.012161448
+        ],
+        [
+          128.0,
+          0.009754651
+        ]
+      ]
+    },
+    {
+      "material": "leather",
+      "name": "fabric_leather_01",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/fabric_leather_01",
+      "license": "CC0",
+      "size_mm": 400.0,
+      "image": "fabric_leather_01_nor_gl_2k.jpg",
+      "derivation": "掃描法線圖 2048×2048 px 對應實寬 400 mm（一個像素 0.195 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.059565928
+        ],
+        [
+          4.0,
+          0.038587753
+        ],
+        [
+          8.0,
+          0.028327204
+        ],
+        [
+          16.0,
+          0.017945904
+        ],
+        [
+          32.0,
+          0.021583881
+        ],
+        [
+          64.0,
+          0.019438762
+        ],
+        [
+          128.0,
+          0.018552903
+        ]
+      ]
+    },
+    {
+      "material": "marble",
+      "name": "marble_01",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/marble_01",
+      "license": "CC0",
+      "size_mm": 1500.0,
+      "image": "marble_01_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 1500 mm（一個像素 0.366 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.0060600997
+        ],
+        [
+          8.0,
+          0.008953706
+        ],
+        [
+          16.0,
+          0.008968909
+        ],
+        [
+          32.0,
+          0.00509166
+        ],
+        [
+          64.0,
+          0.0029692522
+        ],
+        [
+          128.0,
+          0.002325524
+        ],
+        [
+          256.0,
+          0.0020030662
+        ]
+      ]
+    },
+    {
+      "material": "metal_painted",
+      "name": "blue_metal_plate",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/blue_metal_plate",
+      "license": "CC0",
+      "size_mm": 2500.0,
+      "image": "blue_metal_plate_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 2500 mm（一個像素 0.610 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.009536594
+        ],
+        [
+          8.0,
+          0.010929792
+        ],
+        [
+          16.0,
+          0.014287638
+        ],
+        [
+          32.0,
+          0.016646484
+        ],
+        [
+          64.0,
+          0.0147432005
+        ],
+        [
+          128.0,
+          0.010203969
+        ],
+        [
+          256.0,
+          0.007589254
+        ]
+      ]
+    },
+    {
+      "material": "metal_painted",
+      "name": "汽車烤漆橘皮（PCI Magazine＋BYK wave-scan 頻帶）",
+      "kind": "literature",
+      "source": "PCI Magazine〈Controlling Orange Peel's Impact on Today's Brilliant Auto Finishes〉；BYK-Gardner wave-scan 頻帶定義",
+      "url": "https://www.pcimag.com/articles/83827-controlling-orange-peel-s-impact-on-today-s-brilliant-auto-finishes",
+      "license": "",
+      "size_mm": null,
+      "image": null,
+      "derivation": "文獻：汽車塗層的起伏振幅一般約 1 µm；橘皮的波長範圍用 BYK wave-scan 的 Wb–We（0.3–30 mm）與 JCTR 2023 的 0.3–12 mm。正弦 h = A·sin(2πx/λ) 的均方根斜率 = 2πA／(λ√2)，A = 1 µm，每個八度帶各放一個波 → 0.5 mm 0.51°、1 mm 0.25°、2 mm 0.13°、4 mm 0.06°、8 mm 0.03°。",
+      "note": "這是汽車面漆（最平的烤漆）。家具、家電的粉體烤漆橘皮較明顯，還沒有量測數字；之後用掃描補上限。",
+      "bands": [
+        [
+          0.5,
+          0.008885765
+        ],
+        [
+          1.0,
+          0.0044428827
+        ],
+        [
+          2.0,
+          0.0022214414
+        ],
+        [
+          4.0,
+          0.0011107207
+        ],
+        [
+          8.0,
+          0.00055536034
+        ]
+      ]
+    },
+    {
+      "material": "plaster",
+      "name": "beige_wall_001",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/beige_wall_001",
+      "license": "CC0",
+      "size_mm": 3000.0,
+      "image": "beige_wall_001_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 3000 mm（一個像素 0.732 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          8.0,
+          0.06138301
+        ],
+        [
+          16.0,
+          0.03849754
+        ],
+        [
+          32.0,
+          0.01864103
+        ],
+        [
+          64.0,
+          0.008780329
+        ],
+        [
+          128.0,
+          0.004651709
+        ],
+        [
+          256.0,
+          0.0031702877
+        ]
+      ]
+    },
+    {
+      "material": "plaster",
+      "name": "beige_wall_002",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/beige_wall_002",
+      "license": "CC0",
+      "size_mm": 3000.0,
+      "image": "beige_wall_002_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×1024 px 對應實寬 3000 mm（一個像素 0.732 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          8.0,
+          0.12561649
+        ],
+        [
+          16.0,
+          0.11151532
+        ],
+        [
+          32.0,
+          0.06869569
+        ],
+        [
+          64.0,
+          0.032260735
+        ],
+        [
+          128.0,
+          0.0130039565
+        ],
+        [
+          256.0,
+          0.0053665806
+        ]
+      ]
+    },
+    {
+      "material": "plaster",
+      "name": "grey_plaster",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/grey_plaster",
+      "license": "CC0",
+      "size_mm": 1000.0,
+      "image": "grey_plaster_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 1000 mm（一個像素 0.244 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.020490048
+        ],
+        [
+          4.0,
+          0.026355026
+        ],
+        [
+          8.0,
+          0.021190638
+        ],
+        [
+          16.0,
+          0.011740893
+        ],
+        [
+          32.0,
+          0.0058799353
+        ],
+        [
+          64.0,
+          0.0037190681
+        ],
+        [
+          128.0,
+          0.003721328
+        ],
+        [
+          256.0,
+          0.0040710736
+        ]
+      ]
+    },
+    {
+      "material": "rubber",
+      "name": "rubber_tiles",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/rubber_tiles",
+      "license": "CC0",
+      "size_mm": 1999.9996,
+      "image": "rubber_tiles_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 1999.9996 mm（一個像素 0.488 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.077829644
+        ],
+        [
+          8.0,
+          0.10574101
+        ],
+        [
+          16.0,
+          0.12096839
+        ],
+        [
+          32.0,
+          0.09901251
+        ],
+        [
+          64.0,
+          0.06949044
+        ],
+        [
+          128.0,
+          0.04359231
+        ],
+        [
+          256.0,
+          0.026591867
+        ]
+      ]
+    },
+    {
+      "material": "wood",
+      "name": "laminate_floor",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/laminate_floor",
+      "license": "CC0",
+      "size_mm": 2000.0,
+      "image": "laminate_floor_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 2000 mm（一個像素 0.488 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.019754361
+        ],
+        [
+          8.0,
+          0.0133704245
+        ],
+        [
+          16.0,
+          0.007899681
+        ],
+        [
+          32.0,
+          0.0045376495
+        ],
+        [
+          64.0,
+          0.0026031125
+        ],
+        [
+          128.0,
+          0.0014135672
+        ],
+        [
+          256.0,
+          0.00067111116
+        ]
+      ]
+    },
+    {
+      "material": "wood",
+      "name": "plank_flooring_04",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/plank_flooring_04",
+      "license": "CC0",
+      "size_mm": 2000.0,
+      "image": "plank_flooring_04_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 2000 mm（一個像素 0.488 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.009809177
+        ],
+        [
+          8.0,
+          0.011410429
+        ],
+        [
+          16.0,
+          0.011939533
+        ],
+        [
+          32.0,
+          0.008836371
+        ],
+        [
+          64.0,
+          0.005255376
+        ],
+        [
+          128.0,
+          0.0034992064
+        ],
+        [
+          256.0,
+          0.002491119
+        ]
+      ]
+    },
+    {
+      "material": "wood",
+      "name": "rectangular_parquet",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/rectangular_parquet",
+      "license": "CC0",
+      "size_mm": 2250.0,
+      "image": "rectangular_parquet_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 2250 mm（一個像素 0.549 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          4.0,
+          0.018082457
+        ],
+        [
+          8.0,
+          0.011318114
+        ],
+        [
+          16.0,
+          0.00757316
+        ],
+        [
+          32.0,
+          0.0057887174
+        ],
+        [
+          64.0,
+          0.0044158646
+        ],
+        [
+          128.0,
+          0.0036452832
+        ],
+        [
+          256.0,
+          0.0037178535
+        ]
+      ]
+    },
+    {
+      "material": "wood_dark",
+      "name": "american_walnut_veneer",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/american_walnut_veneer",
+      "license": "CC0",
+      "size_mm": 1000.0,
+      "image": "american_walnut_veneer_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 1000 mm（一個像素 0.244 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.01870382
+        ],
+        [
+          4.0,
+          0.014156638
+        ],
+        [
+          8.0,
+          0.011978173
+        ],
+        [
+          16.0,
+          0.010203593
+        ],
+        [
+          32.0,
+          0.0074435365
+        ],
+        [
+          64.0,
+          0.004202956
+        ],
+        [
+          128.0,
+          0.0020950506
+        ],
+        [
+          256.0,
+          0.0010539269
+        ]
+      ]
+    },
+    {
+      "material": "wood_dark",
+      "name": "black_walnut_veneer_01",
+      "kind": "scan",
+      "source": "Poly Haven",
+      "url": "https://polyhaven.com/a/black_walnut_veneer_01",
+      "license": "CC0",
+      "size_mm": 1000.0,
+      "image": "black_walnut_veneer_01_nor_gl_4k.jpg",
+      "derivation": "掃描法線圖 4096×4096 px 對應實寬 1000 mm（一個像素 0.244 mm）；斜率 = −n.xy／n.z，拉普拉斯金字塔每層的均方根斜率＝那個八度波長帶，最細一層（2–4 px，JPEG 雜訊）不算，再換到固定的頻帶",
+      "note": "Poly Haven 掃描；實寬取 API dimensions",
+      "bands": [
+        [
+          2.0,
+          0.018973801
+        ],
+        [
+          4.0,
+          0.015715802
+        ],
+        [
+          8.0,
+          0.012368552
+        ],
+        [
+          16.0,
+          0.008959942
+        ],
+        [
+          32.0,
+          0.006086459
+        ],
+        [
+          64.0,
+          0.0033646293
+        ],
+        [
+          128.0,
+          0.0017431969
+        ],
+        [
+          256.0,
+          0.001160993
+        ]
+      ]
+    }
+  ]
+}

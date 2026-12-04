@@ -1,0 +1,67 @@
+{
+ "id": "room-enclosure",
+ "title": "房間封口（鏡頭看不到）",
+ "icon": "封",
+ "request": "WindowLight: close the stage-set room for light — a front wall and the rest of the ceiling the camera does not draw (camera:false), so sun and sky only come in through the windows",
+ "props": [
+  {
+   "id": "front-wall",
+   "attach": {
+    "to": "world"
+   },
+   "offset": [
+    0,
+    0,
+    4.66
+   ],
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      10.24,
+      3.0,
+      0.12
+     ],
+     "pos": [
+      0,
+      1.5,
+      0
+     ],
+     "color": "#EEEAE3",
+     "material": "plaster",
+     "roughness": 0.85,
+     "camera": false
+    }
+   ]
+  },
+  {
+   "id": "ceiling-front",
+   "attach": {
+    "to": "world"
+   },
+   "offset": [
+    0,
+    0,
+    0
+   ],
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      10.24,
+      0.08,
+      2.12
+     ],
+     "pos": [
+      0,
+      3.04,
+      3.66
+     ],
+     "color": "#F4F2EE",
+     "roughness": 0.85,
+     "camera": false
+    }
+   ]
+  }
+ ]
+}

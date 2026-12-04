@@ -1,0 +1,32 @@
+{
+  "display": {
+    "msaa": true,
+    "msaa_samples": 8,
+    "background": [24, 28, 40],
+    "vsync": true
+  },
+  "characters": [
+    { "model": "shapell-vrm1/shapell.vrm", "visible": true }
+  ],
+  "camera": {
+    "preset": "face",
+    "yaw": 20.0,
+    "pitch": 5.0,
+    "distance": 1.0,
+    "pan": [0.0, 0.0, 0.0],
+    "mouse": true
+  },
+  "light": { "direction": [-0.5, 0.45, 0.74] },
+  "ai_cards": [
+    {
+      "id": "rim-light",
+      "title": "輪廓光（範例）",
+      "icon": "輪",
+      "params": [
+        { "key": "strength", "label": "強度", "type": "float", "min": 0, "max": 2, "step": 0.05, "value": 0.6 },
+        { "key": "tint", "label": "顏色", "type": "color", "value": "A9C1FF" },
+        { "key": "mode", "label": "模式", "type": "choice", "options": ["柔和", "銳利"], "value": "柔和" }
+      ]
+    }
+  ]
+}

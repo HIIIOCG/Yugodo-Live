@@ -1,0 +1,23 @@
+[package]
+name = "rig"
+version = "0.1.0"
+edition = "2024"
+description = "VRM humanoid bone map, pose retargeting (VRM 0.x raw / 1.0 normalized), spring bones and skinning matrices"
+publish = false
+
+# Standalone crate: an empty [workspace] table stops cargo from attaching this
+# package to any Cargo.toml found in a parent folder.
+[workspace]
+
+[dependencies]
+# Same math library and version as yugodo, motion and springbone.
+glam = "0.34.3"
+serde_json = "1"
+springbone = { path = "../springbone" }
+
+[dev-dependencies]
+# Only the tests read .vrma idle motions.
+vrma = { path = "../vrma" }
+
+[profile.dev.package."*"]
+opt-level = 3

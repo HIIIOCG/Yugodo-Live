@@ -1,0 +1,10 @@
+target/
+# 自己的角色檔（工作室的模型、使用者給的檔案）放在 models/private/，不進 git。
+/models/private/
+# 介面語言等個人偏好，執行時寫入，不進 git。
+/preferences.json
+# 使用者從檔案加入、複製到工作資料夾的角色檔，和 models/private/ 一樣不進 git。
+/workspaces/*/characters/
+# Baked lighting cache (src/scene_bake.rs): large files, made on this computer, not in git.
+/cache/
+/install-language.txt

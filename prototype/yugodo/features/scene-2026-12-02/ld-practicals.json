@@ -1,0 +1,522 @@
+{
+ "icon": "燈",
+ "id": "ld-practicals",
+ "params": [
+  {
+   "key": "arc",
+   "label": "弧形落地燈",
+   "max": 400.0,
+   "min": 0.0,
+   "step": 5.0,
+   "type": "float",
+   "value": 70.0
+  },
+  {
+   "key": "uplight",
+   "label": "植栽上照燈",
+   "max": 300.0,
+   "min": 0.0,
+   "step": 5.0,
+   "type": "float",
+   "value": 25.0
+  },
+  {
+   "key": "picture",
+   "label": "畫燈",
+   "max": 200.0,
+   "min": 0.0,
+   "step": 5.0,
+   "type": "float",
+   "value": 25
+  }
+ ],
+ "poses": [],
+ "props": [
+  {
+   "attach": {
+    "to": "world"
+   },
+   "follow": [],
+   "id": "arc-lamp",
+   "offset": [
+    -4.739999771118164,
+    0.0,
+    0.7799999713897705
+   ],
+   "parts": [
+    {
+     "color": "#E9E6E0",
+     "group": "",
+     "material": "marble",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.10000000149011612,
+      0.0
+     ],
+     "radius": 0.019999999552965164,
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "shape": "rounded_box",
+     "size": [
+      0.3400000035762787,
+      0.20000000298023224,
+      0.20000000298023224
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.824999988079071,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -0.0
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      1.2599999904632568,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.05000000074505806,
+      1.6150000095367432,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -16.8583984375
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      0.35481879115104675,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.20999999344348907,
+      1.899999976158142,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -42.51044845581055
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      0.3355764150619507,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.4699999988079071,
+      2.075000047683716,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -69.86369323730469
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      0.32953089475631714,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.7850000262260437,
+      2.115000009536743,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -95.19442749023438
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      0.34136083722114563,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      1.0850000381469727,
+      2.0399999618530273,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -113.96248626708984
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      0.3054657280445099,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      1.2899999618530273,
+      1.9199999570846558,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      -130.60128784179688
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.02199999988079071,
+      0.1943908929824829,
+      0.02199999988079071
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#D9D2C4",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      1.3799999952316284,
+      1.7599999904632568,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "shape": "half_sphere",
+     "size": [
+      0.3799999952316284,
+      0.20000000298023224,
+      0.3799999952316284
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF1DA",
+     "emissive": "#FFDDAE",
+     "group": "",
+     "halo": 0.11999999731779099,
+     "light": {
+      "angle": 95.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$arc",
+      "kelvin": 3000.0,
+      "radius": 0.03500000014901161,
+      "range": 3.5999999046325684,
+      "shadows": true,
+      "softness": 0.30000001192092896,
+      "type": "spot"
+     },
+     "metallic": 0.0,
+     "pos": [
+      1.3799999952316284,
+      1.690000057220459,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 16,
+     "shape": "sphere",
+     "size": [
+      0.10000000149011612,
+      0.10000000149011612,
+      0.10000000149011612
+     ]
+    }
+   ],
+   "scale": 1.0,
+   "yaw": 0.0
+  },
+  {
+   "attach": {
+    "to": "world"
+   },
+   "follow": [],
+   "id": "fig-uplight",
+   "offset": [
+    -1.3200000524520874,
+    0.0,
+    -1.14
+   ],
+   "parts": [
+    {
+     "cast_shadow": false,
+     "color": "#1E1F22",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.05999999865889549,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 16,
+     "shape": "cylinder",
+     "size": [
+      0.10999999940395355,
+      0.11999999731779099,
+      0.10999999940395355
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF1DA",
+     "emissive": "#FFDDAE",
+     "group": "",
+     "light": {
+      "angle": 80.0,
+      "dir": [
+       0.25,
+       1.0,
+       -0.11999999731779099
+      ],
+      "intensity": "$uplight",
+      "kelvin": 3000.0,
+      "radius": 0.019999999552965164,
+      "range": 3.4000000953674316,
+      "shadows": true,
+      "softness": 0.30000001192092896,
+      "type": "spot"
+     },
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.12200000137090683,
+      0.0
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 16,
+     "shape": "cylinder",
+     "size": [
+      0.08500000089406967,
+      0.006000000052154064,
+      0.08500000089406967
+     ]
+    }
+   ],
+   "scale": 1.0,
+   "yaw": 0.0
+  },
+  {
+   "attach": {
+    "to": "world"
+   },
+   "follow": [],
+   "id": "picture-light",
+   "offset": [
+    4.985000133514404,
+    1.350000023841858,
+    3.0999999046325684
+   ],
+   "parts": [
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.4399999976158142,
+      0.006000000052154064
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "shape": "box",
+     "size": [
+      0.10000000149011612,
+      0.05000000074505806,
+      0.012000000104308128
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.4399999976158142,
+      0.05999999865889549
+     ],
+     "rot": [
+      90.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 10,
+     "shape": "cylinder",
+     "size": [
+      0.012000000104308128,
+      0.10999999940395355,
+      0.012000000104308128
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#B8914E",
+     "group": "",
+     "material": "metal_brushed",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.4399999976158142,
+      0.11500000208616257
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      90.0
+     ],
+     "roughness": 0.5,
+     "segments": 12,
+     "shape": "cylinder",
+     "size": [
+      0.029999999329447746,
+      0.5,
+      0.029999999329447746
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF1DA",
+     "emissive": "#FFDDAE",
+     "group": "",
+     "light": {
+      "angle": 60.0,
+      "intensity": "$picture",
+      "kelvin": 2700.0,
+      "length": 0.46000000834465027,
+      "range": 1.399999976158142,
+      "softness": 0.30000001192092896,
+      "type": "area_strip"
+     },
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      0.42399999499320984,
+      0.11500000208616257
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "shape": "box",
+     "size": [
+      0.46000000834465027,
+      0.004000000189989805,
+      0.012000000104308128
+     ]
+    }
+   ],
+   "scale": 1.0,
+   "yaw": -90.0
+  }
+ ],
+ "request": "Light design: warm low-level practicals that make pools of light (arc floor lamp over the sofa, uplight behind the fig tree, picture light)",
+ "title": "暖光島：弧形落地燈、植栽上照燈、畫燈（LightDesign）"
+}

@@ -1,0 +1,20 @@
+{
+  "display": {
+    "msaa": true,
+    "msaa_samples": 4,
+    "background": [38, 42, 51],
+    "vsync": true
+  },
+  "characters": [
+    { "model": "vroid-hairsample-female/HairSample_Female.vrm", "visible": true }
+  ],
+  "camera": {
+    "preset": "body",
+    "yaw": 0.0,
+    "pitch": 0.0,
+    "distance": 1.0,
+    "pan": [0.0, 0.0, 0.0],
+    "mouse": true
+  },
+  "ai_cards": []
+}

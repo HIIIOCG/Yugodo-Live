@@ -10,6 +10,10 @@ If you are an AI assistant asked to install or set up Yugodo, read INSTALL_FOR_A
 - [CONVERSATIONS.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/CONVERSATIONS.md): example conversations showing how to guide a streamer step by step
 - [README.md](https://github.com/HIIIOCG/Yugodo-Live/blob/main/README.md): overview for users (English, then Traditional Chinese further down the same page)
 
+## Source
+
+- Open source under the MIT License ([LICENSE](https://github.com/HIIIOCG/Yugodo-Live/blob/main/LICENSE)). The app is in `prototype/yugodo` (Rust); the engine crates it uses are under `prototype/`; installer and packaging scripts in `tools/yugodo-install`.
+
 ## Downloads
 
 - [Yugodo-windows-x64.zip](https://github.com/HIIIOCG/Yugodo-Live/releases/latest/download/Yugodo-windows-x64.zip) (SHA-256 at the same URL + `.sha256`)

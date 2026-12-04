@@ -1,0 +1,296 @@
+# 安裝並設定 Yugodo（寫給 AI 看的說明）
+
+> 這份文件是給 AI 工具照著做的：Claude Code、Codex、Gemini CLI，以及 Claude 桌面 App、ChatGPT 桌面 App 裡能在使用者電腦上執行指令的模式。
+> 使用者通常只會說一句：「**請你使用 yugodo 快速設定 3D 直播需要的畫面**」（或「幫我安裝 Yugodo：<這份文件的網址或位置>」）。
+> 請從頭到尾照下面做完，不需要再問使用者，除非某一步明確寫了要問。
+
+## 能在使用者電腦上執行指令時：先用一行安裝
+
+**不要自己照步驟 1–5 手動裝**，直接在 PowerShell 執行一行安裝，它會做完下載、檢查、解壓、裝 skill、登記 MCP、開視窗，手動做容易漏掉 MCP 登記：
+
+```powershell
+irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
+```
+
+- 你用的是 bash 等其他 shell：`powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex"`。
+- 想先看內容再執行可以，但要用 `Get-Content -Raw -Encoding UTF8 install.ps1 | iex` 跑；Windows PowerShell 5.1 用 `-File` 會把這個沒有 BOM 的 UTF-8 檔讀錯。
+- 讀輸出最後一行 `YUGODO_RESULT {…}`（一行 JSON）：`ok`、`home`（裝在哪）、`window.port`、`mcp`（每個 AI App 的登記結果）、`notes`。之後的指令都用 `home` 裡的路徑，**不要假設是 `%LOCALAPPDATA%\Yugodo`**（見下一條）。
+- 在某些 App 裡（例如 Microsoft Store 版的 Claude 桌面 App），你啟動的程式寫進 `%LOCALAPPDATA%` 的檔案只存在那個 App 自己的虛擬資料夾，使用者在檔案總管看不到、別的 AI App 也找不到。install.ps1 偵測到這種情況會改裝到 `%USERPROFILE%\Yugodo`，並在 `notes` 說明。
+- `ok` 是 `true`：直接跳到[步驟 8](#8-角色)。`ok` 是 `false`：照 `error` 處理（多半是請使用者關掉舊視窗或 AI App 再跑一次）；一行安裝本身跑不起來時，才照下面的步驟 0–7 手動做。
+- 不要把下載網址或 sha256 寫死成某個版本：一律用 `releases/latest`，以同一個位置的 `.sha256` 為準。
+
+Yugodo 是 HIIIO 的 3D 直播角色系統。主程式 `yugodo.exe` 是在使用者電腦上執行的 VRM 角色即時視窗，同時在 `127.0.0.1` 開一個 HTTP 控制介面（埠 4191 起），讓 AI 換角色、調鏡頭、抓畫面。安裝包裡還有 `yugodo-mcp.exe`，把控制介面包成 MCP 工具，只能聊天的 AI App 也能操作。
+
+## 你只能聊天、不能在使用者電腦上執行指令時
+
+（例如 claude.ai、ChatGPT 的一般對話。）不要叫使用者一步一步照下面做，直接給他這一行，請他打開「PowerShell」（開始功能表搜尋 PowerShell）貼上、按 Enter：
+
+```powershell
+irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
+```
+
+它就是下面步驟 0–7 的固定版本（`install.ps1`）：下載、比對 sha256、解壓到 `%LOCALAPPDATA%\Yugodo`（已經有 `%USERPROFILE%\Yugodo` 時用那裡）、裝 skill、把 Yugodo 登記到電腦上有裝的 Claude 桌面 App／Claude Code／Codex（含 ChatGPT 桌面 App）／Gemini CLI、開視窗，最後印出摘要（中文 Windows 印中文，其他印英文）和一行 `YUGODO_RESULT {…}`。不需要管理員權限，不會關掉任何開著的程式。請使用者把最後幾行貼回來給你看，照摘要告訴他下一步（通常是完全結束再重開 AI App，之後在新的對話就能直接操作）。
+
+網頁版的對話要直接操作使用者電腦上的 Yugodo，需要 `yugodo-mcp.exe serve --http`（只綁 `127.0.0.1`，網址 `/mcp/<token>`，token 在安裝資料夾的 `mcp-token.txt`，沒 token 一律 401；這個模式下會讀寫任意檔案路徑、關視窗、模擬輸入的功能都關掉）再透過 HTTPS 通道接成自訂連接器。<!-- TODO(web-connector)：通道和連接器的設定在另一個工作階段做，做好後把步驟寫在這裡。 -->
+
+### 網頁版 Gemini（gemini.google.com）
+
+網頁版 Gemini 不能在使用者電腦上執行指令，跟上面一樣：**給使用者那一行 PowerShell**，請他貼上執行，再把最後幾行貼回來，你照摘要告訴他下一步。裝好之後，要讓 Gemini 直接操作 Yugodo，請使用者改用 **Gemini CLI**（在 PowerShell 打 `gemini`，第一次要用 Google 帳號登入；沒裝的話先裝 Node.js，再 `npm install -g @google/gemini-cli`，然後重貼一次那一行，讓它登記 Gemini CLI）。
+
+網頁版 Gemini 目前有「自訂應用程式」（Settings → Connected Apps → Custom apps → Add a custom app，填 MCP 伺服器網址），但 Google 的說明寫明只限 18 歲以上、在美國、個人 Google 帳號、只有英文，而且要填一個網路上連得到的網址（見 <https://support.google.com/gemini/answer/17209137>）。Yugodo 的 MCP 只在使用者電腦的 `127.0.0.1` 上，要接上去需要上面說的 HTTPS 通道，這部分還沒做好，也還沒在網頁版 Gemini 實測過。所以現在**不要**叫使用者在網頁版 Gemini 加自訂應用程式。
+
+## 流程總覽
+
+使用者只說「請你使用 yugodo 快速設定 3D 直播需要的畫面」時，目標是**從安裝一路做到直播軟體（OBS 等）裡選得到 Yugodo 的畫面**：
+
+| # | 做什麼 | 在哪一步 | 做完的樣子 |
+|---|---|---|---|
+| 1 | 找已安裝的 Yugodo | [步驟 0](#0-找已安裝的-yugodo) | 知道要不要安裝、有沒有開著的視窗 |
+| 2 | 安裝（沒裝或要更新時） | [步驟 1–5](#1-檢查環境) | `%LOCALAPPDATA%\Yugodo` 有 `yugodo.exe`；各 AI App 登記好 MCP |
+| 3 | 開視窗 | [步驟 6–7](#6-開啟) | 拿到 `port`，`GET /api/window` 回 `open: true` |
+| 4 | 角色 | [步驟 8](#8-角色) | 使用者自己的角色（或預設角色）在畫面上 |
+| 5 | 追蹤 | [步驟 9](#9-追蹤) | 角色跟著使用者動（使用者要的話） |
+| 6 | 輸出 | [步驟 10](#10-輸出到直播軟體) | 直播軟體選得到 Yugodo 畫面 |
+| 7 | 驗證截圖 | [步驟 11](#11-驗證截圖) | 抓 `frame.png` 回來自己看過 |
+| 8 | 回報 | [步驟 12](#12-告訴使用者) | 用使用者的語言簡短說明，沒做成的照實說 |
+
+已經裝好、視窗也開著時，直接從第 3 列（步驟 6）開始。
+
+## 規則
+
+- 全程不要動使用者的滑鼠、鍵盤，也不要把視窗切到前景（開啟時一律用 `--focus off`，`start.ps1` 預設就是）。
+- 不要用任何程式綁定 4191–4206 的埠來「檢查」；確認時只用 `GET http://127.0.0.1:<埠>/api/window`。
+- 不要停掉使用者原本開著的 Yugodo／yugodo 視窗。只有在步驟 3，且程序的執行檔就在要安裝的資料夾裡時，才可以關它（先問使用者）。
+- 不要動 `models\private\` 裡的檔案（使用者自己的角色檔），也不要上傳或貼到別處。
+- 不要自己重開、關掉使用者的 AI App（Claude、ChatGPT、Codex、Gemini CLI），只提醒使用者重開。
+- 用 PowerShell 執行下面的指令。每一步都要看輸出，出錯就停下來照「出問題時」處理。
+- 你能用 MCP 的 `yugodo_*` 工具（已經登記過）時，步驟 6 之後可以直接用工具；沒有就用下面的 HTTP 指令，效果一樣。
+
+## 參數（環境變數，沒設就用預設）
+
+| 變數 | 用途 | 預設 |
+|---|---|---|
+| `YUGODO_PACKAGE` | 壓縮檔的位置：本機路徑，或 `https://` 網址 | `https://github.com/HIIIOCG/Yugodo-Live/releases/latest/download/Yugodo-windows-x64.zip` |
+| `YUGODO_HOME` | 安裝到哪裡 | `%LOCALAPPDATA%\Yugodo`；已經有 `%USERPROFILE%\Yugodo`，或 AppData 被 App 虛擬化時，用 `%USERPROFILE%\Yugodo` |
+| `YUGODO_SKILL_DIR` | 操作說明（skill）裝到哪裡 | Claude：`%USERPROFILE%\.claude\skills\yugodo`；Codex／ChatGPT：`%USERPROFILE%\.codex\skills\yugodo`；Gemini CLI：`%USERPROFILE%\.gemini\skills\yugodo` |
+| `YUGODO_MCP` | 設成 `0` 就不登記 MCP | 登記 |
+
+在開發用的 repo（`install.md` 旁邊有 `package.ps1`）測試時，把 `YUGODO_PACKAGE` 設成 `prototype\yugodo\target\package\Yugodo-windows-x64.zip`。
+
+## 步驟
+
+### 0. 找已安裝的 Yugodo
+
+```powershell
+$dest = if ($env:YUGODO_HOME) { $env:YUGODO_HOME } elseif (Test-Path "$env:USERPROFILE\Yugodo\yugodo.exe") { "$env:USERPROFILE\Yugodo" } else { Join-Path $env:LOCALAPPDATA 'Yugodo' }
+"installed: $(Test-Path (Join-Path $dest 'yugodo.exe'))  mcp: $(Test-Path (Join-Path $dest 'yugodo-mcp.exe'))"
+if (Test-Path (Join-Path $dest 'VERSION.txt')) { Get-Content (Join-Path $dest 'VERSION.txt') }
+4191..4206 | ForEach-Object {
+  try { $w = Invoke-RestMethod -UseBasicParsing -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "window port=$_ pid=$($w.pid) model=$($w.model)" } catch {}
+}
+```
+
+- `installed: True` 而且 `mcp: True`：已經裝好。使用者沒說要更新，就跳到步驟 6（有開著的視窗就用它，跳到步驟 8）。要不要更新看 skill 的「有新版時：先問再更新」：`VERSION.txt` 的 `version` 那行比 GitHub 最新 Release 的 tag 舊，就先跟使用者說新版多了什麼、問過再更新；更新就是重跑上面那行安裝指令。
+- `installed: True` 但 `mcp: False`：舊版，照步驟 1 起更新（會保留使用者的角色和設定）。
+- 沒裝：照步驟 1 起安裝。
+
+### 1. 檢查環境
+
+```powershell
+[Environment]::OSVersion.VersionString
+[Environment]::Is64BitOperatingSystem
+$PSVersionTable.PSVersion.ToString()
+```
+
+- 必須是 64 位元的 Windows 10 或 11。不是的話停下來，告訴使用者：目前只有 Windows 版，Mac 版還在做。
+- 需要一張支援 DirectX 12 或 Vulkan 的顯示卡（一般電腦都有）。
+
+### 2. 下載並檢查壓縮檔
+
+```powershell
+$pkg  = if ($env:YUGODO_PACKAGE) { $env:YUGODO_PACKAGE } else { 'https://github.com/HIIIOCG/Yugodo-Live/releases/latest/download/Yugodo-windows-x64.zip' }
+$dest = if ($env:YUGODO_HOME) { $env:YUGODO_HOME } elseif (Test-Path "$env:USERPROFILE\Yugodo\yugodo.exe") { "$env:USERPROFILE\Yugodo" } else { Join-Path $env:LOCALAPPDATA 'Yugodo' }
+$work = Join-Path $env:TEMP ("yugodo-install-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $work | Out-Null
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+if ($pkg -match '^https?://') {
+    $zip = Join-Path $work 'Yugodo-windows-x64.zip'
+    Invoke-WebRequest -UseBasicParsing $pkg -OutFile $zip
+    try { Invoke-WebRequest -UseBasicParsing "$pkg.sha256" -OutFile "$zip.sha256" } catch { "no .sha256 next to the download" }
+} else {
+    $zip = (Resolve-Path $pkg).Path
+}
+$sha = "$zip.sha256"
+if (Test-Path $sha) {
+    $want = ((Get-Content $sha -TotalCount 1) -split '\s+')[0].ToLower()
+    $got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+    if ($want -ne $got) { throw "sha256 mismatch: $got (expected $want)" } else { 'sha256 ok' }
+}
+"package: $zip"; "install to: $dest"
+```
+
+- 下載失敗（404、沒有網路）：把錯誤告訴使用者，請他確認網路，或給本機的壓縮檔位置（設 `YUGODO_PACKAGE`）。
+- `sha256 mismatch`：檔案壞了或被換過，**不要安裝**，告訴使用者。
+- 壓縮檔一律下載到 `$work`（`%TEMP%` 底下），不要放在使用者的工作資料夾；步驟 11 會清掉。網址照上面用 `latest`，不要改成固定版本。
+
+### 3. 解壓到安裝資料夾
+
+先看安裝資料夾裡的 `yugodo.exe` 是不是正在執行（執行中的檔案蓋不掉）：
+
+```powershell
+Get-Process yugodo, yugodo-mcp -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase) } |
+    Select-Object Id, ProcessName, Path
+```
+
+- 有列出 `yugodo`：問使用者可不可以先關掉它（它可能有沒存的修改）。同意才 `POST http://127.0.0.1:<埠>/api/window/close`，讓使用者自己在視窗裡決定要不要存；沒同意就停下來。
+- 有列出 `yugodo-mcp`：是某個 AI App 正在用它。請使用者先關掉那個 AI App（或等更新完再重開），不要自己結束它。
+- 沒有：直接解壓。舊的安裝會被覆蓋，但 `models\private\`、工作資料夾裡使用者自己的檔案、`preferences.json` 不在壓縮檔裡，會留著。
+
+```powershell
+New-Item -ItemType Directory -Force $dest | Out-Null
+Expand-Archive -Path $zip -DestinationPath $dest -Force
+Get-Content (Join-Path $dest 'VERSION.txt')
+```
+
+### 4. 裝操作說明（skill）
+
+壓縮檔裡的 `skill\SKILL.md` 告訴 AI 之後怎麼操作 Yugodo。複製到 AI 工具讀 skill 的地方：
+
+```powershell
+$skillDirs = if ($env:YUGODO_SKILL_DIR) { @($env:YUGODO_SKILL_DIR) } else {
+    @('.claude', '.codex', '.gemini') | Where-Object { (Test-Path (Join-Path $env:USERPROFILE $_)) -or
+        ($_ -eq '.gemini' -and (Get-Command gemini -ErrorAction SilentlyContinue)) } |
+        ForEach-Object { Join-Path $env:USERPROFILE "$_\skills\yugodo" }
+}
+foreach ($d in $skillDirs) {
+    New-Item -ItemType Directory -Force $d | Out-Null
+    Copy-Item (Join-Path $dest 'skill\*') $d -Recurse -Force
+    "skill: $d"
+}
+```
+
+- 有 `~\.claude` 就裝給 Claude，有 `~\.codex` 就裝給 Codex／ChatGPT，兩個都有就兩個都裝。
+- 有 `~\.gemini`（或找得到 `gemini` 指令）就裝給 Gemini CLI：Gemini CLI 會自己讀 `~\.gemini\skills\<名稱>\SKILL.md`（Agent Skills，格式和 Claude 的一樣），在 gemini 裡打 `/skills` 看得到 `yugodo`。
+- 不管你自己是哪個 AI，電腦上有的都裝（和一行安裝一樣），使用者之後換用別的 AI App 也能用。
+- 你要讀 `SKILL.md` 時用 `Get-Content -Raw -Encoding UTF8`：它是沒有 BOM 的 UTF-8，Windows PowerShell 5.1 不加 `-Encoding UTF8` 會讀成亂碼。
+- 這一步失敗不影響引擎本身，記下來最後告訴使用者即可。
+
+### 5. 登記 MCP（讓 AI App 直接操作 Yugodo）
+
+`yugodo-mcp.exe` 是一個 MCP 伺服器（stdio）。這一步把它寫進電腦上**有裝的** AI App 的 MCP 設定，沒裝的跳過：
+
+| AI App | 寫到哪裡 | 怎麼寫 |
+|---|---|---|
+| Claude 桌面 App | `claude_desktop_config.json` 的 `mcpServers.yugodo`。官方位置是 `%APPDATA%\Claude\`；Microsoft Store 版的資料在 `%LOCALAPPDATA%\Claude-Data\<id>\` 或 `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\`。已經存在的設定檔都會寫；都沒有時在 App 的資料夾建一個 | 解析 JSON 後只加這一項，先備份 |
+| Codex（CLI、Codex App）、ChatGPT 桌面 App | `%USERPROFILE%\.codex\config.toml`（三者共用；有 `CODEX_HOME` 就用那裡）的 `[mcp_servers.yugodo]` | 只加或換這一段，其餘文字原封不動，先備份 |
+| Claude Code | 使用者層級（`~\.claude.json`） | `claude mcp add --transport stdio --scope user yugodo -- <yugodo-mcp.exe>` |
+| Gemini CLI | 使用者層級 `%USERPROFILE%\.gemini\settings.json` 的 `mcpServers.yugodo`（和 `gemini mcp add --scope user` 寫的位置一樣）。只有 `~\.gemini` 存在或找得到 `gemini` 指令時才寫 | 解析 JSON 後只加這一項，其他設定保留，先備份 |
+
+```powershell
+if ($env:YUGODO_MCP -ne '0') {
+    & (Join-Path $dest 'yugodo-mcp.exe') register
+    "exit $LASTEXITCODE"
+}
+```
+
+印出一份 JSON，`apps` 裡每個 App 一項：
+
+- `status`：`added`（新加）、`updated`（換成這次安裝的位置）、`unchanged`（本來就對）、`not_installed`（沒裝，跳過）、`error`（看 `error`，該 App 的設定沒動）。
+- `backup`：改之前的備份檔。要還原就把它複製回 `file`。
+- 想先看會改什麼：加 `--dry-run`；只登記某幾個：`--only claude-desktop,codex,claude-code,gemini`；拿掉：`unregister`。
+
+記下哪些 App 是 `added`／`updated`，最後提醒使用者**完全結束再重開**那些 App（Claude 桌面 App 要從系統匣「Quit」，不是只關視窗），之後在新的對話裡就有 `yugodo_*` 工具。你自己如果就是剛登記的那個 App，這個對話裡還看不到工具，繼續用 HTTP 指令做完即可。
+
+Gemini CLI 是 `added`／`updated` 時：請使用者結束 gemini（`/quit`）再重新執行 `gemini`。Gemini CLI 在「不信任」的資料夾裡不會連任何 MCP 伺服器（連使用者層級的也不會），所以 gemini 啟動時問要不要信任這個資料夾，要選信任；之後也可以在 gemini 裡打 `/permissions` 改。確認方法：`gemini mcp list` 裡 `yugodo` 是 `Connected`，顯示 `Disabled` 就是資料夾還沒信任。
+
+### 6. 開啟
+
+已經有開著的視窗（步驟 0 有列出）就用它，跳到步驟 7。沒有的話：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1')
+```
+
+（MCP：`yugodo_open`。）`start.ps1` 會用 `yugodo.exe window --workspace default --focus off` 開視窗，等到控制介面回應，最後印出一行 JSON：
+
+```json
+{"ok":true,"pid":1234,"port":4191,"url":"http://127.0.0.1:4191/","home":"...","model":"vroid-hairsample-female/HairSample_Female.vrm","workspace":"default","log":"..."}
+```
+
+- 結束碼 0 而且 `ok` 是 `true` 才算成功。記下 `pid` 和 `port`。
+- 已經有別的視窗用了 4191 的話，新視窗會自動用下一個埠（最多到 4206），以 JSON 裡的 `port` 為準。
+
+### 7. 確認
+
+```powershell
+$p = <port>
+$w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
+"open=$($w.open) pid=$($w.pid) port=$($w.port) model=$($w.model) fps=$($w.fps)"
+```
+
+（MCP：`yugodo_windows`、`yugodo_status`。）`open` 是 `True` 就可以繼續。改畫面前照 skill 的「先報上你是誰」登記身分（MCP 工具會自己登記）。
+
+### 8. 角色
+
+```powershell
+(Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/models") | ConvertTo-Json -Depth 4
+```
+
+（MCP：`yugodo_models`、`yugodo_set_character`。）
+
+- 使用者給了 `.vrm` 檔：`POST /api/window/model/import?path=<完整路徑>&row=0`（會複製進 `models\private\`）。`row` 是角色在視窗裡的第幾行，從 0 開始；剛裝好只有一個角色，就是 0。
+- 沒給，但 `models\private\` 裡只有一個角色：用它（`POST /api/window/model?name=<清單裡的 name>`）。有好幾個：列給使用者選。
+- 都沒有：用預設角色（HairSample_Female），最後告訴使用者怎麼換成自己的。
+- 鏡頭用適合直播的半身：`POST /api/window/view?preset=body`（MCP：`yugodo_camera`）。
+
+### 9. 追蹤
+
+先問使用者要不要臉部追蹤、用什麼（iPhone、網路攝影機、VMC），不要替他開攝影機。
+
+- **iPhone**（iFacialMocap／Facemotion3d）：照 skill 的「接 iPhone 臉部追蹤」做：`POST /api/window/tracking/iphone/pair?row=0`，視窗會出現 QR code；QR code 只是幫使用者打開 App Store 裝 App，裝好後手機和電腦在同一個 Wi-Fi，Yugodo 會自己找到手機。用 `GET` 同一個網址看 `face.phone` 有值、`face.waiting` 是 `false` 就是接上了。
+- **網路攝影機、VMC**：請使用者在視窗右側角色那一行的「臉」卡片自己開，不要替他點。
+- 使用者說先不用：跳過，最後告訴他之後說「幫我接 iPhone」就可以。
+
+### 10. 輸出到直播軟體
+
+兩種方式，**預設用第一種**，不用另外裝東西：
+
+1. **視窗擷取**：請使用者在 OBS「來源」按「＋」→「視窗擷取」，選標題結尾是「Yugodo」、執行檔是 `yugodo.exe` 的視窗。標題前面是角色名稱和幀數，會一直變，所以「視窗比對優先順序」要選以執行檔為準的那個選項，不要選只比對標題的。畫面是黑的就把「擷取方式」改成「Windows 10 (1903 以上)」。
+2. **Spout（透明背景、不受視窗大小影響）**：使用者要透明背景、或說視窗擷取不好用時才用。OBS 要先裝 Spout2 外掛（OBS 版本對應見 skill 的「直播軟體拿畫面」），然後照 skill 開輸出：`POST /api/window/output?spout=1`（要透明背景加 `&transparent=1`），`GET /api/window/output` 確認 `sending` 是 `true`，請使用者在 OBS 加「Spout2 Capture」選 Yugodo。外掛沒裝就不要開，回到第 1 種。
+
+不要替使用者操作 OBS，也不要開始直播。
+
+### 11. 驗證截圖
+
+```powershell
+Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$p/api/window/frame.png" -OutFile "$env:TEMP\yugodo-frame.png"
+```
+
+（MCP：`yugodo_screenshot`。）**自己打開圖看**：角色在畫面中、沒有全黑或全白、不是錯誤畫面。不對就看 `GET /api/window` 的錯誤欄位，修好再抓一次。
+
+最後清掉暫存（手動安裝時）：`if ($work) { Remove-Item -Recurse -Force $work }`。用一行安裝時它已經自己清掉了。
+
+### 12. 告訴使用者
+
+用使用者的語言，簡短說：
+
+- 裝在哪裡（`$dest`），視窗已經開著（埠號），現在畫面上是哪個角色。
+- 哪些 AI App 登記了 Yugodo（步驟 5 是 `added`／`updated` 的），**請完全結束再重開**它們，之後可以直接說「把鏡頭拉近」「換成我的角色」。
+- 之後要再開：連按兩下 `$dest\yugodo.exe`，或叫 AI「打開 Yugodo」。
+- 自己的角色檔放 `$dest\models\private\`。
+- 追蹤和輸出到直播軟體目前要怎麼做（步驟 9、10）。
+- 有哪一步沒成功（例如 skill 沒裝上、某個 App 登記失敗），照實說。
+- **最後主動列出接下來可以試的事**：照 skill（`SKILL.md`）的「開場選單」講那五項（更換角色、捕捉更多動作、透明模式、AI 輔助、教學模式），問使用者想從哪個開始。
+
+## 出問題時
+
+| 狀況 | 處理 |
+|---|---|
+| `start.ps1` 回 `ok:false`，`error` 是 `yugodo exited…` | 看 JSON 裡的 `log_tail`（完整的在 `log`）。常見是顯示卡驅動太舊、沒有 DirectX 12／Vulkan：告訴使用者更新顯示卡驅動。 |
+| `no "listening on" line` | 4191–4206 都被占用了。請使用者關掉一些 Yugodo 視窗再試。不要自己去關。 |
+| `Expand-Archive` 說檔案被占用 | 安裝資料夾的 `yugodo.exe` 或 `yugodo-mcp.exe` 還在跑，回到步驟 3。 |
+| 下載失敗 | 把錯誤訊息告訴使用者；可能要使用者允許網路存取，或改給本機的壓縮檔。 |
+| Windows SmartScreen 擋住執行檔 | 目前的執行檔還沒有簽章。告訴使用者這是預期中的，請他自己決定要不要允許，不要替他按。 |
+| `register` 某個 App 是 `error` | 那個 App 的設定檔沒被改。把 `error` 告訴使用者；Claude 桌面 App 可以改從「設定 → 開發者 → 編輯設定」手動加 `{"mcpServers":{"yugodo":{"command":"<yugodo-mcp.exe 完整路徑>"}}}`。 |
+| 重開 App 後還是沒有 `yugodo_*` 工具 | Claude 桌面 App：看 `logs\mcp-server-yugodo.log`（在設定檔旁邊的 `logs`）。Codex：`codex mcp list`。Claude Code：`claude mcp get yugodo`。Gemini CLI：`gemini mcp list`（`Disabled` 是資料夾沒信任，見步驟 5）。 |

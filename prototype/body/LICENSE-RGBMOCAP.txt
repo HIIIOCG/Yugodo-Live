@@ -1,0 +1,52 @@
+Files in this crate derived from RGB MoCap (https://github.com/toyxyz/toyxyz_RGBMocap),
+all at commit 7c5fea2a24dd5e33ea102ee05fe72470b7bc52f3:
+
+- src/solve.rs: TwistFilter / soft_limit / circular_mean port the soft trust
+  region (limit * tanh(x / limit)) and the circular mean over the last 0.10 s,
+  cleared after a gap over 0.25 s, from mocap/pear/bone_roll.py
+  (SurfaceRoll.apply, lines 91 and 96-101).
+- src/pose.rs: choose_person follows the identity lock of mocap/pear/core.py
+  (lines 107-115): keep the detection with the largest overlap with the last
+  tracked box if its IoU is at least 0.1, otherwise take the largest box.
+
+The re-appearance transition used by this crate lives in the connect-motion
+crate (motion/src/continuity.rs, listed in motion/LICENSE-RGBMOCAP.txt).
+
+They are used under the license below.
+
+----------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 RGB MoCap contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------------------
+Scope and third-party components
+
+The MIT grant above applies to original code and documentation contributed to
+RGB MoCap. It does not relicense third-party code, modifications derived from
+third-party code, dependencies, model weights, registered body models or other
+external assets, wherever they are located. Those materials retain their
+respective licenses and notices.
+
+See THIRD_PARTY_NOTICES.md for the major components and model conditions.
+This file does not grant permission to redistribute restricted materials or
+resolve copyleft obligations for a combined application distribution.

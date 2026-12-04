@@ -1,0 +1,17 @@
+{
+  "format": "connect-flow",
+  "version": 1,
+  "name": "預設待機",
+  "nodes": [
+    { "id": "clock", "type": "clock", "params": { "hz": 30 }, "ui": { "x": 0, "y": 0 } },
+    { "id": "idle", "type": "source.vrma", "params": { "path": "../../motion-assets/chatvrm-idle-loop/idle_loop.vrma" }, "ui": { "x": 0, "y": 160 } },
+    { "id": "pose", "type": "apply.pose", "params": { "character": 0 }, "ui": { "x": 320, "y": 60 } },
+    { "id": "face", "type": "apply.expression", "params": { "character": 0 }, "ui": { "x": 560, "y": 60 } }
+  ],
+  "links": [
+    { "from": { "node": "idle", "port": "motion" }, "to": { "node": "pose", "port": "motion" } },
+    { "from": { "node": "idle", "port": "motion" }, "to": { "node": "face", "port": "motion" } },
+    { "from": { "node": "clock", "port": "tick" }, "to": { "node": "pose", "port": "enter" } },
+    { "from": { "node": "pose", "port": "end" }, "to": { "node": "face", "port": "enter" } }
+  ]
+}

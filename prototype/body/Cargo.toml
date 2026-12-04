@@ -1,0 +1,28 @@
+[package]
+name = "connect-body"
+version = "0.1.0"
+edition = "2024"
+description = "Webcam body tracking prototype: MediaPipe BlazePose + hand models through ONNX Runtime, landmarks to standard VRM motion"
+publish = false
+
+# Standalone crate: an empty [workspace] table stops cargo from attaching this
+# package to any Cargo.toml found in a parent folder.
+[workspace]
+
+[dependencies]
+# Standard motion data (read-only dependency).
+connect-motion = { path = "../motion" }
+glam = "0.34.3"
+# ONNX Runtime. `load-dynamic` links nothing and downloads nothing at build
+# time: the runtime library (onnxruntime.dll / libonnxruntime.dylib) is loaded
+# from a path given at run time. Default features (which include downloading
+# prebuilt binaries) are off.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic"] }
+# PNG output for the verification overlays.
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev]
+opt-level = 1

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Check</title>
+<style>
+  :root {
+    --bg: #17181a; --panel: #202124; --line: #303236; --text: #d6d7da;
+    --dim: #8a8c91; --strong: #f2f3f5; --ok: #e9eaec; --warn: #b9bbc0; --bad: #ffffff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+    padding: 24px max(16px, env(safe-area-inset-left, 0px)) 48px max(16px, env(safe-area-inset-right, 0px)); }
+  main { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { font-size: 20px; margin: 0; color: var(--strong); font-weight: 600; }
+  h2 { font-size: 15px; margin: 0; color: var(--strong); font-weight: 600; }
+  .sub { color: var(--dim); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .badge { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
+  .badge.live { background: var(--strong); color: var(--bg); border-color: var(--strong); }
+  .badge.wait { color: var(--strong); border-color: var(--dim); animation: blink 1.2s infinite; }
+  .badge.err { color: var(--bg); background: var(--warn); border-color: var(--warn); }
+  @keyframes blink { 50% { opacity: .45; } }
+  ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  ol.steps li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+  .mark { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--dim); margin-top: 2px; display: grid; place-items: center; font-size: 11px; color: var(--bg); }
+  .mark.ok { background: var(--strong); border-color: var(--strong); }
+  .mark.ok::after { content: "✓"; }
+  .mark.no { border-color: var(--strong); }
+  .mark.no::after { content: "!"; color: var(--strong); font-weight: 700; }
+  .hint { color: var(--dim); font-size: 13px; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+  dt { color: var(--dim); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+  code { font-family: Consolas, ui-monospace, monospace; font-size: 13px; color: var(--strong); }
+  .names { font-family: Consolas, ui-monospace, monospace; font-size: 12px; color: var(--dim); max-height: 140px; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+  .big { font-size: 28px; color: var(--strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; }
+  .row > div { min-width: 120px; }
+  .addr { font-size: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Signal Check</h1>
+    <div class="sub">Live view of what the viewer receives from VMC senders. Updates 4 times a second. Read-only.</div>
+  </div>
+  <section class="panel" id="net">
+    <h2>Send to this computer</h2>
+    <div id="lan" class="addr">…</div>
+    <div class="hint">Type one of these into the sender (same Wi-Fi as this computer), port as shown in the Face card (default 39539).</div>
+  </section>
+  <div id="sources"></div>
+  <section class="panel" id="offline" hidden>
+    <h2>No viewer window</h2>
+    <div class="hint">This page talks to the open viewer. Open the viewer, then this page updates by itself.</div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function lan() {
+  try {
+    const r = await fetch("/api/lan");
+    const j = await r.json();
+    $("lan").innerHTML = j.addresses.length
+      ? j.addresses.map((a) => `<code>${esc(a)}</code>`).join(" &nbsp; ")
+      : "No local network address found";
+  } catch { $("lan").textContent = "?"; }
+}
+
+function step(ok, text, hint) {
+  return `<li><span class="mark ${ok ? "ok" : "no"}"></span><div>${text}${!ok && hint ? `<div class="hint">${hint}</div>` : ""}</div></li>`;
+}
+
+function card(kind, index, s) {
+  const v = s.vmc;
+  let badge = `<span class="badge">off</span>`;
+  if (s.error) badge = `<span class="badge err">error</span>`;
+  else if (v && v.packets > 0 && v.since_last_packet_ms != null && v.since_last_packet_ms < 1000) badge = `<span class="badge live">receiving</span>`;
+  else if (s.running) badge = `<span class="badge wait">waiting</span>`;
+  const title = `Character ${Number(index) + 1} · ${kind === "face" ? "Face" : "Body"} · ${esc(s.label || "")}`;
+  if (!v) {
+    return `<section class="panel"><div class="head"><h2>${title}</h2>${badge}</div>
+      <div class="hint">${s.running ? "This source is not VMC." : "Not running."} Fps ${s.fps.toFixed(1)} · frames ${s.frames}${s.error ? " · " + esc(s.error) : ""}</div></section>`;
+  }
+  const lanOn = v.listening.startsWith("0.0.0.0");
+  const got = v.packets > 0;
+  const fresh = got && v.since_last_packet_ms != null && v.since_last_packet_ms < 1000;
+  const steps = [
+    step(s.running && !s.error, "Receiver is running", s.error ? esc(s.error) : "Press Connect in the card."),
+    step(lanOn, `Listening on the local network <code>${esc(v.listening)}</code>`,
+      "LAN is off, so only programs on this computer can reach it. Turn on LAN in the card and press Connect again."),
+    step(got || v.pings > 0, "Anything has arrived from the network",
+      "Nothing arrived yet. Check: the sender uses one of the addresses above and the same port; the phone is on the same Wi-Fi (not mobile data); Windows Firewall allowed Yugodo. If this Wi-Fi is set to Public, the firewall must allow Public too, or set the network to Private in Windows settings."),
+    step(got, "VMC data is arriving",
+      v.pings > 0 ? "Pings reach this computer, so the network path works, but no VMC data: the sender is sending to another address or port." : ""),
+    step(fresh, "Data is live (last packet under 1 s ago)", got ? "Data stopped. The sender paused, or the phone went to sleep." : ""),
+    step(v.blend_names > 0, "Expressions (blendshapes) are in the data", got ? "Packets arrive but contain no /VMC/Ext/Blend/Val." : ""),
+    step(v.head_pose, "Head rotation is in the data", got ? "No /VMC/Ext/Bone/Pos Head." : ""),
+  ];
+  return `<section class="panel"><div class="head"><h2>${title}</h2>${badge}</div>
+    <div class="row">
+      <div><div class="big">${v.packets_per_second.toFixed(0)}</div><div class="hint">packets / s</div></div>
+      <div><div class="big">${s.fps.toFixed(0)}</div><div class="hint">frames / s applied</div></div>
+      <div><div class="big">${v.blend_names}</div><div class="hint">expression names</div></div>
+      <div><div class="big">${v.since_last_packet_ms == null ? "—" : (v.since_last_packet_ms / 1000).toFixed(1) + " s"}</div><div class="hint">since last packet</div></div>
+    </div>
+    <ol class="steps">${steps.join("")}</ol>
+    <dl>
+      <dt>Sender</dt><dd>${v.sender ? `<code>${esc(v.sender)}</code>` : "—"}</dd>
+      <dt>Packets</dt><dd>${v.packets} · pings ${v.pings}</dd>
+      <dt>Eye rotation</dt><dd>${v.eye_pose ? "yes" : "no"}</dd>
+      <dt>Recognised</dt><dd>${v.matched.length}</dd>
+      <dt>Unknown</dt><dd>${v.unknown.length ? v.unknown.map(esc).join(", ") : "none"}</dd>
+      <dt>Addresses</dt><dd>${v.recent_addresses.length ? v.recent_addresses.map((a) => `<code>${esc(a)}</code>`).join(" ") : "—"}</dd>
+    </dl>
+    ${v.matched.length ? `<div class="names">${v.matched.map(esc).join("<br>")}</div>` : ""}
+  </section>`;
+}
+
+async function tick() {
+  try {
+    const r = await fetch("/api/window");
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    $("offline").hidden = true;
+    const t = j.tracking || { face: {}, body: {} };
+    const parts = [];
+    for (const [i, s] of Object.entries(t.face || {})) parts.push(card("face", i, s));
+    for (const [i, s] of Object.entries(t.body || {})) parts.push(card("body", i, s));
+    $("sources").innerHTML = parts.length ? parts.join("")
+      : `<section class="panel"><h2>No tracking source started</h2><div class="hint">In the viewer: character row → Face → Source VMC → turn on LAN → Connect.</div></section>`;
+  } catch {
+    $("offline").hidden = false;
+    $("sources").innerHTML = "";
+  }
+}
+lan();
+tick();
+setInterval(tick, 250);
+setInterval(lan, 10000);
+</script>
+</body>
+</html>

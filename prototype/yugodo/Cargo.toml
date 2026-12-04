@@ -1,0 +1,93 @@
+[package]
+name = "yugodo"
+version = "0.1.1"
+edition = "2024"
+description = "VRM 0.x / 1.0 model viewer: in-house loader, wgpu renderer, real-time window"
+publish = false
+
+# Standalone crate: an empty [workspace] table stops cargo from attaching this
+# package to any Cargo.toml found in a parent folder.
+[workspace]
+
+[features]
+# Benchmark probes (tests/bench): per-frame trace behind GET /api/window/perf/trace. Not in normal builds.
+benchmark = ["fx/benchmark"]
+
+[target.'cfg(windows)'.build-dependencies]
+# build.rs: version info so Windows shows "Yugodo" (firewall prompt, Task Manager).
+winresource = "0.1"
+
+[dependencies]
+# GPU. Only the backends that exist on desktop are compiled in; no GLES / WebGPU.
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "metal", "wgsl"] }
+glam = { version = "0.34.3", features = ["bytemuck"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+# Blocks on the few async wgpu calls (adapter / device request); no async runtime.
+pollster = "1.0.3"
+# Texture decoding (PNG / JPEG are what VRM files embed) and PNG output.
+# The `log` records wgpu and naga write (why a device or backend failed: the
+# HRESULT, the Vulkan result) go to stderr; see `StderrLog` in main.rs.
+log = "0.4"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Small synchronous HTTP server; same crate the sibling prototype uses.
+tiny_http = "0.12.0"
+# The window and its mouse / keyboard events, on Windows and macOS alike.
+# 0.30 is the current stable line (0.31 is still in beta). Only the
+# raw-window-handle 0.6 integration that wgpu needs is switched on; the Linux
+# display-server features are left out.
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+# The window's user interface (title bar, menus, card panel, performance
+# overlay). 0.37 is the egui release built against wgpu 30 and winit 0.30.
+# Default features are off: no WebGL / GLES backend, no Linux display-server
+# code, no link opening. The clipboard feature lets copy and paste in text
+# fields use the system clipboard.
+egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
+egui-wgpu = { version = "0.37", default-features = false }
+egui-winit = { version = "0.37", default-features = false, features = ["clipboard"] }
+# The system's own folder picker (Windows Explorer dialog, macOS panel) for
+# opening a workspace folder. Default features are Linux-only portals; off.
+rfd = { version = "0.18", default-features = false }
+# Sibling crates of the same project (path dependencies, not changed here):
+# the rig (pose retargeting, spring bones, skinning matrices), the standard
+# motion data and expression map, the VRMA reader and the workflow engine.
+rig = { path = "../rig" }
+# `udp`: the VMC receiver (127.0.0.1 only), started only from the body card.
+connect-motion = { path = "../motion", features = ["udp"] }
+# Webcam body tracking (MediaPipe models through ONNX Runtime, solver,
+# RGB MoCap post-processing). Runs on a background thread (src/tracking.rs).
+connect-body = { path = "../body" }
+vrma = { path = "../vrma" }
+flow = { path = "../flow" }
+# QR codes for pairing an iPhone (src/phone_pair.rs). Nayuki's reference
+# encoder: MIT, no dependencies, one file.
+qrcodegen = "1.8"
+# Post-processing: HDR to the picture, bloom, tone curves, FXAA, the Yugo style.
+fx = { path = "../fx" }
+scene = { path = "../scene" }
+# Scene shading: glTF PBR materials, scene lights, procedural sky (see src/scene_pbr.rs).
+pbr = { path = "../pbr" }
+# Baked scene lighting: lightmaps and light probes (see src/scene_bake.rs).
+bake = { path = "../bake" }
+
+# Tests run in the dev profile; keep our code debuggable but optimise the
+# dependencies so image decoding and math are not painfully slow.
+[profile.dev.package."*"]
+opt-level = 3
+
+# Transparent mode: the global cursor position (click-through test).
+[target.'cfg(windows)'.dependencies]
+# IpHelper/Ndis/WinSock: list this PC's LAN addresses for the VMC card
+# (src/tracking.rs `lan_addresses`; reads adapter info, opens nothing).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+# Webcam capture through Media Foundation (src/tracking_capture.rs) and the
+# Spout picture output (src/spout.rs: Direct3D 11, shared memory). Same
+# version wgpu already pulls in; only extra bindings are switched on.
+windows = { version = "0.62.2", features = ["Win32_Media_MediaFoundation", "Win32_System_Com", "Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_System_Memory", "Win32_System_Threading", "Win32_Security"] }
+
+# wgpu-core with one fix for the window's frame rate: a TLAS bound in a group
+# above a per-draw group was recorded (and checked at submit) once per draw.
+# See ../vendor/README.md.
+[patch.crates-io]
+wgpu-core = { path = "../vendor/wgpu-core-30.0.2" }

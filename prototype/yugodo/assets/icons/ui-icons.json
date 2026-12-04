@@ -1,0 +1,50 @@
+{
+  "comment": "介面項目 -> 圖示名稱（先找 lucide/，再找 custom/）。tools/build-icon-atlas.py 只轉這裡用到的圖示。改名稱或新增項目後重跑腳本。",
+  "lucide": "1.77.0",
+  "roles": {
+    "topbar.menu": "menu",
+    "topbar.panel.open": "panel-right-open",
+    "topbar.panel.close": "panel-right-close",
+    "topbar.minimize": "minus",
+    "topbar.maximize": "square",
+    "topbar.restore": "copy",
+    "topbar.close": "x",
+    "topbar.pin_on": "pin",
+    "topbar.pin_off": "pin-off",
+    "topbar.reload": "refresh-cw",
+
+    "sidebar.workspace": "folder",
+    "sidebar.workspace.open": "folder-open",
+    "sidebar.workspace.new": "folder-plus",
+    "sidebar.save": "save",
+    "sidebar.settings": "settings",
+    "sidebar.shortcuts": "keyboard",
+    "sidebar.tutorial": "sparkles",
+    "sidebar.refresh": "refresh-cw",
+
+    "expander.collapsed": "chevron-right",
+    "expander.expanded": "chevron-down",
+
+    "card.language": "languages",
+    "card.quality": "hd",
+    "card.shader": "palette",
+    "card.character": "user-round",
+    "card.face": "scan-face",
+    "card.body": "webcam",
+    "card.expression_hotkeys": "keyboard-press",
+    "card.idle_motion": "person-standing",
+    "card.scene": "house",
+    "card.camera": "video",
+    "card.light": "sun",
+    "card.ai_feature": "sparkles",
+
+    "edit.undo": "undo-2",
+    "edit.redo": "redo-2",
+    "perf": "gauge",
+    "action.add": "plus",
+    "action.delete": "trash",
+
+    "outliner.visible": "eye",
+    "outliner.hidden": "eye-off"
+  }
+}

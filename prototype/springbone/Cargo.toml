@@ -1,0 +1,20 @@
+[package]
+name = "springbone"
+version = "0.1.0"
+edition = "2024"
+description = "VRM spring bone (secondaryAnimation / VRMC_springBone) solver on the CPU, with a fixed-step clock"
+publish = false
+
+# Standalone crate: an empty [workspace] table stops cargo from attaching this
+# package to any Cargo.toml found in a parent folder.
+[workspace]
+
+[dependencies]
+# Same math library and version as yugodo, so Vec3 / Quat / Mat4 pass
+# between the two crates without conversion.
+glam = "0.34.3"
+# Only used by the VRM reader (`vrm` module) and the `spring_check` tool.
+serde_json = "1"
+
+[profile.dev.package."*"]
+opt-level = 3

@@ -88,6 +88,18 @@ Coming in v1 (being built now):
 - For iPhone tracking: an iPhone with iFacialMocap or Facemotion3d
 - macOS: planned
 
+## Source code and license
+
+Yugodo is open source under the [MIT License](LICENSE). The code that builds `yugodo.exe` is in this repository:
+
+- [`prototype/yugodo`](prototype/yugodo): the app (window, renderer, control API, `yugodo-mcp`)
+- [`prototype/`](prototype): the engine crates it uses (rig, spring bones, VRMA, motion, webcam tracking, post-processing, PBR, baked lighting, ray tracing)
+- [`tools/yugodo-install`](tools/yugodo-install): the installer, packaging scripts and the skill for AI assistants
+
+Build: install [Rust](https://rustup.rs), then `cd prototype/yugodo` and `cargo build --release`. `tools/yugodo-install/package.ps1` makes the same zip as the release.
+
+Third-party code and assets keep their own licenses (MIT, Apache-2.0, CC0); see the `LICENSE*` and `SOURCES.md` files next to them. The MIT License covers the code, not the Yugodo name or logo.
+
 ## For AI assistants
 
 The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Example conversations for guiding users are in [CONVERSATIONS.md](CONVERSATIONS.md). A short index is in [llms.txt](llms.txt).
@@ -186,6 +198,18 @@ v1 會加入（正在做）：
 - 支援 DirectX 12 或 Vulkan 的顯示卡（近幾年的電腦幾乎都可以）
 - 用 iPhone 追蹤：iPhone 加上 iFacialMocap 或 Facemotion3d
 - macOS：規劃中
+
+## 原始碼和授權
+
+Yugodo 以 [MIT 授權](LICENSE) 開源，編出 `yugodo.exe` 的程式碼都在這個 repo：
+
+- [`prototype/yugodo`](prototype/yugodo)：主程式（視窗、繪圖、控制介面、`yugodo-mcp`）
+- [`prototype/`](prototype)：它用到的引擎元件（骨架、彈簧骨、VRMA、動作、webcam 追蹤、後製、PBR、烘焙光、光追）
+- [`tools/yugodo-install`](tools/yugodo-install)：安裝程式、打包腳本和給 AI 的 skill
+
+自己編：裝好 [Rust](https://rustup.rs)，`cd prototype/yugodo`，`cargo build --release`。`tools/yugodo-install/package.ps1` 會做出跟 Release 一樣的 zip。
+
+第三方的程式和素材照它們自己的授權（MIT、Apache-2.0、CC0），見旁邊的 `LICENSE*` 和 `SOURCES.md`。MIT 授權只涵蓋程式碼，不包含 Yugodo 的名稱和 logo。
 
 ## 給 AI 助理
 

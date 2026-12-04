@@ -1,0 +1,606 @@
+{
+ "icon": "💡",
+ "id": "lamp-key",
+ "params": [
+  {
+   "key": "key",
+   "label": "主頂燈亮度（每盞）",
+   "max": 6000.0,
+   "min": 0.0,
+   "step": 10.0,
+   "type": "float",
+   "value": 150.0
+  }
+ ],
+ "poses": [],
+ "props": [
+  {
+   "attach": {
+    "to": "world"
+   },
+   "follow": [],
+   "id": "ceiling-key",
+   "offset": [
+    0.20000000298023224,
+    0.0,
+    1.5
+   ],
+   "parts": [
+    {
+     "cast_shadow": false,
+     "color": "#FFF6EC",
+     "emissive": "#F4EFE6",
+     "emissive_strength": 0.15,
+     "group": "",
+     "material": "fabric",
+     "metallic": 0.0,
+     "pos": [
+      -3.4,
+      2.982,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "tube",
+     "size": [
+      0.6000000130046498,
+      0.035,
+      0.6000000130046498
+     ],
+     "wall": 0.00800000037997961
+    },
+    {
+     "cast_shadow": false,
+     "color": "#EDEAE4",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      -3.4,
+      2.9839999675750732,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5945454727519642,
+      0.006000000052154064,
+      0.5945454727519642
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6E8",
+     "emissive": "#FFF4E6",
+     "emissive_strength": 1.2,
+     "group": "",
+     "light": {
+      "angle": 120.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$key",
+      "kelvin": 4500.0,
+      "radius": 0.3,
+      "range": 6.5,
+      "shadows": true,
+      "softness": 0.45,
+      "type": "spot"
+     },
+     "material": "glass_frosted",
+     "metallic": 0.0,
+     "pos": [
+      -3.4,
+      2.963,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5890909324992787,
+      0.006000000052154064,
+      0.5890909324992787
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6EC",
+     "emissive": "#F4EFE6",
+     "emissive_strength": 0.15,
+     "group": "",
+     "material": "fabric",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      2.982,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "tube",
+     "size": [
+      0.6000000130046498,
+      0.035,
+      0.6000000130046498
+     ],
+     "wall": 0.00800000037997961
+    },
+    {
+     "cast_shadow": false,
+     "color": "#EDEAE4",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      2.9839999675750732,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5945454727519642,
+      0.006000000052154064,
+      0.5945454727519642
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6E8",
+     "emissive": "#FFF4E6",
+     "emissive_strength": 1.2,
+     "group": "",
+     "light": {
+      "angle": 120.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$key",
+      "kelvin": 4500.0,
+      "radius": 0.3,
+      "range": 6.5,
+      "shadows": true,
+      "softness": 0.45,
+      "type": "spot"
+     },
+     "material": "glass_frosted",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      2.963,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5890909324992787,
+      0.006000000052154064,
+      0.5890909324992787
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6EC",
+     "emissive": "#F4EFE6",
+     "emissive_strength": 0.15,
+     "group": "",
+     "material": "fabric",
+     "metallic": 0.0,
+     "pos": [
+      3.4,
+      2.982,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "tube",
+     "size": [
+      0.6000000130046498,
+      0.035,
+      0.6000000130046498
+     ],
+     "wall": 0.00800000037997961
+    },
+    {
+     "cast_shadow": false,
+     "color": "#EDEAE4",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      3.4,
+      2.9839999675750732,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5945454727519642,
+      0.006000000052154064,
+      0.5945454727519642
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6E8",
+     "emissive": "#FFF4E6",
+     "emissive_strength": 1.2,
+     "group": "",
+     "light": {
+      "angle": 120.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$key",
+      "kelvin": 4500.0,
+      "radius": 0.3,
+      "range": 6.5,
+      "shadows": true,
+      "softness": 0.45,
+      "type": "spot"
+     },
+     "material": "glass_frosted",
+     "metallic": 0.0,
+     "pos": [
+      3.4,
+      2.963,
+      -1.5
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5890909324992787,
+      0.006000000052154064,
+      0.5890909324992787
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6EC",
+     "emissive": "#F4EFE6",
+     "emissive_strength": 0.15,
+     "group": "",
+     "material": "fabric",
+     "metallic": 0.0,
+     "pos": [
+      -3.4,
+      2.982,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "tube",
+     "size": [
+      0.6000000130046498,
+      0.035,
+      0.6000000130046498
+     ],
+     "wall": 0.00800000037997961
+    },
+    {
+     "cast_shadow": false,
+     "color": "#EDEAE4",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      -3.4,
+      2.9839999675750732,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5945454727519642,
+      0.006000000052154064,
+      0.5945454727519642
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6E8",
+     "emissive": "#FFF4E6",
+     "emissive_strength": 1.2,
+     "group": "",
+     "light": {
+      "angle": 120.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$key",
+      "kelvin": 4500.0,
+      "radius": 0.3,
+      "range": 6.5,
+      "shadows": true,
+      "softness": 0.45,
+      "type": "spot"
+     },
+     "material": "glass_frosted",
+     "metallic": 0.0,
+     "pos": [
+      -3.4,
+      2.963,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5890909324992787,
+      0.006000000052154064,
+      0.5890909324992787
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6EC",
+     "emissive": "#F4EFE6",
+     "emissive_strength": 0.15,
+     "group": "",
+     "material": "fabric",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      2.982,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "tube",
+     "size": [
+      0.6000000130046498,
+      0.035,
+      0.6000000130046498
+     ],
+     "wall": 0.00800000037997961
+    },
+    {
+     "cast_shadow": false,
+     "color": "#EDEAE4",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      2.9839999675750732,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5945454727519642,
+      0.006000000052154064,
+      0.5945454727519642
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6E8",
+     "emissive": "#FFF4E6",
+     "emissive_strength": 1.2,
+     "group": "",
+     "light": {
+      "angle": 120.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$key",
+      "kelvin": 4500.0,
+      "radius": 0.3,
+      "range": 6.5,
+      "shadows": true,
+      "softness": 0.45,
+      "type": "spot"
+     },
+     "material": "glass_frosted",
+     "metallic": 0.0,
+     "pos": [
+      0.0,
+      2.963,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5890909324992787,
+      0.006000000052154064,
+      0.5890909324992787
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6EC",
+     "emissive": "#F4EFE6",
+     "emissive_strength": 0.15,
+     "group": "",
+     "material": "fabric",
+     "metallic": 0.0,
+     "pos": [
+      3.4,
+      2.982,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "tube",
+     "size": [
+      0.6000000130046498,
+      0.035,
+      0.6000000130046498
+     ],
+     "wall": 0.00800000037997961
+    },
+    {
+     "cast_shadow": false,
+     "color": "#EDEAE4",
+     "group": "",
+     "material": "metal_painted",
+     "metallic": 0.0,
+     "pos": [
+      3.4,
+      2.9839999675750732,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5945454727519642,
+      0.006000000052154064,
+      0.5945454727519642
+     ]
+    },
+    {
+     "cast_shadow": false,
+     "color": "#FFF6E8",
+     "emissive": "#FFF4E6",
+     "emissive_strength": 1.2,
+     "group": "",
+     "light": {
+      "angle": 120.0,
+      "dir": [
+       0.0,
+       -1.0,
+       0.0
+      ],
+      "intensity": "$key",
+      "kelvin": 4500.0,
+      "radius": 0.3,
+      "range": 6.5,
+      "shadows": true,
+      "softness": 0.45,
+      "type": "spot"
+     },
+     "material": "glass_frosted",
+     "metallic": 0.0,
+     "pos": [
+      3.4,
+      2.963,
+      0.4
+     ],
+     "rot": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "roughness": 0.5,
+     "segments": 48,
+     "shape": "cylinder",
+     "size": [
+      0.5890909324992787,
+      0.006000000052154064,
+      0.5890909324992787
+     ]
+    }
+   ],
+   "scale": 1.0,
+   "yaw": 0.0
+  }
+ ],
+ "request": "使用者：室內要有一個主燈從頭上盡量全域打下，燈要真的亮、往下打出光影；燈具要貼在看得到的天花板上、不要光暈",
+ "title": "房間主頂燈（2 排 × 3 盞）"
+}

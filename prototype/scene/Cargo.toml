@@ -1,0 +1,15 @@
+[package]
+name = "scene"
+version = "0.1.0"
+edition = "2024"
+description = "Static glTF / GLB scene loader (non-VRM): meshes, PBR materials, textures, node transforms, cameras and KHR_lights_punctual, in yugodo's vertex and draw layout"
+publish = false
+
+# Stand-alone crate: not part of the connect-proto package one folder up.
+[workspace]
+
+[dependencies]
+# Same versions as prototype/yugodo, so Vertex / Mat4 / Vec3 are the very same types there.
+glam = { version = "0.34.3", features = ["bytemuck"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,12 @@
+[package]
+name = "vrma"
+version = "0.1.0"
+edition = "2024"
+description = "VRM Animation (.vrma, VRMC_vrm_animation 1.0) reader: humanoid bone rotations, hips position and expression weights, sampled with interpolation"
+publish = false
+
+# Stand-alone crate: not part of the connect-proto package one folder up.
+[workspace]
+
+[dependencies]
+serde_json = "1"

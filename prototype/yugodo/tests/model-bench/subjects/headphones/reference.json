@@ -1,0 +1,109 @@
+{
+ "kind": "耳罩式耳機（有線，掛在桌上支架上）",
+ "verified": false,
+ "source": "AI 依常識整理的第一版（2026-12-02），還沒有量過真品，也沒有對過出處",
+ "how_to_use": "模型的每個零件用 what 標出它是下面哪個部位；量測就能對部位齊不齊、尺寸對不對",
+ "components": [
+  {
+   "what": "headband",
+   "name": "頭帶",
+   "made": "一條彈性鋼片彎成弧，外面包泡棉和皮套，皮套邊緣車縫"
+  },
+  {
+   "what": "headband_pad",
+   "name": "頭帶內襯軟墊",
+   "made": "泡棉外包皮，縫在頭帶內側，兩端收進頭帶"
+  },
+  {
+   "what": "slider",
+   "name": "調整大小的伸縮滑軌",
+   "made": "金屬或塑膠滑桿收進頭帶兩端的殼裡，上面有刻度"
+  },
+  {
+   "what": "yoke",
+   "name": "夾住耳罩兩側的叉架",
+   "made": "壓鑄金屬或加玻纖的塑膠，C 字形，兩端各一個轉軸"
+  },
+  {
+   "what": "ear_cup",
+   "name": "耳罩外殼",
+   "made": "射出成型塑膠，前後兩件扣合，中間一圈均勻的接縫，邊緣有圓角"
+  },
+  {
+   "what": "ear_pad",
+   "name": "耳墊",
+   "made": "泡棉圈外包皮，內圈外圈各一道縫線，卡在外殼的溝裡，會被壓出細皺"
+  },
+  {
+   "what": "driver_cover",
+   "name": "耳墊裡的防塵網布",
+   "made": "薄網布，常印左右標示"
+  },
+  {
+   "what": "cable",
+   "name": "線",
+   "made": "圓形橡膠線，粗細一致，放在桌上是順的弧"
+  },
+  {
+   "what": "strain_relief",
+   "name": "出線處的防折護套",
+   "made": "軟膠一體成型，從粗收到細"
+  }
+ ],
+ "dimensions": [
+  {
+   "what": "ear_cup",
+   "measure": "largest",
+   "mm": [
+    85,
+    110
+   ],
+   "name": "耳罩外殼最長的一邊"
+  },
+  {
+   "what": "ear_cup",
+   "measure": "smallest",
+   "mm": [
+    25,
+    50
+   ],
+   "name": "耳罩外殼的厚度（不含耳墊）"
+  },
+  {
+   "what": "ear_pad",
+   "measure": "smallest",
+   "mm": [
+    18,
+    30
+   ],
+   "name": "耳墊的厚度"
+  },
+  {
+   "what": "headband",
+   "measure": "smallest",
+   "mm": [
+    20,
+    45
+   ],
+   "name": "頭帶的寬度"
+  },
+  {
+   "what": "headband",
+   "measure": "largest",
+   "mm": [
+    140,
+    200
+   ],
+   "name": "頭帶弧的跨距"
+  },
+  {
+   "what": "cable",
+   "measure": "thinnest",
+   "mm": [
+    2,
+    5
+   ],
+   "name": "線的粗細"
+  }
+ ]
+}

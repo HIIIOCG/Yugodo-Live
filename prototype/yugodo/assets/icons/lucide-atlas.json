@@ -1,0 +1,509 @@
+{
+ "atlases": {
+  "1x": {
+   "file": "lucide-24@1x.png",
+   "height": 130,
+   "icon_px": 24,
+   "rects": {
+    "chevron-down": [
+     1,
+     1,
+     24,
+     24
+    ],
+    "chevron-right": [
+     27,
+     1,
+     24,
+     24
+    ],
+    "copy": [
+     53,
+     1,
+     24,
+     24
+    ],
+    "eye": [
+     79,
+     1,
+     24,
+     24
+    ],
+    "eye-off": [
+     105,
+     1,
+     24,
+     24
+    ],
+    "folder": [
+     131,
+     1,
+     24,
+     24
+    ],
+    "folder-open": [
+     157,
+     1,
+     24,
+     24
+    ],
+    "folder-plus": [
+     183,
+     1,
+     24,
+     24
+    ],
+    "gauge": [
+     1,
+     27,
+     24,
+     24
+    ],
+    "hd": [
+     27,
+     27,
+     24,
+     24
+    ],
+    "house": [
+     53,
+     27,
+     24,
+     24
+    ],
+    "keyboard": [
+     79,
+     27,
+     24,
+     24
+    ],
+    "keyboard-press": [
+     105,
+     27,
+     24,
+     24
+    ],
+    "languages": [
+     131,
+     27,
+     24,
+     24
+    ],
+    "menu": [
+     157,
+     27,
+     24,
+     24
+    ],
+    "minus": [
+     183,
+     27,
+     24,
+     24
+    ],
+    "palette": [
+     1,
+     53,
+     24,
+     24
+    ],
+    "panel-right-close": [
+     27,
+     53,
+     24,
+     24
+    ],
+    "panel-right-open": [
+     53,
+     53,
+     24,
+     24
+    ],
+    "person-standing": [
+     79,
+     53,
+     24,
+     24
+    ],
+    "pin": [
+     105,
+     53,
+     24,
+     24
+    ],
+    "pin-off": [
+     131,
+     53,
+     24,
+     24
+    ],
+    "plus": [
+     157,
+     53,
+     24,
+     24
+    ],
+    "redo-2": [
+     183,
+     53,
+     24,
+     24
+    ],
+    "refresh-cw": [
+     1,
+     79,
+     24,
+     24
+    ],
+    "save": [
+     27,
+     79,
+     24,
+     24
+    ],
+    "scan-face": [
+     53,
+     79,
+     24,
+     24
+    ],
+    "settings": [
+     79,
+     79,
+     24,
+     24
+    ],
+    "sparkles": [
+     105,
+     79,
+     24,
+     24
+    ],
+    "square": [
+     131,
+     79,
+     24,
+     24
+    ],
+    "sun": [
+     157,
+     79,
+     24,
+     24
+    ],
+    "trash": [
+     183,
+     79,
+     24,
+     24
+    ],
+    "undo-2": [
+     1,
+     105,
+     24,
+     24
+    ],
+    "user-round": [
+     27,
+     105,
+     24,
+     24
+    ],
+    "video": [
+     53,
+     105,
+     24,
+     24
+    ],
+    "webcam": [
+     79,
+     105,
+     24,
+     24
+    ],
+    "x": [
+     105,
+     105,
+     24,
+     24
+    ]
+   },
+   "width": 208
+  },
+  "2x": {
+   "file": "lucide-24@2x.png",
+   "height": 260,
+   "icon_px": 48,
+   "rects": {
+    "chevron-down": [
+     2,
+     2,
+     48,
+     48
+    ],
+    "chevron-right": [
+     54,
+     2,
+     48,
+     48
+    ],
+    "copy": [
+     106,
+     2,
+     48,
+     48
+    ],
+    "eye": [
+     158,
+     2,
+     48,
+     48
+    ],
+    "eye-off": [
+     210,
+     2,
+     48,
+     48
+    ],
+    "folder": [
+     262,
+     2,
+     48,
+     48
+    ],
+    "folder-open": [
+     314,
+     2,
+     48,
+     48
+    ],
+    "folder-plus": [
+     366,
+     2,
+     48,
+     48
+    ],
+    "gauge": [
+     2,
+     54,
+     48,
+     48
+    ],
+    "hd": [
+     54,
+     54,
+     48,
+     48
+    ],
+    "house": [
+     106,
+     54,
+     48,
+     48
+    ],
+    "keyboard": [
+     158,
+     54,
+     48,
+     48
+    ],
+    "keyboard-press": [
+     210,
+     54,
+     48,
+     48
+    ],
+    "languages": [
+     262,
+     54,
+     48,
+     48
+    ],
+    "menu": [
+     314,
+     54,
+     48,
+     48
+    ],
+    "minus": [
+     366,
+     54,
+     48,
+     48
+    ],
+    "palette": [
+     2,
+     106,
+     48,
+     48
+    ],
+    "panel-right-close": [
+     54,
+     106,
+     48,
+     48
+    ],
+    "panel-right-open": [
+     106,
+     106,
+     48,
+     48
+    ],
+    "person-standing": [
+     158,
+     106,
+     48,
+     48
+    ],
+    "pin": [
+     210,
+     106,
+     48,
+     48
+    ],
+    "pin-off": [
+     262,
+     106,
+     48,
+     48
+    ],
+    "plus": [
+     314,
+     106,
+     48,
+     48
+    ],
+    "redo-2": [
+     366,
+     106,
+     48,
+     48
+    ],
+    "refresh-cw": [
+     2,
+     158,
+     48,
+     48
+    ],
+    "save": [
+     54,
+     158,
+     48,
+     48
+    ],
+    "scan-face": [
+     106,
+     158,
+     48,
+     48
+    ],
+    "settings": [
+     158,
+     158,
+     48,
+     48
+    ],
+    "sparkles": [
+     210,
+     158,
+     48,
+     48
+    ],
+    "square": [
+     262,
+     158,
+     48,
+     48
+    ],
+    "sun": [
+     314,
+     158,
+     48,
+     48
+    ],
+    "trash": [
+     366,
+     158,
+     48,
+     48
+    ],
+    "undo-2": [
+     2,
+     210,
+     48,
+     48
+    ],
+    "user-round": [
+     54,
+     210,
+     48,
+     48
+    ],
+    "video": [
+     106,
+     210,
+     48,
+     48
+    ],
+    "webcam": [
+     158,
+     210,
+     48,
+     48
+    ],
+    "x": [
+     210,
+     210,
+     48,
+     48
+    ]
+   },
+   "width": 416
+  }
+ },
+ "color": "white lines, straight alpha; tint in the program",
+ "generator": "tools/build-icon-atlas.py",
+ "lucide": "1.77.0",
+ "roles": {
+  "action.add": "plus",
+  "action.delete": "trash",
+  "card.ai_feature": "sparkles",
+  "card.body": "webcam",
+  "card.camera": "video",
+  "card.character": "user-round",
+  "card.expression_hotkeys": "keyboard-press",
+  "card.face": "scan-face",
+  "card.idle_motion": "person-standing",
+  "card.language": "languages",
+  "card.light": "sun",
+  "card.quality": "hd",
+  "card.scene": "house",
+  "card.shader": "palette",
+  "edit.redo": "redo-2",
+  "edit.undo": "undo-2",
+  "expander.collapsed": "chevron-right",
+  "expander.expanded": "chevron-down",
+  "outliner.hidden": "eye-off",
+  "outliner.visible": "eye",
+  "perf": "gauge",
+  "sidebar.refresh": "refresh-cw",
+  "sidebar.save": "save",
+  "sidebar.settings": "settings",
+  "sidebar.shortcuts": "keyboard",
+  "sidebar.tutorial": "sparkles",
+  "sidebar.workspace": "folder",
+  "sidebar.workspace.new": "folder-plus",
+  "sidebar.workspace.open": "folder-open",
+  "topbar.close": "x",
+  "topbar.reload": "refresh-cw",
+  "topbar.maximize": "square",
+  "topbar.menu": "menu",
+  "topbar.minimize": "minus",
+  "topbar.panel.close": "panel-right-close",
+  "topbar.panel.open": "panel-right-open",
+  "topbar.pin_off": "pin-off",
+  "topbar.pin_on": "pin",
+  "topbar.restore": "copy"
+ },
+ "size": 24
+}

@@ -1,0 +1,15 @@
+[package]
+name = "flow"
+version = "0.1.0"
+edition = "2024"
+description = "Workflow core: node graph data model (JSON), clock-driven pull evaluation on its own thread, snapshot output"
+publish = false
+
+# Stand-alone crate: not part of the connect-proto package one folder up.
+[workspace]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Read-only use of the VRMA reader for the idle-motion source node.
+vrma = { path = "../vrma" }

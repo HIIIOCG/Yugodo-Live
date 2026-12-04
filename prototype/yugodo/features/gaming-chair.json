@@ -1,0 +1,71 @@
+{
+  "id": "gaming-chair",
+  "title": "電競椅",
+  "icon": "椅",
+  "request": "我要直播的時候可以有一把電競椅子，我的角色坐在上面，它會跟著身體旋轉",
+  "params": [
+    {"key": "turn", "label": "轉向", "type": "float", "min": -1, "max": 3, "step": 1, "value": 0},
+    {"key": "body_follow", "label": "跟著身體轉", "type": "float", "min": 0, "max": 1, "step": 0.05, "value": 1},
+    {"key": "hips_height", "label": "坐的高度", "type": "float", "min": 0.66, "max": 0.67, "step": 0.01, "value": 0.67},
+    {"key": "hips_back", "label": "坐的前後", "type": "float", "min": -0.01, "max": 0, "step": 0.01, "value": 0}
+  ],
+  "props": [
+    {
+      "id": "chair",
+      "attach": {"to": "character", "row": 0},
+      "follow": [{"group": "swivel", "row": 0, "amount": "$body_follow"}],
+      "parts": [
+        {"shape": "cylinder", "size": [0.09, 0.03, 0.09], "pos": [0, 0.075, 0], "color": "#202020", "metallic": 0.8, "roughness": 0.3},
+        {"shape": "box", "size": [0.05, 0.035, 0.34], "pos": [0, 0.075, 0.17], "rot": [0, 0, 0], "color": "#1a1a1a", "metallic": 0.6, "roughness": 0.35},
+        {"shape": "box", "size": [0.05, 0.035, 0.34], "pos": [0.162, 0.075, 0.053], "rot": [0, 72, 0], "color": "#1a1a1a", "metallic": 0.6, "roughness": 0.35},
+        {"shape": "box", "size": [0.05, 0.035, 0.34], "pos": [0.1, 0.075, -0.138], "rot": [0, 144, 0], "color": "#1a1a1a", "metallic": 0.6, "roughness": 0.35},
+        {"shape": "box", "size": [0.05, 0.035, 0.34], "pos": [-0.1, 0.075, -0.138], "rot": [0, 216, 0], "color": "#1a1a1a", "metallic": 0.6, "roughness": 0.35},
+        {"shape": "box", "size": [0.05, 0.035, 0.34], "pos": [-0.162, 0.075, 0.053], "rot": [0, 288, 0], "color": "#1a1a1a", "metallic": 0.6, "roughness": 0.35},
+        {"shape": "sphere", "size": [0.05, 0.05, 0.05], "pos": [0, 0.025, 0.33], "color": "#101010"},
+        {"shape": "sphere", "size": [0.05, 0.05, 0.05], "pos": [0.314, 0.025, 0.102], "color": "#101010"},
+        {"shape": "sphere", "size": [0.05, 0.05, 0.05], "pos": [0.194, 0.025, -0.267], "color": "#101010"},
+        {"shape": "sphere", "size": [0.05, 0.05, 0.05], "pos": [-0.194, 0.025, -0.267], "color": "#101010"},
+        {"shape": "sphere", "size": [0.05, 0.05, 0.05], "pos": [-0.314, 0.025, 0.102], "color": "#101010"},
+        {"shape": "cylinder", "size": [0.055, 0.3, 0.055], "pos": [0, 0.24, 0], "color": "#b0b0b0", "metallic": 1, "roughness": 0.2},
+
+        {"shape": "box", "size": [0.3, 0.04, 0.3], "pos": [0, 0.4, 0], "color": "#202020", "metallic": 0.5, "roughness": 0.4, "group": "swivel"},
+        {"shape": "box", "size": [0.54, 0.1, 0.52], "pos": [0, 0.47, 0.0], "color": "#151515", "roughness": 0.7, "group": "swivel"},
+        {"shape": "box", "size": [0.08, 0.06, 0.5], "pos": [0.25, 0.53, 0.0], "color": "#c8102e", "roughness": 0.6, "group": "swivel"},
+        {"shape": "box", "size": [0.08, 0.06, 0.5], "pos": [-0.25, 0.53, 0.0], "color": "#c8102e", "roughness": 0.6, "group": "swivel"},
+        {"shape": "box", "size": [0.54, 0.86, 0.12], "pos": [0, 0.98, -0.3], "rot": [-10, 0, 0], "color": "#151515", "roughness": 0.7, "group": "swivel"},
+        {"shape": "box", "size": [0.09, 0.8, 0.14], "pos": [0.26, 0.96, -0.29], "rot": [-10, 0, 0], "color": "#c8102e", "roughness": 0.6, "group": "swivel"},
+        {"shape": "box", "size": [0.09, 0.8, 0.14], "pos": [-0.26, 0.96, -0.29], "rot": [-10, 0, 0], "color": "#c8102e", "roughness": 0.6, "group": "swivel"},
+        {"shape": "box", "size": [0.3, 0.14, 0.08], "pos": [0, 1.3, -0.33], "rot": [-10, 0, 0], "color": "#c8102e", "roughness": 0.8, "group": "swivel"},
+        {"shape": "box", "size": [0.05, 0.22, 0.05], "pos": [0.31, 0.6, -0.02], "color": "#202020", "metallic": 0.5, "group": "swivel"},
+        {"shape": "box", "size": [0.05, 0.22, 0.05], "pos": [-0.31, 0.6, -0.02], "color": "#202020", "metallic": 0.5, "group": "swivel"},
+        {"shape": "box", "size": [0.09, 0.04, 0.26], "pos": [0.31, 0.72, 0.0], "color": "#151515", "roughness": 0.8, "group": "swivel"},
+        {"shape": "box", "size": [0.09, 0.04, 0.26], "pos": [-0.31, 0.72, 0.0], "color": "#151515", "roughness": 0.8, "group": "swivel"}
+      ]
+    }
+  ],
+  "poses": [
+    {
+      "row": 0,
+      "hips": [0, "$hips_height", "$hips_back"],
+      "turn": "$turn",
+      "body_to_hips": "$body_follow",
+      "bones": {
+        "leftUpperLeg": [-85, 0, 4],
+        "rightUpperLeg": [-85, 0, -4],
+        "leftLowerLeg": [85, 0, 0],
+        "rightLowerLeg": [85, 0, 0],
+        "leftFoot": [0, 0, 0],
+        "rightFoot": [0, 0, 0],
+        "chest": [0.0, 0.0, 0.0],
+        "leftHand": [0.0, 0.0, 4.0],
+        "leftLowerArm": [81.8, -36.3, 80.3],
+        "leftUpperArm": [-4.8, 9.7, -52.1],
+        "rightHand": [0.0, 0.0, -4.0],
+        "rightLowerArm": [81.8, 36.3, -80.3],
+        "rightUpperArm": [-4.8, -9.7, 52.1],
+        "spine": [0.0, 0.0, 0.0],
+        "upperChest": [0.0, 0.0, 0.0]
+      }
+    }
+  ]
+}

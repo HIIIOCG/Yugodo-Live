@@ -1,0 +1,19 @@
+[package]
+name = "connect-motion"
+version = "0.1.0"
+edition = "2024"
+description = "Standard VRM motion data: every source (iFacialMocap, VMC, ...) becomes this first, then maps onto a character"
+publish = false
+
+# Standalone crate: an empty [workspace] table stops cargo from attaching this
+# package to any Cargo.toml found in a parent folder.
+[workspace]
+
+[features]
+# The UDP listener for VMC. Off by default so nothing in a plain build or test
+# run can open a network port; when on, it binds 127.0.0.1 only.
+udp = []
+
+[dependencies]
+# Same math crate and version as yugodo, so the types line up later.
+glam = "0.34.3"
