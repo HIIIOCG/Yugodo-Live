@@ -251,7 +251,7 @@ It is installed when `open` is `True` and `pid` matches step 6. Clean up: `Remov
 
 - Simplest: tell the user to add a **Window Capture** source in their streaming software (for example OBS) and select the Yugodo window.
 - Spout output (also gives a transparent background): follow the output section of `SKILL.md` (`POST /api/window/output?spout=1`). OBS needs the Spout2 plugin; `SKILL.md` says which version. Output is off by default: until you send `spout=1` there is no "Yugodo" Spout sender, so never just tell the user to pick it in OBS.
-- Virtual camera output is coming in v1 and is not available yet. Don't tell the user it exists.
+- There is no virtual camera yet. Don't tell the user it exists; for webcam-only apps, suggest receiving Spout in OBS and using OBS's virtual camera.
 - Don't change the user's streaming software settings, scenes or stream key.
 
 ### 11. Check both requirements

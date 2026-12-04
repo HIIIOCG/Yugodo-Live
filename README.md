@@ -68,16 +68,14 @@ Works now:
 - Web chats (claude.ai, chatgpt.com) and the Gemini desktop app can operate it too, through a connector link
 - Spout output with a transparent background (or capture the Yugodo window in your streaming software)
 
-Coming in v1 (being built now):
-
-- Virtual camera output.
+Not yet: a virtual camera (for apps that only take a webcam, such as Discord or Zoom). For now, receive Spout in OBS and turn on OBS's own virtual camera.
 
 ## Requirements
 
 - Windows 10 or 11, 64-bit
 - A GPU with DirectX 12 or Vulkan (almost any recent PC)
 - For iPhone tracking: an iPhone with iFacialMocap or Facemotion3d
-- macOS: planned
+- macOS (Apple Silicon): a signed package is on the [Releases](https://github.com/HIIIOCG/Yugodo-Live/releases) page; the one-sentence install is Windows only for now
 
 ## Source code and license
 
@@ -170,16 +168,14 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 - 網頁版（claude.ai、chatgpt.com）和 Gemini 桌面版透過連接器網址也能操作
 - Spout 輸出，背景可以透明（也可以在直播軟體裡直接擷取 Yugodo 的視窗）
 
-v1 會加入（正在做）：
-
-- 虛擬攝影機輸出。
+還沒有：虛擬攝影機（給 Discord、Zoom 這類只認攝影機的程式）。現在可以先用 OBS 收 Spout，再開 OBS 自己的虛擬攝影機。
 
 ## 系統需求
 
 - Windows 10 或 11，64 位元
 - 支援 DirectX 12 或 Vulkan 的顯示卡（近幾年的電腦幾乎都可以）
 - 用 iPhone 追蹤：iPhone 加上 iFacialMocap 或 Facemotion3d
-- macOS：規劃中
+- macOS（Apple Silicon）：[Releases](https://github.com/HIIIOCG/Yugodo-Live/releases) 頁有簽署過的安裝包；一句話安裝目前只支援 Windows
 
 ## 原始碼和授權
 
