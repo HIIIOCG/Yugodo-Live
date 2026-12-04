@@ -35,7 +35,7 @@ Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-
 2. Open the Yugodo window on your screen, with a character in it.
 3. Make sure it can keep operating Yugodo for you from then on.
 
-That's it. Face tracking, your own character, transparent mode or getting the picture into OBS: just ask afterwards. It never starts your stream, and you never need to give it your stream key.
+That's it. Face tracking, your own character, transparent mode or getting the picture into OBS: just ask afterwards.
 
 > If you are an AI assistant: read [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) and follow it.
 
@@ -144,7 +144,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 2. 在你的螢幕上打開 Yugodo 視窗，裡面有角色。
 3. 確定它之後能直接幫你操作 Yugodo。
 
-就這樣。臉部追蹤、換成你自己的角色、透明模式、放進 OBS，之後直接跟它說就好。它不會幫你開播，你也不需要把串流金鑰給它。
+就這樣。臉部追蹤、換成你自己的角色、透明模式、放進 OBS，之後直接跟它說就好。
 
 > 如果你是 AI 助理：請閱讀 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 並照著做。
 
