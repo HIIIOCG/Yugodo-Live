@@ -44,9 +44,27 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 > **User:** webcam
 
-> **AI:** Webcam connected. Your character now follows your face. Here's what it looks like: *(screenshot)*
-> Last step is yours: in OBS, add a source, choose **Window Capture**, and pick the Yugodo window.
-> I didn't start your stream. Go live whenever you're ready.
+> **AI:** Webcam connected. Your character now follows your face. Want to try something else, or put it into OBS?
+
+---
+
+## 1b. Desktop app whose commands run in a sandbox (for example "Work with ChatGPT")
+
+Your commands may not reach `127.0.0.1`, and a window you start may close with the command. Don't hand the setup back to the user, and don't claim a window is open because an old log says so.
+
+> **User:** 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+
+> **AI:** 好，我來裝。
+>
+> *(runs the one-line install; `ok:true`, `mcp` shows the ChatGPT desktop app `updated`, but its own `GET /api/window` can't connect and it has no `yugodo_*` tools yet)*
+>
+> Yugodo 已經裝好，安裝程式說視窗打開了，但我這個對話被限制，看不到也連不到它。請你把 ChatGPT 完全關掉再打開，開一個新的對話跟我說「打開 Yugodo」，之後就能直接叫我調鏡頭、換角色。
+> 如果螢幕上沒看到 Yugodo 的視窗，跟我說一聲。
+
+> **User:** *(new chat after reopening)* 打開 Yugodo
+
+> **AI:** *(`yugodo_open`, then `yugodo_windows` lists the window)*
+> 開好了，螢幕上是內附的範例角色。之後直接跟我說要調什麼就好。接下來你可以試試：……*(the opening menu)*
 
 ---
 

@@ -4,6 +4,17 @@
 > 使用者通常只會說一句：「**請你使用 yugodo 快速設定 3D 直播需要的畫面**」（或「幫我安裝 Yugodo：<這份文件的網址或位置>」）。
 > 請從頭到尾照下面做完，不需要再問使用者，除非某一步明確寫了要問。
 
+## 要做到什麼（唯一的驗收標準）
+
+使用者只講一句話，你就要做到這兩件事，兩件都成立才算做完：
+
+1. **桌面上開著一個有角色的 Yugodo 視窗。** 以你這次查到的為準：`yugodo_windows` 有列出視窗，或 `GET http://127.0.0.1:<埠>/api/window` 回 `open: true` 而且 `model` 有值。不要拿 `logs\` 裡的舊紀錄、或「程式已經裝好」當作視窗開著的證據。
+2. **你（這個 AI）之後能直接操作它。** 這個對話看得到 `yugodo_*` 工具，或你的指令連得到 `127.0.0.1` 的控制介面。兩個都沒有時，至少要確定 MCP 已經登記給使用者正在用的這個 App（一行安裝的 `YUGODO_RESULT` 裡 `mcp` 該 App 是 `added`／`updated`／`unchanged`），並請使用者完全結束再重開 App，在新的對話就能直接操作。
+
+**不在這次的要求裡**：抓截圖驗證、讓 OBS 等直播軟體選得到畫面、臉部追蹤、調鏡頭。使用者沒提就不要做，也不要當成必要步驟叫使用者去做；做完後放進「開場選單」讓他自己選。
+
+**不要把工作丟回給使用者。** 視窗開不起來、或你連不到控制介面時，先照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)自己解決；真的需要使用者動手，一次只請他做一件事，而且是最簡單的那種（例如「連按兩下 `<安裝資料夾>\yugodo.exe`」），不要叫他開 PowerShell 跑 `& "...\start.ps1"`（新電腦的 PowerShell 預設不准執行指令碼，會直接報錯）。
+
 ## 能在使用者電腦上執行指令時：先用一行安裝
 
 **不要自己照步驟 1–5 手動裝**，直接在 PowerShell 執行一行安裝，它會做完下載、檢查、解壓、裝 skill、登記 MCP、開視窗，手動做容易漏掉 MCP 登記：
@@ -16,8 +27,20 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 - 想先看內容再執行可以，但要用 `Get-Content -Raw -Encoding UTF8 install.ps1 | iex` 跑；Windows PowerShell 5.1 用 `-File` 會把這個沒有 BOM 的 UTF-8 檔讀錯。
 - 讀輸出最後一行 `YUGODO_RESULT {…}`（一行 JSON）：`ok`、`home`（裝在哪）、`window.port`、`mcp`（每個 AI App 的登記結果）、`notes`。之後的指令都用 `home` 裡的路徑，**不要假設是 `%LOCALAPPDATA%\Yugodo`**（見下一條）。
 - 在某些 App 裡（例如 Microsoft Store 版的 Claude 桌面 App），你啟動的程式寫進 `%LOCALAPPDATA%` 的檔案只存在那個 App 自己的虛擬資料夾，使用者在檔案總管看不到、別的 AI App 也找不到。install.ps1 偵測到這種情況會改裝到 `%USERPROFILE%\Yugodo`，並在 `notes` 說明。
-- `ok` 是 `true`：直接跳到[步驟 8](#8-角色)。`ok` 是 `false`：照 `error` 處理（多半是請使用者關掉舊視窗或 AI App 再跑一次）；一行安裝本身跑不起來時，才照下面的步驟 0–7 手動做。
+- `ok` 是 `true`：安裝程式開了視窗，跳到[步驟 11](#11-確認兩件事都成立)自己確認。`ok` 是 `false`：照 `error` 處理（多半是請使用者關掉舊視窗或 AI App 再跑一次）；一行安裝本身跑不起來時，才照下面的步驟 0–7 手動做。
+- 已經裝過也可以直接跑這一行：它會更新到最新版、把 MCP 重新登記到這次的安裝位置，再開視窗。電腦上同時有 `%USERPROFILE%\Yugodo` 和 `%LOCALAPPDATA%\Yugodo` 兩份時，這樣最不會出錯（不然視窗可能開的是一份，MCP 登記的是另一份）。
 - 不要把下載網址或 sha256 寫死成某個版本：一律用 `releases/latest`，以同一個位置的 `.sha256` 為準。
+
+## 連不到本機控制介面時（沙箱）
+
+有些 App 執行指令時會放在沙箱裡：例如 ChatGPT 桌面 App 的「Work with ChatGPT」、Codex 的預設權限。這時指令可能連不到 `127.0.0.1`，你開的 `yugodo.exe` 也可能在指令結束時被一起關掉。照這個順序處理，不要改成叫使用者手動做：
+
+1. **先用 `yugodo_*` 工具。** MCP 伺服器是 App 自己在沙箱外啟動的，不受影響。有 `yugodo_open` 就用它開視窗、用 `yugodo_windows` 確認。
+2. **沒有工具**：一行安裝有沒有跑過？沒有就跑（它會登記 MCP）。跑過了，就是 App 還沒重開，工具還沒載入。
+3. **還是開不起視窗、連不到**：請使用者把這個對話的權限改成可以存取整台電腦（例如 Codex／ChatGPT 的「完整存取」），再讓你重試一次。改權限是使用者自己的決定，跟他說清楚為什麼要改。
+4. 最後才請使用者自己開：「連按兩下 `<安裝資料夾>\yugodo.exe`」，開好後告訴你；然後請他完全結束再重開這個 App，新的對話就能直接操作。
+
+不管哪一種，都要照實說你看到什麼、沒看到什麼；看不到視窗就不要說「已經開好」。
 
 Yugodo 是 HIIIO 的 3D 直播角色系統。主程式 `yugodo.exe` 是在使用者電腦上執行的 VRM 角色即時視窗，同時在 `127.0.0.1` 開一個 HTTP 控制介面（埠 4191 起），讓 AI 換角色、調鏡頭、抓畫面。安裝包裡還有 `yugodo-mcp.exe`，把控制介面包成 MCP 工具，只能聊天的 AI App 也能操作。
 
@@ -55,20 +78,18 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 
 ## 流程總覽
 
-使用者只說「請你使用 yugodo 快速設定 3D 直播需要的畫面」時，目標是**從安裝一路做到直播軟體（OBS 等）裡選得到 Yugodo 的畫面**：
+使用者只說「請你使用 yugodo 快速設定 3D 直播需要的畫面」時，目標就是上面[「要做到什麼」](#要做到什麼唯一的驗收標準)那兩件事：**桌面上開著有角色的 Yugodo 視窗，而且你之後能直接操作它。**
 
 | # | 做什麼 | 在哪一步 | 做完的樣子 |
 |---|---|---|---|
 | 1 | 找已安裝的 Yugodo | [步驟 0](#0-找已安裝的-yugodo) | 知道要不要安裝、有沒有開著的視窗 |
-| 2 | 安裝（沒裝或要更新時） | [步驟 1–5](#1-檢查環境) | `%LOCALAPPDATA%\Yugodo` 有 `yugodo.exe`；各 AI App 登記好 MCP |
+| 2 | 安裝（沒裝或要更新時） | [步驟 1–5](#1-檢查環境) | 安裝資料夾有 `yugodo.exe`；各 AI App 登記好 MCP |
 | 3 | 開視窗 | [步驟 6–7](#6-開啟) | 拿到 `port`，`GET /api/window` 回 `open: true` |
-| 4 | 角色 | [步驟 8](#8-角色) | 使用者自己的角色（或預設角色）在畫面上 |
-| 5 | 追蹤 | [步驟 9](#9-追蹤) | 角色跟著使用者動（使用者要的話） |
-| 6 | 輸出 | [步驟 10](#10-輸出到直播軟體) | 直播軟體選得到 Yugodo 畫面 |
-| 7 | 驗證截圖 | [步驟 11](#11-驗證截圖) | 抓 `frame.png` 回來自己看過 |
-| 8 | 回報 | [步驟 12](#12-告訴使用者) | 用使用者的語言簡短說明，沒做成的照實說 |
+| 4 | 角色 | [步驟 8](#8-角色) | 預設角色在畫面上（使用者有給自己的角色檔才換） |
+| 5 | 確認兩件事 | [步驟 11](#11-確認兩件事都成立) | 視窗開著有角色；你能操作它（或已登記、等使用者重開 App） |
+| 6 | 回報 | [步驟 12](#12-告訴使用者) | 一兩句話說結果，列出開場選單 |
 
-已經裝好、視窗也開著時，直接從第 3 列（步驟 6）開始。
+已經裝好、視窗也開著時，直接從第 4 列開始。步驟 9（追蹤）、10（輸出到直播軟體）不在預設流程裡，使用者要求時才做。
 
 ## 規則
 
@@ -104,7 +125,8 @@ if (Test-Path (Join-Path $dest 'VERSION.txt')) { Get-Content (Join-Path $dest 'V
 }
 ```
 
-- `installed: True` 而且 `mcp: True`：已經裝好。使用者沒說要更新，就跳到步驟 6（有開著的視窗就用它，跳到步驟 8）。要不要更新看 skill 的「有新版時：先問再更新」：`VERSION.txt` 的 `version` 那行比 GitHub 最新 Release 的 tag 舊，就先跟使用者說新版多了什麼、問過再更新；更新就是重跑上面那行安裝指令。
+- `%USERPROFILE%\Yugodo` 和 `%LOCALAPPDATA%\Yugodo` 兩個都有 `yugodo.exe`：直接跑一行安裝（見最上面），讓視窗和 MCP 用同一份，不要自己挑一份開。
+- `installed: True` 而且 `mcp: True`：已經裝好。這個對話看不到 `yugodo_*` 工具時，還是跑一次一行安裝，確定 MCP 登記到這一份、也順便更新；看得到工具、使用者也沒說要更新，就跳到步驟 6（有開著的視窗就用它，跳到步驟 8）。要不要更新看 skill 的「有新版時：先問再更新」：`VERSION.txt` 的 `version` 那行比 GitHub 最新 Release 的 tag 舊，就先跟使用者說新版多了什麼、問過再更新；更新就是重跑上面那行安裝指令。
 - `installed: True` 但 `mcp: False`：舊版，照步驟 1 起更新（會保留使用者的角色和設定）。
 - 沒裝：照步驟 1 起安裝。
 
@@ -220,7 +242,7 @@ Gemini CLI 是 `added`／`updated` 時：請使用者結束 gemini（`/quit`）�
 
 ### 6. 開啟
 
-已經有開著的視窗（步驟 0 有列出）就用它，跳到步驟 7。沒有的話：
+已經有開著的視窗（步驟 0 有列出）就用它，跳到步驟 7。有 `yugodo_open` 工具時用它開（它在沙箱外執行，最可靠）。沒有工具的話：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1')
@@ -234,6 +256,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1'
 
 - 結束碼 0 而且 `ok` 是 `true` 才算成功。記下 `pid` 和 `port`。
 - 已經有別的視窗用了 4191 的話，新視窗會自動用下一個埠（最多到 4206），以 JSON 裡的 `port` 為準。
+- 回 `ok:false`、或 `ok:true` 但之後連不到：多半是沙箱（指令結束時程式被關掉、或連不到 `127.0.0.1`），照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)處理。
 
 ### 7. 確認
 
@@ -256,11 +279,11 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 - 使用者給了 `.vrm` 檔：`POST /api/window/model/import?path=<完整路徑>&row=0`（會複製進 `models\private\`）。`row` 是角色在視窗裡的第幾行，從 0 開始；剛裝好只有一個角色，就是 0。
 - 沒給，但 `models\private\` 裡只有一個角色：用它（`POST /api/window/model?name=<清單裡的 name>`）。有好幾個：列給使用者選。
 - 都沒有：用預設角色（HairSample_Female），最後告訴使用者怎麼換成自己的。
-- 鏡頭用適合直播的半身：`POST /api/window/view?preset=body`（MCP：`yugodo_camera`）。
+- 鏡頭不用動，使用者要求時再調（例如 `POST /api/window/view?preset=body`，MCP：`yugodo_camera`）。
 
 ### 9. 追蹤
 
-先問使用者要不要臉部追蹤、用什麼（iPhone、網路攝影機、VMC），不要替他開攝影機。
+**不在預設流程裡**：使用者要求（或在開場選單選了「捕捉更多動作」）才做。問他用什麼（iPhone、網路攝影機、VMC），不要替他開攝影機。
 
 - **iPhone**（iFacialMocap／Facemotion3d）：照 skill 的「接 iPhone 臉部追蹤」做：`POST /api/window/tracking/iphone/pair?row=0`，視窗會出現 QR code；QR code 只是幫使用者打開 App Store 裝 App，裝好後手機和電腦在同一個 Wi-Fi，Yugodo 會自己找到手機。用 `GET` 同一個網址看 `face.phone` 有值、`face.waiting` 是 `false` 就是接上了。
 - **網路攝影機、VMC**：請使用者在視窗右側角色那一行的「臉」卡片自己開，不要替他點。
@@ -268,33 +291,30 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 
 ### 10. 輸出到直播軟體
 
-兩種方式，**預設用第一種**，不用另外裝東西：
+**不在預設流程裡**：使用者問怎麼放進 OBS 等直播軟體時才講。兩種方式，**預設用第一種**，不用另外裝東西：
 
 1. **視窗擷取**：請使用者在 OBS「來源」按「＋」→「視窗擷取」，選標題結尾是「Yugodo」、執行檔是 `yugodo.exe` 的視窗。標題前面是角色名稱和幀數，會一直變，所以「視窗比對優先順序」要選以執行檔為準的那個選項，不要選只比對標題的。畫面是黑的就把「擷取方式」改成「Windows 10 (1903 以上)」。
-2. **Spout（透明背景、不受視窗大小影響）**：使用者要透明背景、或說視窗擷取不好用時才用。OBS 要先裝 Spout2 外掛（OBS 版本對應見 skill 的「直播軟體拿畫面」），然後照 skill 開輸出：`POST /api/window/output?spout=1`（要透明背景加 `&transparent=1`），`GET /api/window/output` 確認 `sending` 是 `true`，請使用者在 OBS 加「Spout2 Capture」選 Yugodo。外掛沒裝就不要開，回到第 1 種。
+2. **Spout（透明背景、不受視窗大小影響）**：使用者要透明背景、或說視窗擷取不好用時才用。OBS 要先裝 Spout2 外掛（OBS 版本對應見 skill 的「直播軟體拿畫面」），然後照 skill 開輸出：`POST /api/window/output?spout=1`（要透明背景加 `&transparent=1`），`GET /api/window/output` 確認 `sending` 是 `true`，請使用者在 OBS 加「Spout2 Capture」選 Yugodo。外掛沒裝就不要開，回到第 1 種。**沒開輸出就沒有「Yugodo」這個 Spout 來源**（預設是關的），所以不要只叫使用者去 OBS 選 Spout。
 
 不要替使用者操作 OBS，也不要開始直播。
 
-### 11. 驗證截圖
+### 11. 確認兩件事都成立
 
-```powershell
-Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$p/api/window/frame.png" -OutFile "$env:TEMP\yugodo-frame.png"
-```
+1. **視窗開著、有角色**：`yugodo_windows`，或 `GET http://127.0.0.1:<port>/api/window`，`open` 是 `true`、`model` 有值。要這次查到的結果，不是舊 log。
+2. **你能操作它**：這個對話有 `yugodo_*` 工具，或上一條的 `GET` 你自己連得到。都沒有的話，確認 `YUGODO_RESULT` 的 `mcp` 裡使用者正在用的這個 App 是 `added`／`updated`／`unchanged`，回報時請他完全結束再重開這個 App。
 
-（MCP：`yugodo_screenshot`。）**自己打開圖看**：角色在畫面中、沒有全黑或全白、不是錯誤畫面。不對就看 `GET /api/window` 的錯誤欄位，修好再抓一次。
+不需要抓截圖驗證。兩件有一件不成立，就照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)處理，不要直接回報完成。
 
 最後清掉暫存（手動安裝時）：`if ($work) { Remove-Item -Recurse -Force $work }`。用一行安裝時它已經自己清掉了。
 
 ### 12. 告訴使用者
 
-用使用者的語言，簡短說：
+用使用者的語言，簡短說（不要講埠號、路徑、JSON，除非他問）：
 
-- 裝在哪裡（`$dest`），視窗已經開著（埠號），現在畫面上是哪個角色。
-- 哪些 AI App 登記了 Yugodo（步驟 5 是 `added`／`updated` 的），**請完全結束再重開**它們，之後可以直接說「把鏡頭拉近」「換成我的角色」。
-- 之後要再開：連按兩下 `$dest\yugodo.exe`，或叫 AI「打開 Yugodo」。
-- 自己的角色檔放 `$dest\models\private\`。
-- 追蹤和輸出到直播軟體目前要怎麼做（步驟 9、10）。
-- 有哪一步沒成功（例如 skill 沒裝上、某個 App 登記失敗），照實說。
+- Yugodo 的視窗已經開在螢幕上，現在是哪個角色。
+- 你能不能直接操作它：能的話說「之後直接跟我說就好，例如『把鏡頭拉近』『換成我的角色』」；要重開 App 才能用的話，**請他完全結束再重開**這個 App（Claude 桌面 App 要從系統匣「Quit」），在新的對話就能直接操作。
+- 有哪一步沒成功，照實說。
+- 不用主動講追蹤、OBS 怎麼設定；使用者問了再照步驟 9、10 做。
 - **最後主動列出接下來可以試的事**：照 skill（`SKILL.md`）的「開場選單」講那五項（更換角色、捕捉更多動作、透明模式、AI 輔助、教學模式），問使用者想從哪個開始。
 
 ## 出問題時
@@ -302,6 +322,7 @@ Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$p/api/window/frame.png" -O
 | 狀況 | 處理 |
 |---|---|
 | `start.ps1` 回 `ok:false`，`error` 是 `yugodo exited…` | 看 JSON 裡的 `log_tail`（完整的在 `log`）。常見是顯示卡驅動太舊、沒有 DirectX 12／Vulkan：告訴使用者更新顯示卡驅動。 |
+| 指令連不到 `127.0.0.1`、或開了視窗之後程序不見了 | 沙箱。照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)：先用 `yugodo_*` 工具，不要叫使用者開 PowerShell。 |
 | `no "listening on" line` | 4191–4206 都被占用了。請使用者關掉一些 Yugodo 視窗再試。不要自己去關。 |
 | `Expand-Archive` 說檔案被占用 | 安裝資料夾的 `yugodo.exe` 或 `yugodo-mcp.exe` 還在跑，回到步驟 3。 |
 | 下載失敗 | 把錯誤訊息告訴使用者；可能要使用者允許網路存取，或改給本機的壓縮檔。 |

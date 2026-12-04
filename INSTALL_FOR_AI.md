@@ -8,18 +8,50 @@ The user usually says one sentence, such as "Use Yugodo to set up my 3D avatar l
 
 Yugodo is HIIIO's real-time 3D avatar app. The main program is `yugodo.exe`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
 
+## What "done" means (the only requirement)
+
+From the user's one sentence, you must get to both of these. Only then are you done:
+
+1. **A Yugodo window with a character is open on the user's desktop.** Use what you see now: `yugodo_windows` lists a window, or `GET http://127.0.0.1:<port>/api/window` returns `open: true` with a `model`. An old file in `logs\`, or "it is installed", is not proof that a window is open.
+2. **You (this AI) can operate it from now on.** Either this conversation has the `yugodo_*` tools, or your commands can reach the control API on `127.0.0.1`. If neither, at least make sure Yugodo's MCP server is registered with the app the user is talking to you in (`mcp` in the installer's `YUGODO_RESULT` shows `added`, `updated` or `unchanged` for it), and ask the user to fully quit and reopen that app; a new chat can then operate Yugodo directly.
+
+**Not part of this request:** a screenshot check, getting the picture into OBS or other streaming software, face tracking, camera framing. Don't do them unless the user asks, and don't hand them to the user as required steps. Offer them afterwards in the menu in step 12.
+
+**Don't hand the work back to the user.** If the window won't open or you can't reach the control API, first follow "If you can't reach the control API (sandbox)". If the user really has to do something, ask for one simple thing at a time (for example "double-click `<install folder>\yugodo.exe`"). Never ask them to run `& "...\start.ps1"` in PowerShell: on a new PC PowerShell refuses to run scripts by default.
+
 ## The whole flow
 
-1. **Find an existing install or window** (step 1). If Yugodo is already installed and open, reuse it.
-2. **Install** (steps 2-5): check the PC, download, verify, unpack, install the skill.
-3. **Open the window** (step 6) and confirm it responds (step 7).
-4. **Character** (step 8): keep the bundled sample, or load the user's own `.vrm`.
-5. **Face tracking** (step 9): iPhone (iFacialMocap / Facemotion3d), webcam, or VMC.
-6. **Output** (step 10): get the picture into the user's streaming software.
-7. **Verify with a screenshot** (step 11): grab a frame and look at it.
-8. **Report** (step 12): tell the user where Yugodo is and to pick Yugodo in their streaming software.
+1. **Install, or update and re-register** with the one-line install below. It also opens the window.
+2. **Check both requirements** (step 11). If the one-line install can't run, do steps 1-7 by hand.
+3. **Report** (step 12) in a sentence or two and offer the menu.
 
-**Never start the stream, and never ask for or handle the user's stream key.** Stop once the picture is ready.
+Steps 8 (your own character), 9 (face tracking) and 10 (streaming software) are only for when the user asks.
+
+**Never start the stream, and never ask for or handle the user's stream key.**
+
+## If you can run commands: use the one-line install first
+
+Don't do steps 1-7 by hand. Run this in PowerShell; it downloads, verifies, unpacks, installs the skill, registers the MCP server with every AI app on the PC, and opens the window:
+
+```powershell
+irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
+```
+
+- From bash or another shell: `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex"`.
+- Read the last line, `YUGODO_RESULT {...}` (one line of JSON): `ok`, `home` (install folder), `window.port`, `mcp` (registration result per AI app), `notes`. Use the folder in `home` from then on.
+- `ok` is `true`: the installer opened the window; go to step 11 to check it yourself. `ok` is `false`: follow `error` (usually: ask the user to close an old Yugodo window or the AI app and run it again).
+- Running it on a PC that already has Yugodo is fine: it updates to the latest release, re-registers the MCP server for that folder, and opens the window. Do this when both `%USERPROFILE%\Yugodo` and `%LOCALAPPDATA%\Yugodo` exist, so the window and the MCP server use the same copy.
+
+## If you can't reach the control API (sandbox)
+
+Some apps run your commands in a sandbox (for example "Work with ChatGPT" in the ChatGPT desktop app, or Codex with default permissions). Your commands may not reach `127.0.0.1`, and a `yugodo.exe` you start may be killed when the command ends. In this order, without falling back to manual steps for the user:
+
+1. **Use the `yugodo_*` tools.** The MCP server is started by the app itself, outside the sandbox. Open the window with `yugodo_open` and check with `yugodo_windows`.
+2. **No tools:** has the one-line install run? If not, run it (it registers the MCP server). If it has, the app hasn't been restarted yet, so the tools aren't loaded.
+3. **Still can't open or reach the window:** ask the user to give this conversation full access to the PC (for example Codex / ChatGPT "Full access") and let you try again. Changing permissions is their decision; explain why.
+4. Only then ask the user to open it: "double-click `<install folder>\yugodo.exe` and tell me when it's open", then to fully quit and reopen this app so a new chat can operate it.
+
+Always say honestly what you saw and didn't see. If you can't see a window, don't say it is open.
 
 How to talk to the user along the way (short steps, plain words, what to ask, what to decline): see [CONVERSATIONS.md](CONVERSATIONS.md).
 
@@ -81,14 +113,16 @@ After that:
 ### 1. Look for an existing install and open windows
 
 ```powershell
-$dest = if ($env:YUGODO_HOME) { $env:YUGODO_HOME } else { Join-Path $env:LOCALAPPDATA 'Yugodo' }
+$dest = if ($env:YUGODO_HOME) { $env:YUGODO_HOME } elseif (Test-Path "$env:USERPROFILE\Yugodo\yugodo.exe") { "$env:USERPROFILE\Yugodo" } else { Join-Path $env:LOCALAPPDATA 'Yugodo' }
 if (Test-Path (Join-Path $dest 'VERSION.txt')) { "installed: $dest"; Get-Content (Join-Path $dest 'VERSION.txt') } else { 'not installed' }
 4191..4206 | ForEach-Object {
   try { $w = Invoke-RestMethod -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "window port=$_ pid=$($w.pid) model=$($w.model)" } catch {}
 }
 ```
 
-- A window is already open: skip to step 8 and use it. If there are several, ask the user which one to use (describe them by `model` or `title`).
+- Both `%USERPROFILE%\Yugodo` and `%LOCALAPPDATA%\Yugodo` contain `yugodo.exe`: run the one-line install instead of picking one yourself.
+- Installed, but this conversation has no `yugodo_*` tools: run the one-line install anyway, so the MCP server is registered for this copy.
+- A window is already open: skip to step 11 and use it. If there are several, ask the user which one to use (describe them by `model` or `title`).
 - Installed but no window: skip to step 6.
 - Already installed and the user did not ask to update: still compare the `version` line of `VERSION.txt` with the tag of the latest GitHub release (`https://api.github.com/repos/HIIIOCG/Yugodo-Live/releases/latest`). If it is older (no `version` line means 0.1.1 or older), tell the user in one or two sentences what the new version adds and ask whether to update now; updating means running the one-line install again. Ask once; if they decline, carry on. The skill's section on new versions has the details.
 - Not installed: continue with step 2.
@@ -170,6 +204,8 @@ Copy-Item (Join-Path $dest 'skill\*') $skillDir -Recurse -Force
 
 ### 6. Open the window
 
+If you have the `yugodo_open` tool, use it (it runs outside your sandbox). Otherwise:
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1')
 ```
@@ -182,6 +218,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1'
 
 - Success means exit code 0 and `"ok": true`. Remember `pid` and `port`.
 - If port 4191 is already used by another window, the new window takes the next free port (up to 4206). Always use the `port` from the JSON.
+- `ok:false`, or `ok:true` but you can't reach it afterwards: usually a sandbox. See "If you can't reach the control API (sandbox)".
 
 ### 7. Confirm it responds
 
@@ -196,11 +233,11 @@ It is installed when `open` is `True` and `pid` matches step 6. Clean up: `Remov
 
 - The bundled sample character (HairSample_Female, CC0) is loaded by default. Keep it unless the user has their own.
 - If the user has their own `.vrm`, ask for the file path, then `POST /api/window/model/import?path=<full path>&row=<row>`. List available models with `GET /api/models` and switch with `POST /api/window/model?name=<name>`.
-- Frame the shot for streaming, for example `POST /api/window/view?preset=face` or `preset=body`.
+- Leave the camera alone unless the user asks (for example `POST /api/window/view?preset=body`).
 
 ### 9. Face tracking
 
-Ask the user which they have: an iPhone with iFacialMocap or Facemotion3d (best quality), a webcam, or another app that sends VMC.
+**Only when the user asks** (or picks "Capture more motion" from the menu). Ask the user which they have: an iPhone with iFacialMocap or Facemotion3d (best quality), a webcam, or another app that sends VMC.
 
 - Use the control API in `SKILL.md` if it covers tracking. If it doesn't, guide the user through the **Face** card in the character row of the Yugodo window; don't click it for them.
 - **iPhone (iFacialMocap / Facemotion3d):** `POST http://127.0.0.1:<port>/api/window/tracking/iphone/pair?row=0`. The window shows the Face card with a QR code (it only opens the App Store page) and finds the phone by itself: no phone IP needed. The user installs the app, puts the phone on the same Wi-Fi as the PC, and opens the app. Check with `GET` on the same URL every few seconds: connected when `face.phone` has a value and `face.waiting` is `false`. Not connected after 20 seconds: ask the user to set the app's destination IP to `pc_address`. Windows Firewall will ask the first time: tell the user to allow it on **private networks**. Facemotion3d must be in its iFacialMocap-compatible mode.
@@ -210,28 +247,28 @@ Ask the user which they have: an iPhone with iFacialMocap or Facemotion3d (best 
 
 ### 10. Output to the streaming software
 
+**Only when the user asks** how to get Yugodo into OBS or other streaming software.
+
 - Simplest: tell the user to add a **Window Capture** source in their streaming software (for example OBS) and select the Yugodo window.
-- Spout output (also gives a transparent background): follow the output section of `SKILL.md` (`POST /api/window/output?spout=1`). OBS needs the Spout2 plugin; `SKILL.md` says which version.
+- Spout output (also gives a transparent background): follow the output section of `SKILL.md` (`POST /api/window/output?spout=1`). OBS needs the Spout2 plugin; `SKILL.md` says which version. Output is off by default: until you send `spout=1` there is no "Yugodo" Spout sender, so never just tell the user to pick it in OBS.
 - Virtual camera output is coming in v1 and is not available yet. Don't tell the user it exists.
 - Don't change the user's streaming software settings, scenes or stream key.
 
-### 11. Verify with a screenshot
+### 11. Check both requirements
 
-```powershell
-Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:<port>/api/window/frame.png" -OutFile "$env:TEMP\yugodo-frame.png"
-```
+1. **Window open, with a character:** `yugodo_windows`, or `GET http://127.0.0.1:<port>/api/window` returns `open: true` and a `model`. It must be a result from now, not an old log.
+2. **You can operate it:** this conversation has the `yugodo_*` tools, or you reached that `GET` yourself. If neither, check that `mcp` in `YUGODO_RESULT` shows `added`, `updated` or `unchanged` for the app the user is using, and in step 12 ask them to fully quit and reopen it.
 
-Look at the image: the character should be visible and framed, and, if tracking is connected, `GET /api/window` should show tracking data. Fix what is wrong before reporting.
+No screenshot is needed. If either check fails, follow "If you can't reach the control API (sandbox)"; don't report success.
 
 ### 12. Tell the user
 
-Briefly, in the user's language:
+Briefly, in the user's language (no ports, paths or JSON unless they ask):
 
-- Where Yugodo is installed (`$dest`) and that the window is open (port).
-- In your streaming software, pick Yugodo (for now: a window capture of the Yugodo window).
-- To open it again later: double-click `$dest\yugodo.exe`, or ask the AI to "open Yugodo".
-- Their own characters go in `$dest\models\private\`.
-- They can ask the AI to change the character, camera, lighting, or take screenshots (where the skill was installed; a new conversation is guaranteed to see a newly installed skill).
+- The Yugodo window is open on their screen, and which character it shows.
+- Whether you can operate it: if yes, "from now on just tell me, for example 'zoom in' or 'change my character'"; if the app has to be restarted first, ask them to **fully quit and reopen** it (Claude desktop: right-click the tray icon, then Quit) and continue in a new chat.
+- Anything that did not succeed, stated honestly.
+- Don't explain tracking or OBS setup unasked; do steps 9 and 10 when they ask.
 - **End with what they can try next, unasked.** Use this menu, in the user's language, each item a bold name and one short line, then ask where to start:
 
   > Done. The Yugodo window is open on your screen, with the bundled sample character.
@@ -253,14 +290,13 @@ Briefly, in the user's language:
   - **Transparent mode:** `POST /api/window/transparent?on=1` (off: `on=0`). Only the character stays, floating on the desktop; take a screenshot to check. For a transparent picture in the streaming software, see the output section of `SKILL.md`.
   - **AI assist:** anything in `SKILL.md` and `features\README.md` (camera, light, props such as a gaming chair the character sits on). Check for clipping before reporting.
   - **Tutorial mode:** ask the user to open **Settings → Shortcuts** in the Yugodo window's left menu, and say the three basics in one line each: left-drag rotates, right-drag moves, scroll zooms.
-- Anything that did not succeed (for example the skill was not installed), stated honestly.
-- That you did not start the stream; they go live themselves when ready.
 
 ## When things go wrong
 
 | Problem | What to do |
 |---|---|
 | `start.ps1` returns `ok:false` with `error` `yugodo exited...` | Read `log_tail` in the JSON (full log at `log`). Usually an old GPU driver or no DirectX 12 / Vulkan: tell the user to update their graphics driver. |
+| Your commands can't reach `127.0.0.1`, or the window's process disappears after you start it | A sandbox. See "If you can't reach the control API (sandbox)": use the `yugodo_*` tools first; don't send the user to PowerShell. |
 | `no "listening on" line` | Ports 4191-4206 are all in use. Ask the user to close some Yugodo windows and try again. Don't close them yourself. |
 | `Expand-Archive` says a file is in use | `yugodo.exe` in the install folder is still running. Go back to step 4. |
 | Download fails | Tell the user the error message. They may need to allow network access, or give you a local copy of the zip. |

@@ -60,6 +60,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$yh\start.ps1"
 - 預設 `--focus off`：開視窗但不搶鍵盤焦點。要切到別的工作資料夾加 `-Workspace <名稱>`。
 - 它會等到控制介面回應，印出一行 JSON：`{"ok":true,"pid":…,"port":4191,"url":"http://127.0.0.1:4191/",…}`。之後的指令都用這個 `port`。
 - 失敗時 `ok` 是 `false`，`error` 和 `log_tail` 說明原因，完整記錄在 `logs\`。
+- 有 `yugodo_open` 工具時優先用它：MCP 伺服器在 App 的沙箱外執行。你的指令在沙箱裡（例如 ChatGPT 的「Work with ChatGPT」、Codex 預設權限）時，可能連不到 `127.0.0.1`，你開的程式也可能在指令結束時被關掉。
+- 視窗有沒有開，以這次 `yugodo_windows` 或 `GET /api/window` 的結果為準；`logs\` 裡的舊紀錄不算。
+- 真的要請使用者自己開時，請他「連按兩下 `<安裝資料夾>\yugodo.exe`」，不要叫他在 PowerShell 跑 `& "...\start.ps1"`（新電腦預設不准執行指令碼）。
 
 ## 找到開著的視窗
 
@@ -170,7 +173,7 @@ $r.user_steps      # 要使用者自己做的步驟（英文，照意思轉述�
 
 ## 直播軟體拿畫面（畫面輸出）
 
-使用者要「直播軟體裡選得到 Yugodo 的畫面」時，打開畫面輸出。Yugodo 自己送出角色畫面（不含介面），不用 OBS 的視窗擷取。
+使用者要「直播軟體裡選得到 Yugodo 的畫面」時才做，安裝時不用主動設定。打開畫面輸出後，Yugodo 自己送出角色畫面（不含介面），不用 OBS 的視窗擷取。輸出預設是關的：**沒送 `spout=1` 就沒有「Yugodo」這個 Spout 來源**，不要只叫使用者去 OBS 選 Spout2 Capture。
 
 | 要做的事 | 指令 |
 |---|---|
