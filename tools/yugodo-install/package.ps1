@@ -79,6 +79,9 @@ $map = @(
     @{ From = 'prototype/motion-assets/chatvrm-idle-loop/'; To = 'motion-assets/chatvrm-idle-loop/' },
     @{ From = 'prototype/motion-assets/SOURCES.md';     To = 'motion-assets/SOURCES.md' }
 )
+# Scenes whose licence does not allow redistribution (see prototype/yugodo/scenes/SOURCES.md):
+# shapespark-example-room has Unsplash / IKEA textures, ipoly3d-concert-stage has no licence file.
+$unlicensedScenes = '^prototype/yugodo/scenes/(shapespark-example-room|ipoly3d-concert-stage)/'
 $count = 0
 foreach ($m in $map) {
     $listed = & git -C $repo -c core.quotepath=off ls-files -- $m.From
@@ -86,6 +89,7 @@ foreach ($m in $map) {
     foreach ($rel in $listed) {
         if (-not $rel) { continue }
         if ($rel -match '(^|/)private(/|$)') { throw "refusing to package a private file: $rel" }
+        if ($rel -match $unlicensedScenes) { continue }  # kept in the dev repo for testing, not redistributable
         $src = Join-Path $repo ($rel -replace '/', '\')
         if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { continue }  # deleted in the working tree
         $dstRel = $m.To + $rel.Substring($m.From.Length)
@@ -166,6 +170,8 @@ if ($bad.Count -gt 0) { Remove-Item -Force $zip; throw "private files ended up i
 foreach ($need in @('yugodo.exe', 'yugodo-mcp.exe', 'yugodo-relay-agent.exe', 'web-chat.ps1', 'start.ps1', 'skill/SKILL.md', 'features/README.md', 'features/gaming-chair.json', 'workspaces/default/workspace.json', 'motion-assets/chatvrm-idle-loop/idle_loop.vrma')) {
     if ($names -notcontains $need) { throw "zip is missing $need" }
 }
+$scenesBad = @($names | Where-Object { $_ -match '^scenes/(shapespark-example-room|ipoly3d-concert-stage)/' })
+if ($scenesBad.Count -gt 0) { Remove-Item -Force $zip; throw "unlicensed scenes ended up in the zip: $($scenesBad -join ', ')" }
 $vrms = @($names | Where-Object { $_ -like 'models/*.vrm' })
 if ($vrms.Count -ne 1 -or $vrms[0] -ne 'models/vroid-hairsample-female/HairSample_Female.vrm') { throw "zip must hold only HairSample_Female.vrm, got: $($vrms -join ', ')" }
 

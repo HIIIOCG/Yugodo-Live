@@ -67,6 +67,8 @@ copy_tracked() { # <repo path> <path under Resources>
         [ -n "$rel" ] || continue
         case "/$rel/" in */private/*) echo "refusing to package a private file: $rel" >&2; exit 1 ;; esac
         [ -f "$repo/$rel" ] || continue
+        # Not redistributable (see prototype/yugodo/scenes/SOURCES.md): Unsplash / IKEA textures, no licence file.
+        case "$rel" in prototype/yugodo/scenes/shapespark-example-room/*|prototype/yugodo/scenes/ipoly3d-concert-stage/*) continue ;; esac
         if [ "${from%/}" = "$from" ]; then dst="$res/$to"; else dst="$res/$to${rel#"$from"}"; fi
         mkdir -p "$(dirname "$dst")"
         cp "$repo/$rel" "$dst"
