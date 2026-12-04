@@ -1,4 +1,4 @@
-//! Windows only: embed version info so Windows shows "Yugodo" instead of the
+//! Windows only: embed version info and the app icon so Windows shows "Yugodo" instead of the
 //! file name (yugodo.exe) in the firewall prompt, Task Manager and the
 //! file's Properties. Needs the Windows SDK's rc.exe; without it the build
 //! goes on with a warning (the program works the same, only the name shown
@@ -6,6 +6,7 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=assets/app-icon/yugodo.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -21,7 +22,9 @@ fn main() {
         res.set("FileDescription", "Yugodo")
             .set("ProductName", "Yugodo")
             .set("CompanyName", "HIIIO")
-            .set("InternalName", "Yugodo");
+            .set("InternalName", "Yugodo")
+            // File icon in Explorer, and the default for the taskbar.
+            .set_icon("assets/app-icon/yugodo.ico");
         if let Err(e) = res.compile() {
             println!("cargo:warning=no version info embedded (Windows will show the file name): {e}");
         }

@@ -15,7 +15,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ---
 
-## 1. First time, AI that can run commands (Claude desktop / Claude Code / Codex)
+## 1. First time, AI that can run commands (Claude desktop / Claude Code / Codex / Gemini CLI)
 
 > **User:** Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
 
@@ -50,7 +50,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ---
 
-## 2. First time, web chat that can't run programs (claude.ai, chatgpt.com)
+## 2. First time, web chat that can't run programs (claude.ai, chatgpt.com, gemini.google.com)
 
 > **User:** 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 
@@ -66,6 +66,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 > **AI:** 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
 > 如果你也有 Claude 或 ChatGPT 的**桌面 App**，把它完全關掉再打開，之後在桌面 App 裡直接說「把鏡頭拉近」就能操作 Yugodo。
+> 用 Gemini 的話：裝 Gemini CLI（在 PowerShell 打 `gemini`），或在 Gemini 桌面版的「連接器 → ＋ 自訂」加上 Yugodo，我可以一步一步帶你做。
 
 ---
 

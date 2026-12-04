@@ -2,7 +2,7 @@
 
 # Installing and setting up Yugodo (instructions for AI assistants)
 
-This file is for AI assistants that can run commands on the user's PC (Claude Code, the Claude desktop app in Code / Cowork, Codex, the ChatGPT desktop app, and similar).
+This file is for AI assistants that can run commands on the user's PC (Claude Code, the Claude desktop app in Code / Cowork, Codex, the ChatGPT desktop app, Gemini CLI, and similar). Web chats and the Gemini desktop app: see "If you cannot run commands".
 
 The user usually says one sentence, such as "Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live". Do everything below from start to finish without asking further questions, except where a step says to ask. Talk to the user in their own language.
 
@@ -25,7 +25,7 @@ How to talk to the user along the way (short steps, plain words, what to ask, wh
 
 ## If you cannot run commands
 
-If you are in a plain web chat (claude.ai, chatgpt.com, or any AI without access to the user's PC), you cannot do this yourself. Give the user one PowerShell line to paste into PowerShell on their Windows PC, explain in one sentence what it does, and ask them to tell you what it printed.
+If you are in a plain web chat (claude.ai, chatgpt.com, gemini.google.com, the Gemini desktop app, or any AI without access to the user's PC), you cannot do this yourself. Give the user one PowerShell line to paste into PowerShell on their Windows PC, explain in one sentence what it does, and ask them to tell you what it printed.
 
 Ask them to open PowerShell (press the Windows key, type PowerShell, press Enter), paste this line and press Enter:
 
@@ -33,7 +33,7 @@ Ask them to open PowerShell (press the Windows key, type PowerShell, press Enter
 irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 ```
 
-It downloads the latest release, checks it, installs it to `%LOCALAPPDATA%\Yugodo`, registers Yugodo with the Claude desktop app, Codex / ChatGPT desktop app and Claude Code when they are installed, opens the window, and prints a short summary plus a line starting with `YUGODO_RESULT`. Nothing needs administrator rights.
+It downloads the latest release, checks it, installs it to `%LOCALAPPDATA%\Yugodo` (or `%USERPROFILE%\Yugodo` when that already exists), registers Yugodo with the Claude desktop app, Codex / ChatGPT desktop app, Claude Code and Gemini CLI when they are installed, opens the window, and prints a short summary plus a line starting with `YUGODO_RESULT`. Nothing needs administrator rights.
 
 After that:
 
@@ -45,6 +45,19 @@ After that:
   ```
 
   Then: claude.ai, Settings, Connectors, Add custom connector, paste the URL, no sign-in. ChatGPT: a workspace admin must allow Developer mode first; then add a connector with the URL and "No authentication". Tell the user the URL works like a key and must not be shared. `web-chat.ps1 -Rotate` makes a new URL, `-Stop` turns it off, `-Revoke` removes it.
+
+### Gemini
+
+- **Gemini CLI** (runs on the PC, nothing goes through the internet): the one-line install above registers Yugodo with it and installs the skill to `%USERPROFILE%\.gemini\skills\yugodo`. If Gemini CLI is not installed yet: install Node.js, run `npm install -g @google/gemini-cli`, then run the install line again so it registers Gemini CLI. Start it with `gemini` in PowerShell (the first time it asks for a Google sign-in).
+- **Gemini web (gemini.google.com)**: it cannot run commands either. Give the user the install line, then point them to Gemini CLI or the Gemini desktop app below. Do **not** ask them to add a custom app in Gemini web: Google limits it (18+, US, personal account, English only) and it has not been tested with Yugodo.
+- **Gemini desktop app (Windows)**: tested on 2026-12-04 (version 1.21.1). It is gemini.google.com in a window, so it cannot run `yugodo-mcp.exe` on the PC; Google's servers connect through HIIIO's relay at a fixed URL, and the account is linked with OAuth.
+  1. Install Yugodo with the line above, then turn on the web-chat connection: `irm https://yugodo-relay.hiiiodigital.com/link.ps1 | iex` (or `web-chat.ps1`). It prints an 8-character link code. The Yugodo window, `yugodo-mcp serve --http` and `yugodo-relay-agent` must stay running.
+  2. In the Gemini desktop app: the round "Customize Gemini" icon on the left, then **Connectors** at the top, then **+ Custom** at the top right, then "Connect to an MCP server". URL: `https://yugodo-relay.hiiiodigital.com/mcp`. Leave the client ID and secret under "Other settings" empty (Gemini registers itself). Continue.
+  3. Tick "I understand and accept the security and privacy risks", then **Connect**, then **Agree and continue** on Google's account-linking page.
+  4. The browser opens the Yugodo authorization page. The user types the link code from step 1 themselves (valid for 10 minutes, single use; run the line again for a new one), then **Link**.
+  5. **Yugodo** now appears under custom apps on the Connectors page. In a chat, type `@Yugodo` and say what to do, for example "@Yugodo zoom the camera in". The first time a tool changes something, Gemini asks whether to allow it.
+
+  The link stays valid as long as it is used at least once every 90 days. After a restart the user runs `web-chat.ps1` again; nothing changes on the Gemini side. If the first request hangs for minutes, stop it and ask again.
 
 ## Rules
 
@@ -61,7 +74,7 @@ After that:
 |---|---|---|
 | `YUGODO_PACKAGE` | Where the package is: a local path or an `https://` URL | `https://github.com/HIIIOCG/Yugodo-Live/releases/latest/download/Yugodo-windows-x64.zip` |
 | `YUGODO_HOME` | Install folder | `%LOCALAPPDATA%\Yugodo` |
-| `YUGODO_SKILL_DIR` | Where to install the skill (usage instructions for AI) | Claude Code: `%USERPROFILE%\.claude\skills\yugodo`; Codex: `%USERPROFILE%\.codex\skills\yugodo` |
+| `YUGODO_SKILL_DIR` | Where to install the skill (usage instructions for AI) | Claude Code: `%USERPROFILE%\.claude\skills\yugodo`; Codex: `%USERPROFILE%\.codex\skills\yugodo`; Gemini CLI: `%USERPROFILE%\.gemini\skills\yugodo` |
 
 ## Steps
 
@@ -77,6 +90,7 @@ if (Test-Path (Join-Path $dest 'VERSION.txt')) { "installed: $dest"; Get-Content
 
 - A window is already open: skip to step 8 and use it. If there are several, ask the user which one to use (describe them by `model` or `title`).
 - Installed but no window: skip to step 6.
+- Already installed and the user did not ask to update: still compare the `version` line of `VERSION.txt` with the tag of the latest GitHub release (`https://api.github.com/repos/HIIIOCG/Yugodo-Live/releases/latest`). If it is older (no `version` line means 0.1.1 or older), tell the user in one or two sentences what the new version adds and ask whether to update now; updating means running the one-line install again. Ask once; if they decline, carry on. The skill's section on new versions has the details.
 - Not installed: continue with step 2.
 
 ### 2. Check the PC
@@ -150,7 +164,7 @@ Copy-Item (Join-Path $dest 'skill\*') $skillDir -Recurse -Force
 "skill: $skillDir"
 ```
 
-- If you are Codex and `YUGODO_SKILL_DIR` is not set, use `%USERPROFILE%\.codex\skills\yugodo` instead.
+- If you are Codex and `YUGODO_SKILL_DIR` is not set, use `%USERPROFILE%\.codex\skills\yugodo` instead; if you are Gemini CLI, use `%USERPROFILE%\.gemini\skills\yugodo`.
 - If this step fails, the app still works. Note it and tell the user at the end.
 - Read `$dest\skill\SKILL.md` yourself now: the later steps use the control API it describes.
 

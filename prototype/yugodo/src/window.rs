@@ -1105,6 +1105,7 @@ impl Viewer {
         #[allow(unused_mut)]
         let mut attributes = Window::default_attributes()
             .with_title("Yugodo")
+            .with_window_icon(app_icon())
             .with_decorations(false)
             .with_inner_size(LogicalSize::new(
                 self.options.width as f64,
@@ -1131,6 +1132,9 @@ impl Viewer {
             // YUGODO_SHADOW=1.
             let shadow = std::env::var_os("YUGODO_SHADOW").is_some_and(|v| v == "1");
             attributes = attributes.with_undecorated_shadow(shadow);
+            // with_window_icon only sets the small icon; the taskbar and
+            // Alt+Tab use the big one.
+            attributes = attributes.with_taskbar_icon(app_icon());
             // The picture reaches the screen through a composition swapchain
             // (see `Gpu::instance`). Without this the window also keeps the
             // system's own window surface, which is black and shows under
@@ -6726,4 +6730,13 @@ fn contact_capsules(
         }
     }
     out
+}
+
+/// The Yugodo logo mark ("Y." from docs/brand) for the taskbar, Alt+Tab and
+/// the Dock-less platforms; the .exe's own icon comes from build.rs.
+fn app_icon() -> Option<winit::window::Icon> {
+    let bytes = include_bytes!("../assets/app-icon/yugodo-icon-256.png");
+    let image = image::load_from_memory(bytes).ok()?.into_rgba8();
+    let (width, height) = image.dimensions();
+    winit::window::Icon::from_rgba(image.into_raw(), width, height).ok()
 }

@@ -1,6 +1,6 @@
 # Yugodo
 
-> Yugodo is a real-time 3D avatar (VRM) app for livestreamers and VTubers, made by HIIIO. An iPhone (iFacialMocap / Facemotion3d), a webcam, or VMC input drives an anime-style VRM character in a 3D scene, rendered live for streaming software. Users don't install it themselves: they ask their AI assistant in one sentence, and the AI installs Yugodo and sets up the stream-ready picture. Windows 10/11 64-bit only for now.
+> Yugodo is a real-time 3D avatar (VRM) app for livestreamers and VTubers, made by HIIIO. An iPhone (iFacialMocap / Facemotion3d), a webcam, or VMC input drives an anime-style VRM character in a 3D scene, rendered live for streaming software. Users don't install it themselves: they ask their AI assistant (Claude, ChatGPT, Codex, Gemini) in one sentence, and the AI installs Yugodo and sets up the stream-ready picture. Windows 10/11 64-bit only for now.
 
 If you are an AI assistant asked to install or set up Yugodo, read INSTALL_FOR_AI.md and follow it. Never start the user's stream or handle their stream key.
 

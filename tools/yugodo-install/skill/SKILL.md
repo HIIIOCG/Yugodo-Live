@@ -15,11 +15,12 @@ Yugodo 是一個在使用者電腦上執行的視窗程式，同時在 `127.0.0.
 |---|---|
 | `yugodo_windows` | 列出開著的視窗（埠、pid、角色）；從這裡開始 |
 | `yugodo_open` | 開視窗（不搶焦點），已經開著就不重開 |
-| `yugodo_status`、`yugodo_models`、`yugodo_settings` | 讀狀態、角色清單、設定（`patch` 改設定） |
+| `yugodo_status`、`yugodo_models`、`yugodo_settings` | 讀狀態、角色清單、設定 |
+| `yugodo_set_settings` | 改設定（`patch` 是 JSON merge patch） |
 | `yugodo_set_character`、`yugodo_camera`、`yugodo_light`、`yugodo_animation` | 換角色、鏡頭、光、動作定住／繼續 |
 | `yugodo_screenshot` | 抓 3D 畫面回來看（每次改完都要看） |
 | `yugodo_undo` | 復原（`redo: true` 重做） |
-| `yugodo_api` | 其他控制介面指令（下面表格裡的路徑，例如功能包、`motion-check`） |
+| `yugodo_api_get`、`yugodo_api` | 其他控制介面指令：讀的用 `yugodo_api_get`（GET，例如 `motion-check`、`history`），改的用 `yugodo_api`（POST，例如功能包） |
 
 好幾個視窗開著時，工具會回錯誤並列出來；問使用者要哪一個，之後每次帶 `port`。沒有工具時照下面的 HTTP 指令做，效果一樣。
 

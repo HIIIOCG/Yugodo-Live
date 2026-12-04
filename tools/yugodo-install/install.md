@@ -23,7 +23,7 @@ Yugodo 是 HIIIO 的 3D 直播角色系統。主程式 `yugodo.exe` 是在使用
 
 ## 你只能聊天、不能在使用者電腦上執行指令時
 
-（例如 claude.ai、ChatGPT 的一般對話。）不要叫使用者一步一步照下面做，直接給他這一行，請他打開「PowerShell」（開始功能表搜尋 PowerShell）貼上、按 Enter：
+（例如 claude.ai、ChatGPT、Gemini 的一般對話，或 Gemini 桌面版。）不要叫使用者一步一步照下面做，直接給他這一行，請他打開「PowerShell」（開始功能表搜尋 PowerShell）貼上、按 Enter：
 
 ```powershell
 irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
@@ -38,6 +38,20 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 網頁版 Gemini 不能在使用者電腦上執行指令，跟上面一樣：**給使用者那一行 PowerShell**，請他貼上執行，再把最後幾行貼回來，你照摘要告訴他下一步。裝好之後，要讓 Gemini 直接操作 Yugodo，請使用者改用 **Gemini CLI**（在 PowerShell 打 `gemini`，第一次要用 Google 帳號登入；沒裝的話先裝 Node.js，再 `npm install -g @google/gemini-cli`，然後重貼一次那一行，讓它登記 Gemini CLI）。
 
 網頁版 Gemini 目前有「自訂應用程式」（Settings → Connected Apps → Custom apps → Add a custom app，填 MCP 伺服器網址），但 Google 的說明寫明只限 18 歲以上、在美國、個人 Google 帳號、只有英文，而且要填一個網路上連得到的網址（見 <https://support.google.com/gemini/answer/17209137>）。Yugodo 的 MCP 只在使用者電腦的 `127.0.0.1` 上，要接上去需要上面說的 HTTPS 通道，這部分還沒做好，也還沒在網頁版 Gemini 實測過。所以現在**不要**叫使用者在網頁版 Gemini 加自訂應用程式。
+
+### Gemini 桌面版（Windows）
+
+2026-12-04 實測可用（Gemini 桌面版 1.21.1，`%LOCALAPPDATA%\Google\Gemini`）。桌面版只是把 gemini.google.com 包成視窗：**不能像 Claude 桌面版那樣在電腦上執行 `yugodo-mcp.exe`**，連接器是 Google 的伺服器從網路連過來的，所以走 HIIIO 中繼的固定網址，帳號連結用 OAuth。
+
+1. 先用上面那一行裝好 Yugodo，並開啟網頁版連線（`web-chat.ps1`，或授權頁上的 `irm https://yugodo-relay.hiiiodigital.com/link.ps1 | iex`，會順便印出連結代碼）。電腦上要開著 Yugodo 視窗、`yugodo-mcp serve --http` 和 `yugodo-relay-agent`。
+2. 請使用者在 Gemini 桌面版左側點「自訂 Gemini」圖示（圓形那個）→ 上方「**連接器**」→ 右上「**＋ 自訂**」→「連線至 MCP 伺服器」：網址填 `https://yugodo-relay.hiiiodigital.com/mcp`；「其他設定」裡的用戶端 ID／密鑰留空（Gemini 會自己動態註冊）→「繼續」。
+3. 勾「我瞭解並接受連結這個自訂應用程式的安全性和隱私權風險」→「連結」→ Google 的「為 Google 帳戶和『[自訂] Hiiiodigital』帳戶建立連結」→「同意並繼續」。
+4. 瀏覽器會打開 Yugodo 授權頁：輸入第 1 步印出的 8 碼連結代碼（10 分鐘內有效、只能用一次，過期就再跑一次那一行拿新的）→「Link / 連結」。連結代碼請使用者自己輸入。
+5. 回到「連接器」頁，「自訂應用程式」底下出現 **Yugodo** 就好了。對話裡打 `@Yugodo` 選它再說要做什麼，例如「@Yugodo 列出 Yugodo 視窗」「@Yugodo 把鏡頭拉近」。第一次用會改東西的工具時 Gemini 會問「允許 Gemini 使用 yugodo camera 嗎？」，選「允許一次」或「一律允許」。
+
+- 連結之後 90 天內有用過就一直有效，不用再輸入代碼。重開機後要再跑一次 `web-chat.ps1`，Gemini 這邊不用重設。
+- 實測時第一次問等了 3 分鐘沒回應，停掉重問就好（中繼本身回應不到 1 秒）。
+- 沒有 Gemini 桌面版或不想連帳號的人，用上面說的 Gemini CLI（本機執行，不經過網路）。
 
 ## 流程總覽
 

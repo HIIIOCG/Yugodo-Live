@@ -1,6 +1,6 @@
 [package]
 name = "yugodo"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 description = "VRM 0.x / 1.0 model viewer: in-house loader, wgpu renderer, real-time window"
 publish = false

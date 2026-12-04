@@ -51,6 +51,13 @@ use serde_json::{Map, Value, json};
 const SERVER_NAME: &str = "yugodo";
 const PORTS: std::ops::RangeInclusive<u16> = 4191..=4206;
 const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+/// The one-line installer `yugodo_install` runs (`YUGODO_INSTALL_SCRIPT_URL`
+/// replaces it in tests; curl also takes `file:///`).
+const INSTALL_SCRIPT_URL: &str = "https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1";
+const RELEASES_PAGE: &str = "https://github.com/HIIIOCG/Yugodo-Live/releases/latest";
+/// Size of Yugodo-windows-x64.zip (v0.1.1 without the two unlicensed scenes: 32 MB), for asking the user.
+const INSTALL_DOWNLOAD_MB: u32 = 35;
+const INSTALL_TIMEOUT_SECS: u64 = 20 * 60;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -233,7 +240,7 @@ mod update {
     pub const CHECK_EVERY_SECS: u64 = 24 * 3600;
     const RETRY_AFTER_FAIL_SECS: u64 = 6 * 3600;
     const API: &str = "https://api.github.com/repos/HIIIOCG/Yugodo-Live/releases/latest";
-    const INSTALL_LINE: &str = "irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex";
+    pub const INSTALL_LINE: &str = "irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex";
 
     pub fn check(remote: bool) -> Option<Value> {
         if std::env::var("YUGODO_UPDATE_CHECK").is_ok_and(|v| v == "0") {
@@ -251,8 +258,8 @@ mod update {
         } else {
             json!([
                 "Ask the user to press Ctrl+S in the Yugodo window and close it (or, with their OK, POST /api/window/close, which asks them about saving).",
-                format!("Run in PowerShell (no admin rights needed; keeps their own characters and settings): powershell -NoProfile -ExecutionPolicy Bypass -Command \"{INSTALL_LINE}\""),
-                "Read the YUGODO_RESULT line it prints. Then tell the user to fully quit and reopen their AI app so it uses the new Yugodo tools, and to reopen Yugodo (or ask you to).",
+                format!("Call yugodo_install (no admin rights needed; keeps their own characters and settings). Without that tool, run in PowerShell: powershell -NoProfile -ExecutionPolicy Bypass -Command \"{INSTALL_LINE}\" and read the YUGODO_RESULT line it prints."),
+                "Then tell the user to fully quit and reopen their AI app so it uses the new Yugodo tools, and to reopen Yugodo (or ask you to).",
             ])
         };
         Some(json!({
@@ -430,13 +437,21 @@ impl Server {
         match name {
             "yugodo_windows" => {
                 let list = scan_windows();
-                let mut v = json!({ "windows": list, "hint": if list.is_empty() { "no window is open; call yugodo_open" } else { "pass the port to other tools when more than one window is open" } });
+                let hint = if !list.is_empty() {
+                    "pass the port to other tools when more than one window is open".to_string()
+                } else if install_dir().is_none() {
+                    not_installed(self.remote)
+                } else {
+                    "no window is open; call yugodo_open".to_string()
+                };
+                let mut v = json!({ "windows": list, "hint": hint });
                 if let Some(u) = self.update_notice() {
                     v["update"] = u;
                 }
                 Ok(vec![text_json(&v)])
             }
             "yugodo_open" => self.open(a),
+            "yugodo_install" => self.install(a),
             "yugodo_status" => {
                 let port = self.port(a)?;
                 let r = self.request(port, "GET", "/api/window", None)?;
@@ -469,7 +484,14 @@ impl Server {
                 let port = self.port(a)?;
                 let q = pick(a, &["preset", "yaw", "pitch", "dist", "panx", "pany", "panz", "reset"]);
                 let r = self.request(port, "POST", &format!("/api/window/view{}", query(&q)), None)?;
-                Ok(vec![text(r.text())])
+                // The view change is applied on the next frame; read it back so
+                // the AI sees where the camera is without another tool call.
+                std::thread::sleep(Duration::from_millis(150));
+                let view = self.request(port, "GET", "/api/window", None).ok().and_then(|s| s.json()).and_then(|v| v.get("view").cloned());
+                Ok(vec![match view {
+                    Some(v) => text_json(&json!({ "ok": true, "camera": v })),
+                    None => text(r.text()),
+                }])
             }
             "yugodo_light" => {
                 let port = self.port(a)?;
@@ -483,8 +505,13 @@ impl Server {
                 let r = self.request(port, "POST", &format!("/api/window/animation?run={}", if run { 1 } else { 0 }), None)?;
                 Ok(vec![text(r.text())])
             }
-            "yugodo_settings" => {
+            // yugodo_settings reads; yugodo_set_settings writes (directories want read and
+            // write in separate tools). yugodo_settings still takes `patch` from older clients.
+            "yugodo_settings" | "yugodo_set_settings" => {
                 let port = self.port(a)?;
+                if name == "yugodo_set_settings" && !matches!(a.get("patch"), Some(Value::Object(_))) {
+                    return Err("`patch` (a JSON merge patch object) is required; to read settings use yugodo_settings".into());
+                }
                 let r = match a.get("patch") {
                     Some(patch @ Value::Object(_)) => self.request(port, "POST", "/api/window/settings", Some(patch.to_string().into_bytes()))?,
                     Some(_) => return Err("`patch` must be a JSON object (merge patch)".into()),
@@ -508,9 +535,15 @@ impl Server {
                 let (png, w, h) = shrink_png(&r.body, max)?;
                 Ok(vec![json!({"type":"image","mimeType":"image/png","data":base64(&png)}), text(format!("{w}x{h} frame of the 3D view from the window on port {port}"))])
             }
-            "yugodo_api" => {
+            // yugodo_api_get reads (GET); yugodo_api changes things (POST by default, still
+            // takes `method` from older clients).
+            "yugodo_api" | "yugodo_api_get" => {
                 let port = self.port(a)?;
-                let method = str_arg(a, "method").unwrap_or_else(|| "GET".into()).to_ascii_uppercase();
+                let method = if name == "yugodo_api_get" {
+                    "GET".to_string()
+                } else {
+                    str_arg(a, "method").unwrap_or_else(|| "POST".into()).to_ascii_uppercase()
+                };
                 if method != "GET" && method != "POST" {
                     return Err("method must be GET or POST".into());
                 }
@@ -555,6 +588,7 @@ impl Server {
         }
         let list = scan_windows();
         match list.len() {
+            0 if install_dir().is_none() => Err(not_installed(self.remote)),
             0 => Err("no Yugodo window is open; call yugodo_open first".into()),
             1 => {
                 let p = list[0]["port"].as_u64().unwrap_or(4191) as u16;
@@ -618,7 +652,7 @@ impl Server {
             }
             return Ok(vec![text_json(&v)]);
         }
-        let home = install_dir().ok_or("cannot tell where Yugodo is installed")?;
+        let home = install_dir().ok_or_else(|| not_installed(self.remote))?;
         let workspace = if self.remote { "default".to_string() } else { str_arg(a, "workspace").unwrap_or_else(|| "default".into()) };
         if workspace.contains(['"', '\'', '`', '$', ';', '&', '|', '/', '\\']) || workspace.contains("..") {
             return Err("workspace name has characters that are not allowed".into());
@@ -648,6 +682,115 @@ impl Server {
         } else {
             Err(format!("Yugodo did not start: {line}"))
         }
+    }
+
+    /// Install Yugodo (or update it) with the public one-line installer:
+    /// install.ps1 is downloaded with curl and run hidden, without
+    /// registering the MCP again (whoever started this server already did)
+    /// and without opening the window unless `open` is true. Returns the
+    /// installer's `YUGODO_RESULT` JSON. Only for AI apps on this PC.
+    fn install(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
+        if self.remote {
+            return Err("installing is switched off over HTTP; the user installs Yugodo on their PC themselves".into());
+        }
+        if !cfg!(windows) {
+            return Err(format!("yugodo_install only runs on Windows for now. On a Mac, ask the user to download Yugodo-macos-arm64.zip from {RELEASES_PAGE}, unzip it and open Yugodo."));
+        }
+        let open = a.get("open").and_then(Value::as_bool).unwrap_or(false);
+        let lang = str_arg(a, "language");
+        if lang.as_deref().is_some_and(|l| l != "zh" && l != "en") {
+            return Err("language must be zh or en".into());
+        }
+        let before = install_dir();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let tmp = std::env::temp_dir();
+        let script = tmp.join(format!("yugodo-install-{}-{nanos}.ps1", std::process::id()));
+        let out = tmp.join(format!("yugodo-install-{}-{nanos}.txt", std::process::id()));
+        let url = std::env::var("YUGODO_INSTALL_SCRIPT_URL").unwrap_or_else(|_| INSTALL_SCRIPT_URL.to_string());
+
+        let mut get = Command::new("curl");
+        get.args(["-sSfL", "--max-time", "120", "-H", "User-Agent: yugodo-mcp", "-o"]).arg(&script).arg(&url);
+        get.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        no_console(&mut get);
+        let got = get.output().map_err(|e| format!("could not run curl: {e}"))?;
+        if !got.status.success() || !script.is_file() {
+            let _ = std::fs::remove_file(&script);
+            return Err(format!("could not download the installer from {url}: {}", String::from_utf8_lossy(&got.stderr).trim()));
+        }
+
+        // install.ps1 is UTF-8 without BOM, made for `irm | iex`: Windows
+        // PowerShell 5.1 misreads it with -File, so read it as UTF-8 and iex.
+        // stdout goes to a file, not a pipe (see `open`). Without a console,
+        // [Console]::Out writes the ANSI code page (950 on Chinese Windows);
+        // swap in a UTF-8 writer so the YUGODO_RESULT line keeps its Chinese.
+        let file = std::fs::File::create(&out).map_err(|e| e.to_string())?;
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            "$w = New-Object IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object Text.UTF8Encoding $false)); $w.AutoFlush = $true; [Console]::SetOut($w); Get-Content -Raw -Encoding UTF8 -LiteralPath $env:YUGODO_INSTALL_SCRIPT | Invoke-Expression",
+        ]);
+        cmd.env("YUGODO_INSTALL_SCRIPT", &script).env("YUGODO_MCP", "0");
+        if open {
+            cmd.env_remove("YUGODO_NO_OPEN");
+        } else {
+            cmd.env("YUGODO_NO_OPEN", "1");
+        }
+        if let Some(l) = &lang {
+            cmd.env("YUGODO_LANG", l);
+        }
+        cmd.stdin(Stdio::null()).stdout(Stdio::from(file)).stderr(Stdio::null()).current_dir(&tmp);
+        no_console(&mut cmd);
+        eprintln!("[yugodo-mcp] running the installer from {url}");
+        let mut child = cmd.spawn().map_err(|e| format!("could not run powershell: {e}"))?;
+        let started = SystemTime::now();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if started.elapsed().map(|e| e.as_secs() < INSTALL_TIMEOUT_SECS).unwrap_or(true) => std::thread::sleep(Duration::from_millis(500)),
+                Ok(None) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                Err(e) => return Err(format!("installer: {e}")),
+            }
+        };
+        let printed = String::from_utf8_lossy(&std::fs::read(&out).unwrap_or_default()).into_owned();
+        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&script);
+        let tail = || printed.lines().rev().take(15).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+        let Some(status) = status else {
+            return Err(format!("the installer did not finish within {} minutes; output so far:\n{}", INSTALL_TIMEOUT_SECS / 60, tail()));
+        };
+        let mut result = install_result(&printed).ok_or_else(|| format!("the installer (exit {status}) printed no YUGODO_RESULT line:\n{}", tail()))?;
+        self.update = None; // the installed version changed
+        let ok = result.get("ok").and_then(Value::as_bool) == Some(true);
+        result["was_installed_before"] = json!(before.is_some());
+        result["next"] = json!(if !ok {
+            "Tell the user what went wrong (`error`, in their language) and what to do; do not retry on your own."
+        } else if result.get("window").is_some_and(|w| !w.is_null()) {
+            "Yugodo is installed and a window is open; carry on with the other tools."
+        } else {
+            "Yugodo is installed. Call yugodo_open to open the window."
+        });
+        if ok { Ok(vec![text_json(&result)]) } else { Err(serde_json::to_string_pretty(&result).unwrap_or_default()) }
+    }
+}
+
+/// The `YUGODO_RESULT {json}` line install.ps1 prints last.
+fn install_result(printed: &str) -> Option<Value> {
+    printed.lines().rev().find_map(|l| l.trim().strip_prefix("YUGODO_RESULT ").and_then(|j| serde_json::from_str(j.trim()).ok()))
+}
+
+/// What to tell the AI when there is no Yugodo on this PC.
+fn not_installed(remote: bool) -> String {
+    if remote {
+        format!("Yugodo is not installed on this PC. Ask the user to paste this line into PowerShell on that PC and press Enter: {}", update::INSTALL_LINE)
+    } else {
+        format!("Yugodo is not installed on this PC; call yugodo_install (ask the user first: it downloads about {INSTALL_DOWNLOAD_MB} MB from GitHub and installs without admin rights), then yugodo_open.")
     }
 }
 
@@ -744,13 +887,16 @@ fn shrink_png(png: &[u8], max_width: u32) -> Result<(Vec<u8>, u32, u32), String>
 
 /// Yugodo's install folder: the folder of this exe when yugodo.exe is next
 /// to it, else YUGODO_HOME, else %USERPROFILE%\Yugodo (where install.ps1 goes
-/// when AppData is virtualized by a packaged app), else %LOCALAPPDATA%\Yugodo.
+/// when AppData is virtualized by a packaged app), else %LOCALAPPDATA%\Yugodo,
+/// else $HOME/Yugodo.
 fn install_dir() -> Option<PathBuf> {
     let candidates = [
         std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)),
         std::env::var_os("YUGODO_HOME").map(PathBuf::from),
         std::env::var_os("USERPROFILE").map(|d| PathBuf::from(d).join("Yugodo")),
         std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("Yugodo")),
+        // Gemini CLI passes extensions only a few "safe" variables (HOME, PATH).
+        std::env::var_os("HOME").map(|d| PathBuf::from(d).join("Yugodo")),
     ];
     candidates.into_iter().flatten().find(|d| d.join("yugodo.exe").is_file() || d.join("yugodo").is_file())
 }
@@ -767,11 +913,15 @@ fn no_console(_: &mut Command) {}
 
 const INSTRUCTIONS: &str = "Yugodo is a 3D character (VRM) window for live streaming running on this PC. \
 Call yugodo_windows to see open windows (yugodo_open starts one). Change the character with yugodo_models + yugodo_set_character, \
-the camera with yugodo_camera, the light with yugodo_light. After every visible change call yugodo_screenshot and look at it before telling the user. \
+the camera with yugodo_camera, the light with yugodo_light. When you have made the changes the user asked for, call yugodo_screenshot once and look at it before telling the user; \
+do not take a screenshot after each step. Keep tool calls few: every call may ask the user for permission. yugodo_open does nothing when a window is already open, \
+so you can call it first instead of yugodo_windows. yugodo_camera values are absolute and it returns the new camera state. \
 Every change can be undone with yugodo_undo. Saving is only done by the user in the window (Ctrl+S). Never close windows you did not open. \
 When yugodo_windows or yugodo_open returns an `update` field, a newer Yugodo is out: before anything else, tell the user in one or two sentences \
 what the new version adds (from `update.notes`, in their language) and ask whether to update now. Update only after they say yes, following `update.how`. \
-Ask once per conversation; if they decline, carry on.";
+Ask once per conversation; if they decline, carry on. \
+When a tool says Yugodo is not installed on this PC, tell the user and ask before calling yugodo_install (it downloads about 35 MB from GitHub); \
+after it succeeds call yugodo_open.";
 
 fn tools(remote: bool) -> Value {
     let port = json!({"type":"integer","minimum":4191,"maximum":4206,"description":"Window to use (from yugodo_windows). Leave out when only one window is open."});
@@ -780,36 +930,48 @@ fn tools(remote: bool) -> Value {
         p.insert("port".into(), port.clone());
         json!({"type":"object","properties":p,"required":required,"additionalProperties":false})
     };
-    let ro = json!({"readOnlyHint": true, "openWorldHint": false});
+    // Every hint is explicit (ChatGPT's review asks for all three on every tool).
+    let ro = json!({"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false});
     let rw = json!({"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false});
     let mut list = json!([
         {"name":"yugodo_windows","title":"List Yugodo windows","description":"List the Yugodo windows open on this PC (port, pid, title, character). Start here.",
          "inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":ro},
         {"name":"yugodo_open","title":"Open Yugodo","description":"Open the Yugodo window (without stealing keyboard focus) and wait until it answers. Does nothing when one is already open unless new_window is true.",
          "inputSchema":{"type":"object","properties":{"workspace":{"type":"string","description":"Workspace folder name (default: default)"},"new_window":{"type":"boolean"}},"additionalProperties":false},"annotations":rw},
+        {"name":"yugodo_install","title":"Install or update Yugodo","description":format!("Install Yugodo on this PC, or update it to the latest release, with the official one-line installer from GitHub (downloads about {INSTALL_DOWNLOAD_MB} MB, no admin rights, keeps the user's own characters and settings; Windows only). Ask the user first. Takes a few minutes. Returns the installer's result; then call yugodo_open."),
+         "inputSchema":{"type":"object","properties":{"open":{"type":"boolean","description":"Also open the window when done (default false)"},"language":{"type":"string","enum":["zh","en"],"description":"Language of the installer's summary and the window's tutorial (default: the PC's language)"}},"additionalProperties":false},
+         "annotations":{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}},
         {"name":"yugodo_status","title":"Window state","description":"Full state of a window: character, camera, light, workspace, features, errors.",
          "inputSchema":obj(json!({}), json!([])),"annotations":ro},
         {"name":"yugodo_models","title":"Character list","description":"Characters (VRM files) the window can load; `name` is the value for yugodo_set_character.",
          "inputSchema":obj(json!({}), json!([])),"annotations":ro},
         {"name":"yugodo_set_character","title":"Change character","description":"Load a character: `name` from yugodo_models, or `path` to a .vrm file on this PC (imported into models). `row` picks which character slot when several are on stage.",
          "inputSchema":obj(json!({"name":{"type":"string"},"path":{"type":"string"},"row":{"type":"integer","minimum":0}}), json!([])),"annotations":rw},
-        {"name":"yugodo_camera","title":"Camera","description":"Move the camera. preset body|face; yaw/pitch in degrees; dist in metres; pan in metres; reset=true goes back to the default view.",
-         "inputSchema":obj(json!({"preset":{"type":"string","enum":["body","face"]},"yaw":{"type":"number"},"pitch":{"type":"number"},"dist":{"type":"number"},"panx":{"type":"number"},"pany":{"type":"number"},"panz":{"type":"number"},"reset":{"type":"boolean"}}), json!([])),"annotations":rw},
+        {"name":"yugodo_camera","title":"Camera","description":"Move the camera around the character. All values are absolute, not added to the current ones: yaw 0 = straight in front of the character; positive yaw orbits toward the character's LEFT side (+X), negative toward its right (to show more of the character's right side use a negative yaw); pitch positive = camera higher looking down; dist is a multiplier of the automatic framing (1 = default, 0.5 = twice as close); pan* move the look-at point in metres. preset body|face picks the framing; reset=true goes back to the default view. Returns the camera state after the move, so no extra status call is needed.",
+         "inputSchema":obj(json!({"preset":{"type":"string","enum":["body","face"]},"yaw":{"type":"number","description":"degrees, absolute; 0 = front, + = toward the character's left, - = toward its right"},"pitch":{"type":"number","description":"degrees, absolute; + = from above"},"dist":{"type":"number","description":"multiplier of the default distance (1 = default)"},"panx":{"type":"number"},"pany":{"type":"number"},"panz":{"type":"number"},"reset":{"type":"boolean"}}), json!([])),"annotations":rw},
         {"name":"yugodo_light","title":"Light direction","description":"Key light direction in degrees: az (around), el (height). reset=true restores the default.",
          "inputSchema":obj(json!({"az":{"type":"number"},"el":{"type":"number"},"reset":{"type":"boolean"}}), json!([])),"annotations":rw},
         {"name":"yugodo_animation","title":"Play / hold motion","description":"run=false freezes the character's motion, run=true plays it again.",
          "inputSchema":obj(json!({"run":{"type":"boolean"}}), json!(["run"])),"annotations":rw},
-        {"name":"yugodo_settings","title":"Settings","description":"Without `patch`: read all settings. With `patch`: apply a JSON merge patch, e.g. {\"camera\":{\"yaw\":30}}.",
-         "inputSchema":obj(json!({"patch":{"type":"object"}}), json!([])),"annotations":rw},
+        {"name":"yugodo_settings","title":"Read settings","description":"Read all settings of a window. To change them use yugodo_set_settings.",
+         "inputSchema":obj(json!({}), json!([])),"annotations":ro},
+        {"name":"yugodo_set_settings","title":"Change settings","description":"Apply a JSON merge patch to the window's settings, e.g. {\"camera\":{\"yaw\":30}}. Undo with yugodo_undo.",
+         "inputSchema":obj(json!({"patch":{"type":"object","description":"JSON merge patch"}}), json!(["patch"])),"annotations":rw},
         {"name":"yugodo_undo","title":"Undo","description":"Undo the last change (redo=true to redo).",
          "inputSchema":obj(json!({"redo":{"type":"boolean"}}), json!([])),"annotations":rw},
         {"name":"yugodo_screenshot","title":"Screenshot","description":"Picture of the 3D view (no UI). Call after every visible change and check it.",
          "inputSchema":obj(json!({"max_width":{"type":"integer","minimum":64,"maximum":4096,"description":"Shrink to this width (default 1280)"}}), json!([])),"annotations":ro},
-        {"name":"yugodo_api","title":"Control interface request","description":"Any other request to the window's control interface (GET or POST to a path under /api/, body as JSON), e.g. /api/window/history, /api/window/feature, /api/window/motion-check. See the Yugodo skill for the list.",
-         "inputSchema":obj(json!({"method":{"type":"string","enum":["GET","POST"]},"path":{"type":"string","description":"Path and query, starting with /api/"},"body":{"description":"JSON body for POST"}}), json!(["path"])),"annotations":rw}
+        {"name":"yugodo_api_get","title":"Read from control interface","description":"Read anything else from the window's control interface (GET a path under /api/), e.g. /api/window/history, /api/window/motion-check. See the Yugodo skill for the list.",
+         "inputSchema":obj(json!({"path":{"type":"string","description":"Path and query, starting with /api/"}}), json!(["path"])),"annotations":ro},
+        {"name":"yugodo_api","title":"Send to control interface","description":"Any other change through the window's control interface (POST to a path under /api/, body as JSON), e.g. /api/window/feature. To read, use yugodo_api_get. See the Yugodo skill for the list.",
+         "inputSchema":obj(json!({"path":{"type":"string","description":"Path and query, starting with /api/"},"body":{"description":"JSON body"}}), json!(["path"])),
+         "annotations":{"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}}
     ]);
     if remote {
-        // Over HTTP: no file paths on this PC (see REMOTE_BLOCKED).
+        // Over HTTP: no file paths on this PC (see REMOTE_BLOCKED), no installing.
+        if let Some(arr) = list.as_array_mut() {
+            arr.retain(|t| t["name"] != "yugodo_install");
+        }
         for tool in list.as_array_mut().into_iter().flatten() {
             match tool["name"].as_str() {
                 Some("yugodo_set_character") => {
@@ -824,7 +986,7 @@ fn tools(remote: bool) -> Value {
                     }
                 }
                 Some("yugodo_api") => {
-                    tool["description"] = json!("Any other request to the window's control interface (GET or POST to a path under /api/, body as JSON), e.g. /api/window/history, /api/window/feature, /api/window/motion-check. Over HTTP, import, workspace, close and input are switched off.");
+                    tool["description"] = json!("Any other change through the window's control interface (POST to a path under /api/, body as JSON), e.g. /api/window/feature. To read, use yugodo_api_get. Over HTTP, import, workspace, close and input are switched off.");
                 }
                 _ => {}
             }
@@ -1490,6 +1652,42 @@ mod tests {
             assert!(s.run_tool("yugodo_api", &a).unwrap_err().contains("switched off"), "{path}");
         }
         assert!(!remote_blocked("/api/window/history"));
+    }
+
+    #[test]
+    fn every_tool_is_annotated_for_the_directories() {
+        // Claude's directory wants a title and read/write in separate tools; ChatGPT's wants
+        // readOnlyHint, destructiveHint and openWorldHint set explicitly on every tool.
+        for remote in [false, true] {
+            for t in tools(remote).as_array().unwrap() {
+                let name = t["name"].as_str().unwrap();
+                assert!(t["title"].as_str().is_some_and(|x| !x.is_empty()), "{name} title");
+                for hint in ["readOnlyHint", "destructiveHint", "openWorldHint"] {
+                    assert!(t["annotations"][hint].is_boolean(), "{name} {hint}");
+                }
+                assert!(t["inputSchema"]["properties"].get("method").is_none(), "{name}: no read/write switch");
+            }
+        }
+        let mut s = Server::new(true);
+        assert!(s.run_tool("yugodo_set_settings", &Map::new()).unwrap_err().contains("patch"));
+    }
+
+    #[test]
+    fn install_is_only_offered_on_this_pc() {
+        let names = |remote| tools(remote).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert!(names(false).contains(&"yugodo_install".to_string()));
+        assert!(!names(true).contains(&"yugodo_install".to_string()));
+        let mut s = Server::new(true);
+        assert!(s.run_tool("yugodo_install", &Map::new()).unwrap_err().contains("switched off"));
+    }
+
+    #[test]
+    fn install_result_line_is_found_after_the_summary() {
+        let printed = "[Yugodo] 安裝完成\r\n  Folder: C:\\x\r\n\r\nYUGODO_RESULT {\"ok\":true,\"home\":\"C:\\\\x\",\"window\":null}\r\n";
+        let v = install_result(printed).unwrap();
+        assert_eq!(v["ok"], json!(true));
+        assert_eq!(v["home"], json!("C:\\x"));
+        assert!(install_result("Not finished\nYUGODO_RESULT {broken").is_none());
     }
 
     #[test]

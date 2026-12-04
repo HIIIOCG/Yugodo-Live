@@ -1,6 +1,14 @@
 # Build the Yugodo Windows package: yugodo.exe plus the data it reads at run time.
 #
-#   powershell -ExecutionPolicy Bypass -File tools\yugodo-install\package.ps1 [-NoBuild]
+#   powershell -ExecutionPolicy Bypass -File tools\yugodo-install\package.ps1 [-NoBuild] [-Sign]
+#
+# -Sign: Authenticode-sign yugodo.exe, yugodo-mcp.exe and yugodo-relay-agent.exe
+#   with signtool before zipping (sha256 digest + RFC 3161 timestamp). The
+#   certificate is taken from Cert:\CurrentUser\My: the one given by
+#   -CertThumbprint, or else the only valid code-signing certificate with a
+#   private key there. For Certum (SimplySign cloud key) SimplySign Desktop must
+#   be running and logged in, or the certificate is not in the store.
+#   The result is written to sign-report.txt next to the zip.
 #
 # Output (not in git): prototype\yugodo\target\package\Yugodo-windows-x64.zip
 #                      (+ .sha256 and the unpacked folder Yugodo\ for inspection)
@@ -26,7 +34,11 @@
 
 param(
     [switch]$NoBuild,
-    [string]$OutDir
+    [string]$OutDir,
+    [switch]$Sign,
+    [string]$CertThumbprint,
+    [string]$TimestampUrl = 'http://time.certum.pl',
+    [switch]$AllowUntrustedSigner   # tests with a self-signed certificate only
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +55,33 @@ $mcpExe = Join-Path $viewer 'target\release\yugodo-mcp.exe'
 $agentExe = Join-Path $repo 'tools\yugodo-relay\agent\target\release\yugodo-relay-agent.exe'
 
 function Write-Step([string]$text) { Write-Host "[package] $text" }
+
+function Find-SignTool {
+    $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $kits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    $found = Get-ChildItem -Path $kits -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.DirectoryName -match '\\x64$' } | Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $found) { throw 'signtool.exe not found; install the Windows SDK (Signing Tools for Desktop Apps)' }
+    return $found.FullName
+}
+
+function Find-SigningCert([string]$thumb) {
+    $now = Get-Date
+    $all = @(Get-ChildItem Cert:\CurrentUser\My | Where-Object {
+        $_.HasPrivateKey -and $_.NotBefore -le $now -and $_.NotAfter -gt $now -and
+        ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' })
+    })
+    if ($thumb) {
+        $t = ($thumb -replace '\s', '').ToUpper()
+        $c = @($all | Where-Object { $_.Thumbprint -eq $t })
+        if ($c.Count -eq 0) { throw "no valid code-signing certificate with thumbprint $t (and a private key) in Cert:\CurrentUser\My" }
+        return $c[0]
+    }
+    if ($all.Count -eq 0) { throw 'no valid code-signing certificate with a private key in Cert:\CurrentUser\My. For Certum: start SimplySign Desktop and log in (code from the SimplySign phone app), then rerun.' }
+    if ($all.Count -gt 1) { throw "several code-signing certificates in Cert:\CurrentUser\My; pick one with -CertThumbprint: $(($all | ForEach-Object { "$($_.Thumbprint) ($($_.Subject))" }) -join '; ')" }
+    return $all[0]
+}
 
 # 1. Build
 if (-not $NoBuild) {
@@ -120,6 +159,30 @@ New-Item -ItemType Directory -Force (Join-Path $stage 'skill') | Out-Null
 Copy-Item -Path (Join-Path $PSScriptRoot 'skill\*') -Destination (Join-Path $stage 'skill') -Recurse
 Write-Step "copied yugodo.exe, yugodo-mcp.exe, start.ps1, skill and $count data files"
 
+# 3b. Authenticode signing (before VERSION.txt and the zip, so the zip holds the signed exes)
+$signReport = Join-Path $OutDir 'sign-report.txt'
+$toSign = @('yugodo.exe', 'yugodo-mcp.exe', 'yugodo-relay-agent.exe') | ForEach-Object { Join-Path $stage $_ }
+if ($Sign) {
+    $signtool = Find-SignTool
+    $cert = Find-SigningCert $CertThumbprint
+    Write-Step "signing with $($cert.Subject) (thumbprint $($cert.Thumbprint), valid to $($cert.NotAfter.ToString('yyyy-MM-dd')))"
+    & $signtool sign /sha1 $cert.Thumbprint /s My /fd sha256 /tr $TimestampUrl /td sha256 /d 'Yugodo Live' /du 'https://github.com/HIIIOCG/Yugodo-Live' @toSign
+    if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)" }
+    $lines = @("signer: $($cert.Subject)", "issuer: $($cert.Issuer)", "thumbprint: $($cert.Thumbprint)", "valid to: $($cert.NotAfter.ToString('yyyy-MM-dd'))", "timestamp: $TimestampUrl", '')
+    foreach ($f in $toSign) {
+        $sig = Get-AuthenticodeSignature -LiteralPath $f
+        $lines += "$(Split-Path -Leaf $f): $($sig.Status) ($($sig.StatusMessage)); timestamped by $(if ($sig.TimeStamperCertificate) { $sig.TimeStamperCertificate.Subject } else { 'none' })"
+        if (-not $sig.SignerCertificate -or $sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint) { throw "$f is not signed with $($cert.Thumbprint)" }
+        if ($sig.Status -ne 'Valid' -and -not $AllowUntrustedSigner) { throw "$f signature is $($sig.Status): $($sig.StatusMessage)" }
+        if (-not $sig.TimeStamperCertificate) { throw "$f has no timestamp; the signature would stop being valid when the certificate expires" }
+    }
+    $lines | Set-Content -Encoding ASCII $signReport
+    $lines | ForEach-Object { Write-Step $_ }
+} else {
+    'unsigned (package.ps1 ran without -Sign)' | Set-Content -Encoding ASCII $signReport
+    Write-Step 'not signed (pass -Sign to Authenticode-sign the exes)'
+}
+
 # 4. VERSION.txt / README.txt
 $commit = (& git -C $repo rev-parse --short HEAD).Trim()
 $dirty = if ((& git -C $repo status --porcelain -- prototype/yugodo/src) ) { ' (+ uncommitted changes in prototype/yugodo/src)' } else { '' }
@@ -138,9 +201,9 @@ $cargoVersion = ((Get-Content (Join-Path $repo 'prototype\yugodo\Cargo.toml') | 
     'Start: double click yugodo.exe, or run (waits until it answers, prints JSON with pid and port):',
     '  powershell -NoProfile -ExecutionPolicy Bypass -File start.ps1',
     '',
-    'skill\SKILL.md tells an AI (Claude Code, Codex) how to control the engine.',
+    'skill\SKILL.md tells an AI (Claude Code, Codex, Gemini CLI) how to control the engine.',
     '',
-    'yugodo-mcp.exe is an MCP server (stdio) for AI apps (Claude, ChatGPT, Codex):',
+    'yugodo-mcp.exe is an MCP server (stdio) for AI apps (Claude, ChatGPT, Codex, Gemini CLI):',
     '  yugodo-mcp.exe register     add it to the MCP settings of the AI apps installed here',
     '  yugodo-mcp.exe unregister   take it out again (--dry-run shows what would change)',
     '  yugodo-mcp.exe serve --http [--port 4210]   MCP over HTTP on 127.0.0.1 at /mcp/<token>',

@@ -21,7 +21,7 @@ Yugodo is a Rust-based 3D VTuber engine.
   <tr><td><b>Spout</b></td><td>Transparent capture in OBS</td></tr>
 </table>
 
-## Install: paste this into your AI chat (ChatGPT or Claude)
+## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
 
 ```text
 Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
@@ -73,8 +73,8 @@ Works now:
 - VRM characters (VRM 0.x and 1.0) in a 3D scene
 - Face tracking: iPhone (iFacialMocap / Facemotion3d, found automatically on your Wi-Fi), webcam, VMC input
 - Camera, lighting and character changes by talking to your AI
-- ChatGPT / Claude desktop apps operate Yugodo directly after install
-- Web chats (claude.ai, chatgpt.com) can operate it too, through a connector link
+- ChatGPT / Claude desktop apps and Gemini CLI operate Yugodo directly after install
+- Web chats (claude.ai, chatgpt.com) and the Gemini desktop app can operate it too, through a connector link
 - Spout output with a transparent background (or capture the Yugodo window in your streaming software)
 
 Coming in v1 (being built now):
@@ -132,7 +132,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
   <tr><td><b>Spout</b></td><td>OBS 透明擷取</td></tr>
 </table>
 
-## 安裝：把這段文字貼到你的 AI 對話（ChatGPT 或 Claude）
+## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
 
 ```text
 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
@@ -184,8 +184,8 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 - VRM 角色（VRM 0.x 和 1.0）放在 3D 場景裡
 - 臉部追蹤：iPhone（iFacialMocap／Facemotion3d，在同一個 Wi-Fi 自動找到手機）、webcam、VMC 輸入
 - 用講的叫 AI 調鏡頭、燈光、換角色
-- 裝好後，ChatGPT／Claude 桌面 App 可以直接操作 Yugodo
-- 網頁版（claude.ai、chatgpt.com）透過連接器網址也能操作
+- 裝好後，ChatGPT／Claude 桌面 App 和 Gemini CLI 可以直接操作 Yugodo
+- 網頁版（claude.ai、chatgpt.com）和 Gemini 桌面版透過連接器網址也能操作
 - Spout 輸出，背景可以透明（也可以在直播軟體裡直接擷取 Yugodo 的視窗）
 
 v1 會加入（正在做）：
