@@ -17,7 +17,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ## 1. First time, AI that can run commands (Claude desktop / Claude Code / Codex / Gemini CLI)
 
-> **User:** Use Yugodo to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** Sure. I'll install Yugodo on this PC. It takes about a minute and you don't need to do anything yet.
 >
@@ -52,7 +52,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 Your commands may not reach `127.0.0.1`, and a window you start may close with the command. Don't hand the setup back to the user, and don't claim a window is open because an old log says so.
 
-> **User:** 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** 好，我來裝。
 >
@@ -70,7 +70,7 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 ## 2. First time, web chat that can't run programs (claude.ai, chatgpt.com, gemini.google.com)
 
-> **User:** 請用 Yugodo 幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** 好。我在網頁上沒辦法直接在你的電腦上安裝，所以要請你做一件事：
 > 1. 按鍵盤 Windows 鍵，輸入 **PowerShell**，按 Enter。
