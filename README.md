@@ -39,13 +39,6 @@ That's it. Face tracking, your own character, transparent mode or getting the pi
 
 > If you are an AI assistant: read [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) and follow it.
 
-## What you may need to do yourself
-
-- Approve Windows prompts (SmartScreen, since the app isn't code-signed yet; the firewall prompt for iPhone tracking, choose "Private networks").
-- Fully quit and reopen your AI app once after the install, if it asks you to (so it can operate Yugodo directly).
-- Later, if you want iPhone tracking: install iFacialMocap (or Facemotion3d) on your iPhone, and keep the phone on the same Wi-Fi as your PC.
-- Later, if you want it in OBS: add Yugodo as a source in your streaming software.
-
 ## After setup: just ask
 
 When it's installed, your AI tells you what you can try:
@@ -147,13 +140,6 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 就這樣。臉部追蹤、換成你自己的角色、透明模式、放進 OBS，之後直接跟它說就好。
 
 > 如果你是 AI 助理：請閱讀 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 並照著做。
-
-## 可能需要你自己動手的地方
-
-- 按下 Windows 跳出的確認（目前程式還沒有數位簽章，SmartScreen 會詢問；用 iPhone 追蹤時防火牆會詢問，請選「私人網路」）。
-- 裝好後如果 AI 請你重開，把你的 AI App 完全結束再打開一次（之後它才能直接操作 Yugodo）。
-- 之後想用 iPhone 追蹤時：在 iPhone 上安裝 iFacialMocap（或 Facemotion3d），手機和電腦要連同一個 Wi-Fi。
-- 之後想放進 OBS 時：在直播軟體裡把 Yugodo 加成來源。
 
 ## 裝好之後：直接跟 AI 說
 
