@@ -506,12 +506,15 @@ impl Server {
                 Ok(vec![text(r.text())])
             }
             // yugodo_settings reads; yugodo_set_settings writes (directories want read and
-            // write in separate tools). yugodo_settings still takes `patch` from older clients.
+            // write in separate tools). Keep legacy arguments for local clients only.
             "yugodo_settings" | "yugodo_set_settings" => {
-                let port = self.port(a)?;
+                if self.remote && name == "yugodo_settings" && a.contains_key("patch") {
+                    return Err("yugodo_settings only reads settings; use yugodo_set_settings to apply a patch".into());
+                }
                 if name == "yugodo_set_settings" && !matches!(a.get("patch"), Some(Value::Object(_))) {
                     return Err("`patch` (a JSON merge patch object) is required; to read settings use yugodo_settings".into());
                 }
+                let port = self.port(a)?;
                 let r = match a.get("patch") {
                     Some(patch @ Value::Object(_)) => self.request(port, "POST", "/api/window/settings", Some(patch.to_string().into_bytes()))?,
                     Some(_) => return Err("`patch` must be a JSON object (merge patch)".into()),
@@ -536,8 +539,11 @@ impl Server {
                 Ok(vec![json!({"type":"image","mimeType":"image/png","data":base64(&png)}), text(format!("{w}x{h} frame of the 3D view from the window on port {port}"))])
             }
             // yugodo_api_get reads (GET); yugodo_api changes things (POST by default, still
-            // takes `method` from older clients).
+            // takes `method` from older local clients).
             "yugodo_api" | "yugodo_api_get" => {
+                if self.remote && a.contains_key("method") {
+                    return Err("the HTTP method is fixed; use yugodo_api_get to read or yugodo_api to make a change".into());
+                }
                 let port = self.port(a)?;
                 let method = if name == "yugodo_api_get" {
                     "GET".to_string()
@@ -973,9 +979,16 @@ fn tools(remote: bool) -> Value {
             arr.retain(|t| t["name"] != "yugodo_install");
         }
         for tool in list.as_array_mut().into_iter().flatten() {
+            tool["annotations"]["title"] = tool["title"].clone();
+            if tool["annotations"]["readOnlyHint"] == false {
+                tool["annotations"]["destructiveHint"] = json!(true);
+            }
+            if let Some(port) = tool.pointer_mut("/inputSchema/properties/port") {
+                port["description"] = json!("Yugodo Live window port. Optional when exactly one window is open.");
+            }
             match tool["name"].as_str() {
                 Some("yugodo_set_character") => {
-                    tool["description"] = json!("Load a character by `name` from yugodo_models. `row` picks which character slot when several are on stage.");
+                    tool["description"] = json!("Load a VRM character that is already available in the app, by name. The optional row selects a character slot.");
                     if let Some(p) = tool.pointer_mut("/inputSchema/properties").and_then(Value::as_object_mut) {
                         p.remove("path");
                     }
@@ -985,8 +998,30 @@ fn tools(remote: bool) -> Value {
                         p.remove("workspace");
                     }
                 }
+                Some("yugodo_windows") => {
+                    tool["description"] = json!("List open Yugodo Live windows, including their ports, titles and loaded characters.");
+                }
+                Some("yugodo_models") => {
+                    tool["description"] = json!("List the VRM character names available to load in the Yugodo Live window.");
+                }
+                Some("yugodo_settings") => {
+                    tool["description"] = json!("Read the Yugodo Live window's current settings.");
+                }
+                Some("yugodo_set_settings") => {
+                    tool["description"] = json!("Apply a JSON merge patch to the Yugodo Live window's settings, such as changing the camera yaw.");
+                }
+                Some("yugodo_camera") => {
+                    tool["description"] = json!("Set the Yugodo Live camera framing and return the resulting camera state. All values are absolute. Yaw 0 faces the character, positive yaw orbits to its left, positive pitch looks down, distance 1 is the default framing, and pan offsets are in metres. Use the body or face preset, or reset to restore the default view.");
+                }
+                Some("yugodo_screenshot") => {
+                    tool["description"] = json!("Capture the Yugodo Live 3D view as an image, without the desktop or window controls.");
+                }
+                Some("yugodo_api_get") => {
+                    tool["description"] = json!("Read from the Yugodo Live Window Control API using GET, for example /api/window/history.");
+                }
                 Some("yugodo_api") => {
-                    tool["description"] = json!("Any other change through the window's control interface (POST to a path under /api/, body as JSON), e.g. /api/window/feature. To read, use yugodo_api_get. Over HTTP, import, workspace, close and input are switched off.");
+                    tool["description"] = json!("Change the stage through the Yugodo Live Window Control API using POST, for example update a prop with /api/window/feature. File import, workspace changes, window closing and simulated input are unavailable.");
+                    tool["inputSchema"]["properties"]["body"]["type"] = json!(["object", "array", "string", "number", "boolean", "null"]);
                 }
                 _ => {}
             }
@@ -1665,11 +1700,22 @@ mod tests {
                 for hint in ["readOnlyHint", "destructiveHint", "openWorldHint"] {
                     assert!(t["annotations"][hint].is_boolean(), "{name} {hint}");
                 }
+                if remote {
+                    assert_eq!(t["annotations"]["title"], t["title"], "{name}: directory title annotation");
+                    assert_ne!(t["annotations"]["readOnlyHint"], t["annotations"]["destructiveHint"], "{name}: remote writes require confirmation");
+                }
                 assert!(t["inputSchema"]["properties"].get("method").is_none(), "{name}: no read/write switch");
             }
         }
         let mut s = Server::new(true);
+        let remote_tools = tools(true);
+        let write = remote_tools.as_array().unwrap().iter().find(|t| t["name"] == "yugodo_api").unwrap();
+        assert!(write["inputSchema"]["properties"]["body"]["type"].is_array());
         assert!(s.run_tool("yugodo_set_settings", &Map::new()).unwrap_err().contains("patch"));
+        let patch = Map::from_iter([("patch".into(), json!({"camera":{"yaw":30}}))]);
+        assert!(s.run_tool("yugodo_settings", &patch).unwrap_err().contains("only reads"));
+        let method = Map::from_iter([("method".into(), json!("GET"))]);
+        assert!(s.run_tool("yugodo_api", &method).unwrap_err().contains("method is fixed"));
     }
 
     #[test]

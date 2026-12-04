@@ -58,6 +58,8 @@ Just answer in your own words. More example conversations: [CONVERSATIONS.md](CO
 
 ## Status: early release
 
+Download v0.1.3 for [Windows x64](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-windows-x64.zip) or [macOS Apple Silicon](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip). Both SHA-256 checksums are on the [release page](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3).
+
 Works now:
 
 - One-sentence install and opening the window on Windows
@@ -163,6 +165,8 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 用你自己的話回答就好。更多對話範例：[CONVERSATIONS.md](CONVERSATIONS.md)。
 
 ## 目前狀態：早期版本
+
+下載 v0.1.3 的 [Windows x64 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-windows-x64.zip) 或 [macOS Apple Silicon 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip)。兩個下載檔的 SHA-256 都在[發布頁](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)。
 
 現在可以用：
 

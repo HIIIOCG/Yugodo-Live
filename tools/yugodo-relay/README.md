@@ -46,7 +46,7 @@ node ..\test\e2e.mjs https://yugodo-relay.hiiiodigital.com   # 部署後一定�
 上目錄（Claude 連接器目錄、ChatGPT 應用程式目錄）時只能放一個網址，所以另外做了 OAuth：
 
 - 連接器網址：`https://yugodo-relay.hiiiodigital.com/mcp`（每個人都一樣）。沒帶權杖時回 401，`WWW-Authenticate` 指向 `/.well-known/oauth-protected-resource/mcp`，聊天 App 會自己走 OAuth。
-- 「登入」= 把聊天帳號連到某台電腦：授權頁請直播主在電腦上執行 `irm https://yugodo-relay.hiiiodigital.com/link.ps1 | iex`（沒裝 Yugodo 會先裝、開網頁版連線、印出 8 碼連結代碼），再把代碼輸入授權頁。代碼 10 分鐘內有效、只能用一次。舊的專屬連接器網址也可以貼在授權頁當證明。
+- 使用者依 [Windows 配對指南](https://github.com/HIIIOCG/Yugodo-Live/blob/main/CLAUDE_CONNECTOR.md) 從 GitHub Release 安裝，在本機啟用網頁連線，把專屬連接器網址貼回授權頁。既有的一次性代碼仍可使用。
 - 程式在 `worker/src/oauth.ts`，`link.ps1` 的內容在 `worker/src/link.ps1.txt`。
 
 | 方法與路徑 | 說明 |

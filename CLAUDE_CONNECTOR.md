@@ -2,7 +2,7 @@
 
 [繁體中文](#繁體中文)
 
-1. **Open Yugodo Live.** If you need to install it, download the [Windows x64 ZIP for v0.1.2](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.2/Yugodo-windows-x64.zip) from [HIIIO’s GitHub Release](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.2). Extract the entire ZIP to a folder you can write to and open `yugodo.exe`.
+1. **Open Yugodo Live.** If you need to install it, download the [Windows x64 ZIP for v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-windows-x64.zip) from [HIIIO’s GitHub Release](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3). Extract the entire ZIP to a folder you can write to and open `yugodo.exe`.
 2. **Enable web chat.** In File Explorer, open the folder containing `yugodo.exe`. Type `powershell` in the address bar and press Enter, then run the bundled script using the command below.
 
    ```powershell
@@ -12,15 +12,15 @@
 3. **Link your PC.** In Claude, select **Connect** for Yugodo Live. If adding it manually, use `https://yugodo-relay.hiiiodigital.com/mcp` as the server URL. Paste the **private connector URL** printed by the script only on the authorization page at `yugodo-relay.hiiiodigital.com` and select **Link**. Anyone with this private URL can operate your Yugodo window. Keep it out of chats and support messages.
 4. Ask Claude “Show me what’s in my Yugodo Live window.” Keep Yugodo open and your PC online. Repeat step 2 after restarting the PC. To disconnect, add `-Stop` to the same command.
 
-To verify the Windows v0.1.2 ZIP, run `Get-FileHash .\Yugodo-windows-x64.zip` from the download folder and compare its SHA-256 with this value.
+To verify the Windows v0.1.3 ZIP, run `Get-FileHash .\Yugodo-windows-x64.zip` from the download folder and compare its SHA-256 with this value.
 
 ```text
-8d68682972c074b4ae504107d994bf057ecbbb023980306baaa44a315d4a8407
+16297ad3fadc169481746600db267422426b14f37145d453b01b3cf4a2febc09
 ```
 
 ## 繁體中文
 
-1. **開啟 Yugodo Live。** 還沒安裝的話，從 [HIIIO 的 GitHub Release](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.2) 下載 [Windows x64 ZIP](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.2/Yugodo-windows-x64.zip)。可在下載資料夾執行 `Get-FileHash .\Yugodo-windows-x64.zip` 核對上方的 SHA-256。將整個 ZIP 解壓縮至自己的資料夾，開啟 `yugodo.exe`。
+1. **開啟 Yugodo Live。** 還沒安裝的話，從 [HIIIO 的 GitHub Release](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3) 下載 [Windows x64 ZIP](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-windows-x64.zip)。可在下載資料夾執行 `Get-FileHash .\Yugodo-windows-x64.zip` 核對上方的 SHA-256。將整個 ZIP 解壓縮至自己的資料夾，開啟 `yugodo.exe`。
 2. **開啟網頁連線。** 在檔案總管打開放有 `yugodo.exe` 的資料夾，在網址列輸入 `powershell` 並按 Enter，接著執行安裝包內的檔案。
 
    ```powershell
