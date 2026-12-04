@@ -70,6 +70,14 @@ Works now:
 
 Not yet: a virtual camera (for apps that only take a webcam, such as Discord or Zoom). For now, receive Spout in OBS and turn on OBS's own virtual camera.
 
+### Connect from Claude on the web
+
+1. In Claude, open **Customize → Connectors**, add a custom web connector named **Yugodo Live**, and enter `https://yugodo-relay.hiiiodigital.com/mcp`.
+2. Select **Connect**. Follow the pairing page’s PowerShell instructions on the Windows PC that will run Yugodo, then enter the one-time code on that page. Keep the PC and web connection running while using the connector.
+3. Ask Claude to “Show me what’s in my Yugodo Live window.” If Claude can connect but finds no window, open Yugodo on the PC and try again. If the connection is offline after a restart, run `web-chat.ps1` from the Yugodo installation folder and reconnect with a new pairing code if Claude asks.
+
+[Connector privacy notice](https://hiiiodigital.com/products/yugodo-live/privacy/) · [Support](https://hiiiodigital.com/support/)
+
 ## Requirements
 
 - Windows 10 or 11, 64-bit
@@ -169,6 +177,14 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 - Spout 輸出，背景可以透明（也可以在直播軟體裡直接擷取 Yugodo 的視窗）
 
 還沒有：虛擬攝影機（給 Discord、Zoom 這類只認攝影機的程式）。現在可以先用 OBS 收 Spout，再開 OBS 自己的虛擬攝影機。
+
+### 從 Claude 網頁版連線
+
+1. 在 Claude 開啟「自訂 → 連接器」，新增名為 **Yugodo Live** 的自訂網頁連接器，輸入 `https://yugodo-relay.hiiiodigital.com/mcp`。
+2. 選「連線」，在要執行 Yugodo 的 Windows 電腦依配對頁執行 PowerShell 指令，再把一次性代碼填回去。使用時請讓電腦和網頁連線保持開啟。
+3. 請 Claude「看看我的 Yugodo Live 視窗現在顯示什麼」。如果已連上但找不到視窗，在電腦上開啟 Yugodo 再試。重新開機後如果顯示離線，在安裝資料夾執行 `web-chat.ps1`。Claude 要求重新配對時，再取得新的代碼。
+
+[連接器隱私權聲明](https://hiiiodigital.com/products/yugodo-live/privacy/#zh) · [支援](https://hiiiodigital.com/support/)
 
 ## 系統需求
 
