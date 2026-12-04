@@ -23,7 +23,7 @@ From the user's one sentence, you must get to both of these. Only then are you d
 
 1. **Install, or update and re-register** with the one-line install below. It also opens the window.
 2. **Check both requirements** (step 11). If the one-line install can't run, do steps 1-7 by hand.
-3. **Report** (step 12) in a sentence or two and offer the menu.
+3. **Report** (step 12) with a short status, followed by all five bullets and the closing question in step 12.
 
 Steps 8 (your own character), 9 (face tracking) and 10 (streaming software) are only for when the user asks.
 
@@ -266,10 +266,10 @@ No screenshot is needed. If either check fails, follow "If you can't reach the c
 Briefly, in the user's language (no ports, paths or JSON unless they ask):
 
 - The Yugodo window is open on their screen, and which character it shows.
-- Whether you can operate it: if yes, "from now on just tell me, for example 'zoom in' or 'change my character'"; if the app has to be restarted first, ask them to **fully quit and reopen** it (Claude desktop: right-click the tray icon, then Quit) and continue in a new chat.
+- Whether you can operate it: if yes, confirm the connection in the opening sentence; if the app has to be restarted first, ask them to **fully quit and reopen** it (Claude desktop: right-click the tray icon, then Quit) and continue in a new chat.
 - Anything that did not succeed, stated honestly.
 - Don't explain tracking or OBS setup unasked; do steps 9 and 10 when they ask.
-- **End with what they can try next, unasked.** Use this menu, in the user's language, each item a bold name and one short line, then ask where to start:
+Once the current window, character and control connection are verified, copy the five Markdown bullets and closing question below in the user's language, in the same order. Keep each bold label and its description on a separate bullet. Adapt the opening sentence to what you actually verified. If setup is incomplete, report the pending step and save the menu for successful setup.
 
   > Done. The Yugodo window is open on your screen, with the bundled sample character.
   >
@@ -282,7 +282,18 @@ Briefly, in the user's language (no ports, paths or JSON unless they ask):
   >
   > Where would you like to start?
 
-  Traditional Chinese wording: 「裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。接下來你可以試試：」**更換角色** － 給我你的角色檔路徑，或直接拖進對話裡／**捕捉更多動作** － 用手機或 webcam 追蹤你的臉和動作／**透明模式** － 背景變透明，角色浮在你的直播畫面上／**AI 輔助** － 想調整什麼、想加什麼新功能，都直接告訴我／**教學模式** － 在畫面中顯示基本操作，「想從哪個開始？」
+  Traditional Chinese template:
+
+  > 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
+  >
+  > 接下來你可以試試：
+  > - **更換角色** － 給我你的角色檔路徑，或直接拖進對話裡
+  > - **捕捉更多動作** － 用手機或 webcam 追蹤你的臉和動作
+  > - **透明模式** － 背景變透明，角色浮在你的直播畫面上
+  > - **AI 輔助** － 想調整什麼、想加什麼新功能，都直接告訴我
+  > - **教學模式** － 在畫面中顯示基本操作
+  >
+  > 想從哪個開始？
 
   Show the same menu again whenever the user asks "what can you do?" or seems unsure. When they pick one:
   - **Change character:** step 8.

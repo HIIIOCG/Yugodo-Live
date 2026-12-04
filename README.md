@@ -41,7 +41,7 @@ That's it. Face tracking, your own character, transparent mode or getting the pi
 
 ## After setup: just ask
 
-When it's installed, your AI tells you what you can try:
+Once the current window, character and control connection are verified, copy the five Markdown bullets and closing question below in the user's language, in the same order. Keep each bold label and its description on a separate bullet. Adapt the opening sentence to what you actually verified. If setup is incomplete, report the pending step and save the menu for successful setup.
 
 > **AI:** Done. The Yugodo window is open on your screen, with the bundled sample character.
 >
@@ -141,7 +141,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 ## 裝好之後：直接跟 AI 說
 
-裝好以後，AI 會告訴你可以試什麼：
+確認當前視窗、角色與控制連線後，照下方範本依序貼出五項 Markdown 清單和最後的提問，每項各占一行，保留粗體名稱與說明。開頭依實際驗證結果調整；尚未完成時只說目前進度和下一步。
 
 > **AI：** 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
 >

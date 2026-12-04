@@ -1,6 +1,6 @@
 # Example conversations (for AI assistants)
 
-How to guide a streamer through Yugodo. Use these as patterns, not scripts.
+How to guide a streamer through Yugodo. Use these as patterns. For the successful setup reply, reproduce the five bullets and closing question from the README in the user's language.
 The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples (iPhone QR pairing) describe features still being finished: only offer what INSTALL_FOR_AI.md says is available.
 
 **How to talk**
