@@ -311,5 +311,5 @@ Once the current window, character and control connection are verified, copy the
 | `no "listening on" line` | Ports 4191-4206 are all in use. Ask the user to close some Yugodo windows and try again. Don't close them yourself. |
 | `Expand-Archive` says a file is in use | `yugodo.exe` in the install folder is still running. Go back to step 4. |
 | Download fails | Tell the user the error message. They may need to allow network access, or give you a local copy of the zip. |
-| Windows SmartScreen blocks the executable | The executable isn't code-signed yet. Tell the user this is expected and let them decide whether to allow it. Don't click for them. |
+| Windows SmartScreen blocks the executable | Windows may ask before opening an app downloaded from the internet. Tell the user what to expect (**More info**, then **Run anyway**) and let them decide whether to allow it. Don't click for them. |
 | iPhone tracking gets no data | Same Wi-Fi? Correct IP? Firewall allowed on private networks? If Windows marks the Wi-Fi as a "Public" network, the private-network rule doesn't apply. Check `http://127.0.0.1:<port>/signal`. |

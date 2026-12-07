@@ -177,7 +177,7 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 > **User:** Windows says the app might be unsafe.
 
-> **AI:** That's Windows SmartScreen. Yugodo isn't code-signed yet, so Windows doesn't recognize it. Click **More info**, then **Run anyway**. It's the file I just downloaded from the official Yugodo release.
+> **AI:** That's Windows SmartScreen, which asks before opening apps downloaded from the internet. Click **More info**, then **Run anyway**. It's the file I just downloaded from the official Yugodo release.
 
 ---
 

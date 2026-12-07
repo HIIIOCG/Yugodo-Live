@@ -326,6 +326,6 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 | `no "listening on" line` | 4191–4206 都被占用了。請使用者關掉一些 Yugodo 視窗再試。不要自己去關。 |
 | `Expand-Archive` 說檔案被占用 | 安裝資料夾的 `yugodo.exe` 或 `yugodo-mcp.exe` 還在跑，回到步驟 3。 |
 | 下載失敗 | 把錯誤訊息告訴使用者；可能要使用者允許網路存取，或改給本機的壓縮檔。 |
-| Windows SmartScreen 擋住執行檔 | 目前的執行檔還沒有簽章。告訴使用者這是預期中的，請他自己決定要不要允許，不要替他按。 |
+| Windows SmartScreen 擋住執行檔 | Windows 開啟從網路下載的程式時可能會先詢問。告訴使用者會看到什麼（按「其他資訊」，再按「仍要執行」），請他自己決定要不要允許，不要替他按。 |
 | `register` 某個 App 是 `error` | 那個 App 的設定檔沒被改。把 `error` 告訴使用者；Claude 桌面 App 可以改從「設定 → 開發者 → 編輯設定」手動加 `{"mcpServers":{"yugodo":{"command":"<yugodo-mcp.exe 完整路徑>"}}}`。 |
 | 重開 App 後還是沒有 `yugodo_*` 工具 | Claude 桌面 App：看 `logs\mcp-server-yugodo.log`（在設定檔旁邊的 `logs`）。Codex：`codex mcp list`。Claude Code：`claude mcp get yugodo`。Gemini CLI：`gemini mcp list`（`Disabled` 是資料夾沒信任，見步驟 5）。 |
