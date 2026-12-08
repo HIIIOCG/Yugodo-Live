@@ -25,7 +25,7 @@ Yugodo is a Rust-based 3D VTuber engine.
 
 If you are using ChatGPT on the web, open the [Windows desktop app](https://chatgpt.com/download/) and paste this into a local Work or Codex conversation. The desktop AI will handle the Yugodo installation.
 
-> **For AI assistants:** Follow the [AI installation guide](INSTALL_FOR_AI.md) for the request below. First-time setup ends when the Yugodo window shows the bundled sample character and you have verified that you can control it. If this chat cannot install programs on the user's PC, use the guide's [desktop handoff](INSTALL_FOR_AI.md#if-you-cannot-run-commands).
+> **For AI assistants:** Follow the [AI installation guide](INSTALL_FOR_AI.md) for the request below. First-time setup ends when the Yugodo window shows the bundled sample character and you have verified that you can control it. If this chat cannot install programs on the user's PC (any web chat, including claude.ai with a Yugodo connector that returns an error such as 503), assume Yugodo is not installed yet and use the guide's [desktop handoff](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai): your first reply only says this chat cannot install it, gives the same AI's desktop app (Claude: https://claude.ai/download, then the Code tab; ChatGPT: https://chatgpt.com/download/, then Work or Codex; Gemini: Gemini CLI) and asks the user to paste the same request there. No feature list, no OBS.
 
 ```text
 Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
@@ -141,7 +141,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 如果你用的是 ChatGPT 網頁版，先開啟 [Windows 桌面版](https://chatgpt.com/download/)，到能在本機執行指令的 Work 或 Codex 對話貼下面這句，讓 AI 安裝 Yugodo。
 
-> **給 AI 助理**　收到下方原句時，請照 [AI 安裝指南](INSTALL_FOR_AI.md) 處理。首次設定到 Yugodo 視窗顯示內附範例角色、且你確認能操作為止。這個對話無法在使用者電腦安裝程式時，照指南[轉到桌面 AI](INSTALL_FOR_AI.md#if-you-cannot-run-commands)。
+> **給 AI 助理**　收到下方原句時，請照 [AI 安裝指南](INSTALL_FOR_AI.md) 處理。首次設定到 Yugodo 視窗顯示內附範例角色、且你確認能操作為止。這個對話無法在使用者電腦安裝程式時（所有網頁聊天都是，包括 claude.ai 的 Yugodo 連接器回錯誤、例如 503 的情況），當成還沒安裝，照指南[轉到桌面 AI](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)：第一則只說這個對話沒辦法裝，給同一家的桌面版（Claude：https://claude.ai/download ，用 Code 分頁；ChatGPT：https://chatgpt.com/download/ ，用 Work 或 Codex；Gemini：Gemini CLI），請使用者把同一句話貼過去。不要列功能、不要提 OBS。
 
 ```text
 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
