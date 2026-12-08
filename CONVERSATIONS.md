@@ -17,7 +17,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ## 1. First time, AI that can run commands (Claude desktop / Claude Code / Codex / Gemini CLI)
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** Sure. I'll install Yugodo on this PC. It takes about a minute and you don't need to do anything yet.
 >
@@ -52,7 +52,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 Your commands may not reach `127.0.0.1`, and a window you start may close with the command. Don't hand the setup back to the user, and don't claim a window is open because an old log says so.
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** 好，我來裝。
 >
@@ -70,11 +70,11 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 ## 2. First time, ChatGPT on the web
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** 請在 Windows 開啟 [ChatGPT 桌面版](https://chatgpt.com/download/)，還沒安裝就先從官方頁下載。到能在這台電腦執行指令的 Work 或 Codex 對話貼上同一句，讓 AI 接手安裝 Yugodo。
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** Open the [ChatGPT desktop app for Windows](https://chatgpt.com/download/), or download it if you don't have it yet. Paste the same request in a local Work or Codex conversation so the AI can install Yugodo for you.
 
@@ -84,7 +84,7 @@ Continue in the desktop conversation with the workflow in section 1 or 1b. If th
 
 Same rule as ChatGPT: the first reply only sends the user to the desktop app of the same AI. This holds even when a Yugodo connector is added but fails (for example 503): treat that as "not installed yet". For Gemini, point to Gemini CLI instead (see the [installation guide](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)).
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** 這個網頁對話沒辦法在你的電腦上安裝程式。最簡單的做法：
 > 1. 下載 [Claude 桌面版](https://claude.ai/download)（已經有就直接打開）。
@@ -92,7 +92,7 @@ Same rule as ChatGPT: the first reply only sends the user to the desktop app of 
 >
 > 如果你想自己裝，跟我說，我給你一行 PowerShell 指令。
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** This chat can't install programs on your PC. The easiest way:
 > 1. Download the [Claude desktop app](https://claude.ai/download) (or open it if you have it).
