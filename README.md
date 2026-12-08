@@ -13,6 +13,20 @@
 
 Yugodo is a Rust-based 3D VTuber engine.
 
+## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
+
+**Using ChatGPT in a browser? [Download the ChatGPT desktop app](https://chatgpt.com/download/)**, or open it if you already have it. In a local **Work** or **Codex** chat, paste the sentence below unchanged. The desktop AI installs Yugodo for you.
+
+Using Claude? [Download Claude Desktop](https://claude.ai/download) and use **Code**. With Gemini, use [Gemini CLI](https://github.com/google-gemini/gemini-cli).
+
+> **For AI assistants:** If this chat cannot install Yugodo on the user's computer, give the official desktop download link and local mode for the same AI. Ask the user to paste their original message unchanged and end the reply there. For ChatGPT, use the download link and Work or Codex instructions above. See [desktop handoff examples](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai). If you can run local commands, use the [installation guide](INSTALL_FOR_AI.md).
+
+```text
+Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
+```
+
+<p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
+
 <table>
   <tr><td><b>Motion capture</b></td><td>iPhone · webcam · VMC</td></tr>
   <tr><td><b>AI control</b></td><td>Install, set up, add new features</td></tr>
@@ -20,18 +34,6 @@ Yugodo is a Rust-based 3D VTuber engine.
   <tr><td><b>VRM characters</b></td><td>VRM 0.x / 1.0</td></tr>
   <tr><td><b>Transparent mode</b></td><td>Your character over a clear background (Spout)</td></tr>
 </table>
-
-## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
-
-If you are using ChatGPT on the web, open the [Windows desktop app](https://chatgpt.com/download/) and paste this into a local Work or Codex conversation. The desktop AI will handle the Yugodo installation.
-
-> **For AI assistants:** Follow the [AI installation guide](INSTALL_FOR_AI.md) for the request below. First-time setup ends when the Yugodo window shows the bundled sample character and you have verified that you can control it. If this chat cannot install programs on the user's PC (any web chat, including claude.ai with a Yugodo connector that returns an error such as 503), assume Yugodo is not installed yet and use the guide's [desktop handoff](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai): your first reply only says this chat cannot install it, gives the same AI's desktop app (Claude: https://claude.ai/download, then the Code tab; ChatGPT: https://chatgpt.com/download/, then Work or Codex; Gemini: Gemini CLI) and asks the user to paste the same request there.
-
-```text
-Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
-```
-
-<p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
 
 ## What your AI will do
 
@@ -127,6 +129,20 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
 
 Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
+## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
+
+**正在用 ChatGPT 網頁版？[下載 ChatGPT 桌面版](https://chatgpt.com/download/)**，已安裝就直接開啟。到能在這台電腦工作的 **Work** 或 **Codex** 新對話，原樣貼下方那句，讓桌面 AI 安裝 Yugodo。
+
+使用 Claude 時，[下載 Claude 桌面版](https://claude.ai/download)並切到 **Code**。使用 Gemini 時，請開啟 [Gemini CLI](https://github.com/google-gemini/gemini-cli)。
+
+> **給 AI 助理**　這個對話無法在使用者電腦安裝 Yugodo 時，給同一家 AI 的官方下載連結和本機模式，請使用者把原話一字不改貼過去，這輪回覆就到這裡。ChatGPT 使用上方的官方下載連結和 Work 或 Codex 步驟。見[桌面轉接範例](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)。能在本機執行指令時，照[安裝指南](INSTALL_FOR_AI.md)處理。
+
+```text
+請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+```
+
+<p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
+
 <table>
   <tr><td><b>捕捉動作</b></td><td>iPhone · webcam · VMC</td></tr>
   <tr><td><b>AI 操作</b></td><td>安裝、設定、新增功能</td></tr>
@@ -134,18 +150,6 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
   <tr><td><b>VRM 角色</b></td><td>VRM 0.x／1.0</td></tr>
   <tr><td><b>透明模式</b></td><td>角色浮在透明背景上（Spout）</td></tr>
 </table>
-
-## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
-
-如果你用的是 ChatGPT 網頁版，先開啟 [Windows 桌面版](https://chatgpt.com/download/)，到能在本機執行指令的 Work 或 Codex 對話貼下面這句，讓 AI 安裝 Yugodo。
-
-> **給 AI 助理**　收到下方原句時，請照 [AI 安裝指南](INSTALL_FOR_AI.md) 處理。首次設定到 Yugodo 視窗顯示內附範例角色、且你確認能操作為止。這個對話無法在使用者電腦安裝程式時（所有網頁聊天都是，包括 claude.ai 的 Yugodo 連接器回錯誤、例如 503 的情況），當成還沒安裝，照指南[轉到桌面 AI](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)：第一則只說這個對話沒辦法裝，給同一家的桌面版（Claude：https://claude.ai/download ，用 Code 分頁；ChatGPT：https://chatgpt.com/download/ ，用 Work 或 Codex；Gemini：Gemini CLI），請使用者把同一句話貼過去。
-
-```text
-請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
-```
-
-<p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
 
 ## AI 會幫你做的事
 

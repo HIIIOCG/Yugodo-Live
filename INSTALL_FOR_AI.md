@@ -4,9 +4,32 @@
 
 This file is for AI assistants that can run commands on the user's PC (Claude Code, the Claude desktop app in Code / Cowork, Codex, the ChatGPT desktop app, Gemini CLI, and similar). Web chats and the Gemini desktop app: see "If you cannot run commands".
 
-The user usually says one sentence, such as "Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live". Do everything below from start to finish without asking further questions, except where a step says to ask. Talk to the user in their own language.
+The user usually says one sentence, such as "Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live". First check whether this conversation can run commands on the user's computer. Follow the matching path in the user's language.
 
 Yugodo is HIIIO's real-time 3D avatar app. The main program is `yugodo.exe`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
+
+## If you cannot run commands
+
+On the first setup request in a browser or another chat without local command access, send the user to the same AI's desktop app. An unavailable Yugodo connector, including when it returns error 503, does not complete setup.
+
+### First reply: send the user to their desktop AI
+
+Say that this chat cannot install Yugodo on their computer. Give the official download link and local mode. Ask them to paste **their original message unchanged**, and end the reply there.
+
+| Current chat | Download | Where to paste the same message |
+|---|---|---|
+| ChatGPT web | [ChatGPT desktop app](https://chatgpt.com/download/) | A local **Work** or **Codex** chat |
+| Claude web | [Claude desktop app](https://claude.ai/download) | The **Code** or Cowork tab |
+| Gemini web or desktop | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Gemini CLI on the user's computer |
+| Other browser chat | Its official desktop app or CLI with local command access | A new conversation with local command access |
+
+If the app is already installed, ask the user to open it. The desktop AI installs or opens Yugodo, shows the bundled sample character and verifies control. For services with a local option, use the [manual fallback](#powershell-fallback) only if the user chooses to install Yugodo themselves.
+
+**ChatGPT web first reply**
+
+> This web chat can't install Yugodo on your computer. [Download the ChatGPT desktop app](https://chatgpt.com/download/), or open it if you already have it. Paste your original message unchanged into a local **Work** or **Codex** chat so the desktop AI can install Yugodo for you.
+
+> 這個網頁對話無法在你的電腦安裝 Yugodo。請[下載 ChatGPT 桌面版](https://chatgpt.com/download/)，已安裝就直接開啟。到能在這台電腦工作的 **Work** 或 **Codex** 對話原樣貼上剛才那句，讓桌面 AI 安裝 Yugodo。
 
 ## What "done" means (the only requirement)
 
@@ -51,38 +74,7 @@ Always say honestly what you saw and didn't see. If you can't see a window, don'
 
 How to talk to the user along the way (short steps, plain words, what to ask, what to decline): see [CONVERSATIONS.md](CONVERSATIONS.md).
 
-## If you cannot run commands
-
-This applies to every web chat (claude.ai, chatgpt.com, gemini.google.com and similar) and to any chat that has no tool to run commands on the user's PC.
-
-**A Yugodo connector that fails is not an install.** If the chat has a Yugodo connector but its tools return an error (for example 503) or list no window, assume Yugodo may not be installed yet. Do not tell the user to "make sure Yugodo is open", and do not mention connector files.
-
-### First reply: send the user to their desktop AI
-
-Your first reply does only this, in the user's language, in a few short lines:
-
-1. Say plainly that this chat cannot install programs on their PC.
-2. Give the official desktop app of the same AI and the mode to use:
-
-   | You are | Desktop app | Where to paste the same request |
-   |---|---|---|
-   | Claude (claude.ai) | [Claude desktop app](https://claude.ai/download) | the **Code** tab (or Cowork) |
-   | ChatGPT (chatgpt.com) | [ChatGPT desktop app](https://chatgpt.com/download/) | a **Work** or **Codex** conversation that can run commands on this PC |
-   | Gemini (gemini.google.com, Gemini desktop app) | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (`npm install -g @google/gemini-cli`, then run `gemini` in PowerShell) | the Gemini CLI prompt |
-   | Another service | its desktop app or CLI that can run commands, if it has one; otherwise go straight to the PowerShell fallback | |
-
-   If they already have it, ask them to open it. Tell them to paste the **same request** they just sent; the desktop AI installs Yugodo, opens the bundled sample character and checks it can control the window.
-3. Offer one alternative in one sentence: if they would rather install it themselves, they can say so and you will give them one PowerShell line.
-
-Stop there. Do not give the PowerShell line yet. Wait for the user.
-
-Example (Claude):
-
-> This chat can't install programs on your PC. The easiest way:
-> 1. Download the Claude desktop app: https://claude.ai/download
-> 2. Open it, go to the **Code** tab, and paste the same request you just sent me. It will install Yugodo, open the sample character, and confirm it can control it.
->
-> If you'd rather install it yourself, tell me and I'll give you one PowerShell line.
+## Manual install and web connector
 
 ### PowerShell fallback
 
