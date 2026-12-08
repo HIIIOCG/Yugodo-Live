@@ -78,7 +78,7 @@ Your first reply does only this, in the user's language, in a few short lines:
    If they already have it, ask them to open it. Tell them to paste the **same request** they just sent; the desktop AI installs Yugodo, opens the bundled sample character and checks it can control the window.
 3. Offer one alternative in one sentence: if they would rather install it themselves, they can say so and you will give them one PowerShell line.
 
-Stop there. Do not list features or next steps. Do not give the PowerShell line yet. Wait for the user.
+Stop there. Do not give the PowerShell line yet. Wait for the user.
 
 Example (Claude):
 
