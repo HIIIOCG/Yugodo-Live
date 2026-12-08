@@ -57,15 +57,40 @@ How to talk to the user along the way (short steps, plain words, what to ask, wh
 
 ## If you cannot run commands
 
-### ChatGPT without local access
+This applies to every web chat (claude.ai, chatgpt.com, gemini.google.com and similar) and to any chat that has no tool to run commands on the user's PC.
 
-If this ChatGPT conversation cannot run commands on the user's Windows PC, direct the user to the [ChatGPT desktop app](https://chatgpt.com/download/). If they already have it, ask them to open it. Have them paste the same request into a Work or Codex conversation that can run commands on this PC. The desktop AI handles the Yugodo install, opens the bundled character, and verifies that it can control the window.
+**A Yugodo connector that fails is not an install.** If the chat has a Yugodo connector but its tools return an error (for example 503) or list no window, assume Yugodo may not be installed yet. Do not tell the user to "make sure Yugodo is open", and do not mention connector files.
 
-End the first reply after the desktop link and the step to continue in local Work or Codex. Wait for the user before offering another setup step. Give the PowerShell fallback only if the user chooses to install Yugodo themselves.
+### First reply: send the user to their desktop AI
+
+Your first reply does only this, in the user's language, in a few short lines:
+
+1. Say plainly that this chat cannot install programs on their PC.
+2. Give the official desktop app of the same AI and the mode to use:
+
+   | You are | Desktop app | Where to paste the same request |
+   |---|---|---|
+   | Claude (claude.ai) | [Claude desktop app](https://claude.ai/download) | the **Code** tab (or Cowork) |
+   | ChatGPT (chatgpt.com) | [ChatGPT desktop app](https://chatgpt.com/download/) | a **Work** or **Codex** conversation that can run commands on this PC |
+   | Gemini (gemini.google.com, Gemini desktop app) | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (`npm install -g @google/gemini-cli`, then run `gemini` in PowerShell) | the Gemini CLI prompt |
+   | Another service | its desktop app or CLI that can run commands, if it has one; otherwise go straight to the PowerShell fallback | |
+
+   If they already have it, ask them to open it. Tell them to paste the **same request** they just sent; the desktop AI installs Yugodo, opens the bundled sample character and checks it can control the window.
+3. Offer one alternative in one sentence: if they would rather install it themselves, they can say so and you will give them one PowerShell line.
+
+Stop there. Do not list characters, face tracking, OBS, Spout, Discord or other features. Do not give the PowerShell line yet. Wait for the user.
+
+Example (Claude):
+
+> This chat can't install programs on your PC. The easiest way:
+> 1. Download the Claude desktop app: https://claude.ai/download
+> 2. Open it, go to the **Code** tab, and paste the same request you just sent me. It will install Yugodo, open the sample character, and confirm it can control it.
+>
+> If you'd rather install it yourself, tell me and I'll give you one PowerShell line.
 
 ### PowerShell fallback
 
-For a web chat on another service that cannot run commands on the user's PC, or for a ChatGPT user who chooses to install Yugodo themselves, give one PowerShell line. Explain what it does and ask the user to share the final output.
+Only when the user chooses to install Yugodo themselves, or the service has no desktop app or CLI that can run commands: give one PowerShell line. Explain what it does and ask the user to share the final output.
 
 Ask them to open PowerShell (press the Windows key, type PowerShell, press Enter), paste this line and press Enter:
 
@@ -89,7 +114,7 @@ After that:
 ### Gemini
 
 - **Gemini CLI** (runs on the PC, nothing goes through the internet): the one-line install above registers Yugodo with it and installs the skill to `%USERPROFILE%\.gemini\skills\yugodo`. If Gemini CLI is not installed yet: install Node.js, run `npm install -g @google/gemini-cli`, then run the install line again so it registers Gemini CLI. Start it with `gemini` in PowerShell (the first time it asks for a Google sign-in).
-- **Gemini web (gemini.google.com)**: it cannot run commands either. Give the user the install line, then point them to Gemini CLI or the Gemini desktop app below. Do **not** ask them to add a custom app in Gemini web: Google limits it (18+, US, personal account, English only) and it has not been tested with Yugodo.
+- **Gemini web (gemini.google.com)**: it cannot run commands either. First reply as in "First reply: send the user to their desktop AI" (Gemini CLI). Give the install line only if the user chooses to install it themselves, then point them to Gemini CLI or the Gemini desktop app below. Do **not** ask them to add a custom app in Gemini web: Google limits it (18+, US, personal account, English only) and it has not been tested with Yugodo.
 - **Gemini desktop app (Windows)**: tested on 2026-12-04 (version 1.21.1). It is gemini.google.com in a window, so it cannot run `yugodo-mcp.exe` on the PC; Google's servers connect through HIIIO's relay at a fixed URL, and the account is linked with OAuth.
   1. Install Yugodo with the line above, then turn on the web-chat connection: `irm https://yugodo-relay.hiiiodigital.com/link.ps1 | iex` (or `web-chat.ps1`). It prints an 8-character link code. The Yugodo window, `yugodo-mcp serve --http` and `yugodo-relay-agent` must stay running.
   2. In the Gemini desktop app: the round "Customize Gemini" icon on the left, then **Connectors** at the top, then **+ Custom** at the top right, then "Connect to an MCP server". URL: `https://yugodo-relay.hiiiodigital.com/mcp`. Leave the client ID and secret under "Other settings" empty (Gemini registers itself). Continue.

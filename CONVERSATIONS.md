@@ -80,11 +80,31 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 Continue in the desktop conversation with the workflow in section 1 or 1b. If the user chooses to install Yugodo themselves, use the PowerShell fallback in the [installation guide](INSTALL_FOR_AI.md#if-you-cannot-run-commands).
 
-## 2b. First time, other web chats without local access (claude.ai, gemini.google.com)
+## 2b. First time, Claude on the web (claude.ai) and other web chats
+
+Same rule as ChatGPT: the first reply only sends the user to the desktop app of the same AI. This holds even when a Yugodo connector is added but fails (for example 503): treat that as "not installed yet". For Gemini, point to Gemini CLI instead (see the [installation guide](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)).
 
 > **User:** 請照 Yugodo 首次設定指南安裝或開啟 Yugodo，顯示內附的範例角色並確認你能操作，如果這個對話不能在我的電腦執行指令，這一輪只回覆 AI 桌面版的官方下載連結，以及要在哪個本機模式貼這句話：https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
+>
+> **AI:** 這個網頁對話沒辦法在你的電腦上安裝程式。最簡單的做法：
+> 1. 下載 [Claude 桌面版](https://claude.ai/download)（已經有就直接打開）。
+> 2. 切到 **Code** 分頁，把你剛剛那句話原樣貼進去。它會幫你裝好 Yugodo、打開範例角色，並確認能操作。
+>
+> 如果你想自己裝，跟我說，我給你一行 PowerShell 指令。
 
-> **AI:** 好。我在網頁上沒辦法直接在你的電腦上安裝，所以要請你做一件事：
+> **User:** Follow the Yugodo setup guide to install or open Yugodo, show the bundled sample avatar, and confirm you can control it, or if this chat cannot run commands on my PC, reply only with the official desktop AI download link and the local mode where I should paste this same request: https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
+>
+> **AI:** This chat can't install programs on your PC. The easiest way:
+> 1. Download the [Claude desktop app](https://claude.ai/download) (or open it if you have it).
+> 2. Go to the **Code** tab and paste the same request you just sent me. It will install Yugodo, open the sample character, and confirm it can control it.
+>
+> If you'd rather install it yourself, tell me and I'll give you one PowerShell line.
+
+Only if the user chooses to install it themselves:
+
+> **User:** 我想自己裝。
+
+> **AI:** 好，兩個步驟：
 > 1. 按鍵盤 Windows 鍵，輸入 **PowerShell**，按 Enter。
 > 2. 把下面這一行貼進去，按 Enter：
 > ```
