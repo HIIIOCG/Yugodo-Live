@@ -4,7 +4,7 @@
 
 This file is for AI assistants that can run commands on the user's PC (Claude Code, the Claude desktop app in Code / Cowork, Codex, the ChatGPT desktop app, Gemini CLI, and similar). Web chats and the Gemini desktop app: see "If you cannot run commands".
 
-The user usually says one sentence, such as "Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live". Do everything below from start to finish without asking further questions, except where a step says to ask. Talk to the user in their own language.
+The user usually says one sentence, such as "Follow the Yugodo setup guide to install or open Yugodo, show the bundled sample avatar, and confirm you can control it: https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement". Do everything below from start to finish without asking further questions, except where a step says to ask. Talk to the user in their own language.
 
 Yugodo is HIIIO's real-time 3D avatar app. The main program is `yugodo.exe`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
 
@@ -61,7 +61,7 @@ How to talk to the user along the way (short steps, plain words, what to ask, wh
 
 If this ChatGPT conversation cannot run commands on the user's Windows PC, direct the user to the [ChatGPT desktop app](https://chatgpt.com/download/). If they already have it, ask them to open it. Have them paste the same request into a Work or Codex conversation that can run commands on this PC. The desktop AI handles the Yugodo install, opens the bundled character, and verifies that it can control the window.
 
-Give the desktop handoff in the first reply. For ChatGPT, offer the PowerShell steps below only if the user chooses to install Yugodo themselves.
+End the first reply after the desktop link and the step to continue in local Work or Codex. Wait for the user before offering another setup step. Give the PowerShell fallback only if the user chooses to install Yugodo themselves.
 
 ### PowerShell fallback
 

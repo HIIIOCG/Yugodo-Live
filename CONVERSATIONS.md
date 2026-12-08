@@ -17,7 +17,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ## 1. First time, AI that can run commands (Claude desktop / Claude Code / Codex / Gemini CLI)
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Follow the Yugodo setup guide to install or open Yugodo, show the bundled sample avatar, and confirm you can control it: https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
 
 > **AI:** Sure. I'll install Yugodo on this PC. It takes about a minute and you don't need to do anything yet.
 >
@@ -52,7 +52,7 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 Your commands may not reach `127.0.0.1`, and a window you start may close with the command. Don't hand the setup back to the user, and don't claim a window is open because an old log says so.
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請照 Yugodo 首次設定指南安裝或開啟 Yugodo，顯示內附的範例角色，並確認你能操作：https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
 
 > **AI:** 好，我來裝。
 >
@@ -70,11 +70,11 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 ## 2. First time, ChatGPT on the web
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請照 Yugodo 首次設定指南安裝或開啟 Yugodo，顯示內附的範例角色，並確認你能操作：https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
 >
 > **AI:** 請在 Windows 開啟 [ChatGPT 桌面版](https://chatgpt.com/download/)，還沒安裝就先從官方頁下載。到能在這台電腦執行指令的 Work 或 Codex 對話貼上同一句，讓 AI 接手安裝 Yugodo。
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Follow the Yugodo setup guide to install or open Yugodo, show the bundled sample avatar, and confirm you can control it: https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
 >
 > **AI:** Open the [ChatGPT desktop app for Windows](https://chatgpt.com/download/), or download it if you don't have it yet. Paste the same request in a local Work or Codex conversation so the AI can install Yugodo for you.
 
@@ -82,7 +82,7 @@ Continue in the desktop conversation with the workflow in section 1 or 1b. If th
 
 ## 2b. First time, other web chats without local access (claude.ai, gemini.google.com)
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請照 Yugodo 首次設定指南安裝或開啟 Yugodo，顯示內附的範例角色，並確認你能操作：https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
 
 > **AI:** 好。我在網頁上沒辦法直接在你的電腦上安裝，所以要請你做一件事：
 > 1. 按鍵盤 Windows 鍵，輸入 **PowerShell**，按 Enter。
