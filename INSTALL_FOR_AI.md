@@ -57,7 +57,15 @@ How to talk to the user along the way (short steps, plain words, what to ask, wh
 
 ## If you cannot run commands
 
-If you are in a plain web chat (claude.ai, chatgpt.com, gemini.google.com, the Gemini desktop app, or any AI without access to the user's PC), you cannot do this yourself. Give the user one PowerShell line to paste into PowerShell on their Windows PC, explain in one sentence what it does, and ask them to tell you what it printed.
+### ChatGPT without local access
+
+If this ChatGPT conversation cannot run commands on the user's Windows PC, direct the user to the [ChatGPT desktop app](https://chatgpt.com/download/). If they already have it, ask them to open it. Have them paste the same request into a Work or Codex conversation that can run commands on this PC. The desktop AI handles the Yugodo install, opens the bundled character, and verifies that it can control the window.
+
+Give the desktop handoff in the first reply. For ChatGPT, offer the PowerShell steps below only if the user chooses to install Yugodo themselves.
+
+### PowerShell fallback
+
+For a web chat on another service that cannot run commands on the user's PC, or for a ChatGPT user who chooses to install Yugodo themselves, give one PowerShell line. Explain what it does and ask the user to share the final output.
 
 Ask them to open PowerShell (press the Windows key, type PowerShell, press Enter), paste this line and press Enter:
 

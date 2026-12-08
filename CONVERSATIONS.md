@@ -68,7 +68,19 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 ---
 
-## 2. First time, web chat that can't run programs (claude.ai, chatgpt.com, gemini.google.com)
+## 2. First time, ChatGPT on the web
+
+> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+>
+> **AI:** 請在 Windows 開啟 [ChatGPT 桌面版](https://chatgpt.com/download/)，還沒安裝就先從官方頁下載。到能在這台電腦執行指令的 Work 或 Codex 對話貼上同一句，讓 AI 接手安裝 Yugodo。
+
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
+>
+> **AI:** Open the [ChatGPT desktop app for Windows](https://chatgpt.com/download/), or download it if you don't have it yet. Paste the same request in a local Work or Codex conversation so the AI can install Yugodo for you.
+
+Continue in the desktop conversation with the workflow in section 1 or 1b. If the user chooses to install Yugodo themselves, use the PowerShell fallback in the [installation guide](INSTALL_FOR_AI.md#if-you-cannot-run-commands).
+
+## 2b. First time, other web chats without local access (claude.ai, gemini.google.com)
 
 > **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 
