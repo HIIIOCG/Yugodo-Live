@@ -1,0 +1,10 @@
+{
+  "name": "yugodo",
+  "version": "0.1.3",
+  "description": "Drive the Yugodo Live 3D VRM character window on your PC: character, camera, light, screenshots.",
+  "mcpServers": {
+    "yugodo": {
+      "command": "${extensionPath}${/}yugodo-mcp.exe"
+    }
+  }
+}
