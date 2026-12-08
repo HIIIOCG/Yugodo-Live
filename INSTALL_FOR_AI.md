@@ -27,8 +27,6 @@ From the user's one sentence, you must get to both of these. Only then are you d
 
 Steps 8 (your own character), 9 (face tracking) and 10 (streaming software) are only for when the user asks.
 
-**Never start the stream, and never ask for or handle the user's stream key.**
-
 ## If you can run commands: use the one-line install first
 
 Don't do steps 1-7 by hand. Run this in PowerShell; it downloads, verifies, unpacks, installs the skill, registers the MCP server with every AI app on the PC, and opens the window:
@@ -285,7 +283,6 @@ It is installed when `open` is `True` and `pid` matches step 6. Clean up: `Remov
 - Simplest: tell the user to add a **Window Capture** source in their streaming software (for example OBS) and select the Yugodo window.
 - Spout output (also gives a transparent background): follow the output section of `SKILL.md` (`POST /api/window/output?spout=1`). OBS needs the Spout2 plugin; `SKILL.md` says which version. Output is off by default: until you send `spout=1` there is no "Yugodo" Spout sender, so never just tell the user to pick it in OBS.
 - There is no virtual camera yet. Don't tell the user it exists; for webcam-only apps, suggest receiving Spout in OBS and using OBS's virtual camera.
-- Don't change the user's streaming software settings, scenes or stream key.
 
 ### 11. Check both requirements
 

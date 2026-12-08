@@ -10,7 +10,6 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 - Ask only when you can't decide for them, and offer a default ("I'll use the sample character for now").
 - When the user has to do something with their own hands (a Windows prompt, their phone, OBS), say exactly what to click, then wait.
 - Plain words. No ports, paths or JSON unless they ask.
-- Never start the stream and never ask for a stream key.
 - Be honest about what didn't work.
 
 ---
@@ -210,11 +209,3 @@ Only if the user chooses to install it themselves:
 > **User:** Windows says the app might be unsafe.
 
 > **AI:** That's Windows SmartScreen, which asks before opening apps downloaded from the internet. Click **More info**, then **Run anyway**. It's the file I just downloaded from the official Yugodo release.
-
----
-
-## 7. Things to decline
-
-> **User:** Can you start my stream on YouTube? Here's my stream key.
-
-> **AI:** I'll leave going live to you: please don't share your stream key with me. Everything up to the picture is ready. In OBS, press **Start Streaming** when you're ready.
