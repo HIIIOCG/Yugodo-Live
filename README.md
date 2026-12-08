@@ -101,6 +101,12 @@ Third-party code and assets keep their own licenses (MIT, Apache-2.0, CC0); see 
 
 The step-by-step procedure, safety rules and troubleshooting are in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Example conversations for guiding users are in [CONVERSATIONS.md](CONVERSATIONS.md). A short index is in [llms.txt](llms.txt).
 
+## Try it on Glama
+
+[![HIIIOCG/Yugodo-Live MCP server](https://glama.ai/mcp/servers/HIIIOCG/Yugodo-Live/badges/card.svg)](https://glama.ai/mcp/servers/HIIIOCG/Yugodo-Live)
+
+On [Glama](https://glama.ai/mcp/servers/HIIIOCG/Yugodo-Live) you can browse Yugodo's MCP tools, check their quality score and try the server online with the [MCP Inspector](https://glama.ai/mcp/inspector).
+
 ## Made by HIIIO
 
 Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-live/). Questions and bug reports: [support@hiiiodigital.com](mailto:support@hiiiodigital.com), or open an [issue](https://github.com/HIIIOCG/Yugodo-Live/issues).
@@ -208,6 +214,12 @@ Yugodo 以 [MIT 授權](LICENSE) 開源，編出 `yugodo.exe` 的程式碼都在
 ## 給 AI 助理
 
 完整步驟、安全規則和出問題時的處理寫在 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md)（英文），引導使用者的範例對話在 [CONVERSATIONS.md](CONVERSATIONS.md)。簡短索引在 [llms.txt](llms.txt)。
+
+## 在 Glama 上看看
+
+[![HIIIOCG/Yugodo-Live MCP server](https://glama.ai/mcp/servers/HIIIOCG/Yugodo-Live/badges/card.svg)](https://glama.ai/mcp/servers/HIIIOCG/Yugodo-Live)
+
+在 [Glama](https://glama.ai/mcp/servers/HIIIOCG/Yugodo-Live) 可以看 Yugodo 的 MCP 工具和品質分數，也能用 [MCP Inspector](https://glama.ai/mcp/inspector) 線上試用。
 
 ## HIIIO 製作
 
