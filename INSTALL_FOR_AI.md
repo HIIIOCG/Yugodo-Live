@@ -15,8 +15,6 @@ From the user's one sentence, you must get to both of these. Only then are you d
 1. **A Yugodo window with a character is open on the user's desktop.** Use what you see now: `yugodo_windows` lists a window, or `GET http://127.0.0.1:<port>/api/window` returns `open: true` with a `model`. An old file in `logs\`, or "it is installed", is not proof that a window is open.
 2. **You (this AI) can operate it from now on.** Either this conversation has the `yugodo_*` tools, or your commands can reach the control API on `127.0.0.1`. If neither, at least make sure Yugodo's MCP server is registered with the app the user is talking to you in (`mcp` in the installer's `YUGODO_RESULT` shows `added`, `updated` or `unchanged` for it), and ask the user to fully quit and reopen that app; a new chat can then operate Yugodo directly.
 
-**Not part of this request:** a screenshot check, getting the picture into OBS or other streaming software, face tracking, camera framing. Don't do them unless the user asks, and don't hand them to the user as required steps. Offer them afterwards in the menu in step 12.
-
 **Don't hand the work back to the user.** If the window won't open or you can't reach the control API, first follow "If you can't reach the control API (sandbox)". If the user really has to do something, ask for one simple thing at a time (for example "double-click `<install folder>\yugodo.exe`"). Never ask them to run `& "...\start.ps1"` in PowerShell: on a new PC PowerShell refuses to run scripts by default.
 
 ## The whole flow
