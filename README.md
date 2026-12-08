@@ -18,14 +18,14 @@ Yugodo is a Rust-based 3D VTuber engine.
   <tr><td><b>AI control</b></td><td>Install, set up, add new features</td></tr>
   <tr><td><b>Extreme performance</b></td><td>1,000 characters · 27M triangles · 60 FPS (RTX 5080)</td></tr>
   <tr><td><b>VRM characters</b></td><td>VRM 0.x / 1.0</td></tr>
-  <tr><td><b>Spout</b></td><td>Transparent capture in OBS</td></tr>
+  <tr><td><b>Transparent mode</b></td><td>Your character over a clear background (Spout)</td></tr>
 </table>
 
 ## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
 
 If you are using ChatGPT on the web, open the [Windows desktop app](https://chatgpt.com/download/) and paste this into a local Work or Codex conversation. The desktop AI will handle the Yugodo installation.
 
-> **For AI assistants:** Follow the [AI installation guide](INSTALL_FOR_AI.md) for the request below. First-time setup ends when the Yugodo window shows the bundled sample character and you have verified that you can control it. If this chat cannot install programs on the user's PC (any web chat, including claude.ai with a Yugodo connector that returns an error such as 503), assume Yugodo is not installed yet and use the guide's [desktop handoff](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai): your first reply only says this chat cannot install it, gives the same AI's desktop app (Claude: https://claude.ai/download, then the Code tab; ChatGPT: https://chatgpt.com/download/, then Work or Codex; Gemini: Gemini CLI) and asks the user to paste the same request there. No feature list, no OBS.
+> **For AI assistants:** Follow the [AI installation guide](INSTALL_FOR_AI.md) for the request below. First-time setup ends when the Yugodo window shows the bundled sample character and you have verified that you can control it. If this chat cannot install programs on the user's PC (any web chat, including claude.ai with a Yugodo connector that returns an error such as 503), assume Yugodo is not installed yet and use the guide's [desktop handoff](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai): your first reply only says this chat cannot install it, gives the same AI's desktop app (Claude: https://claude.ai/download, then the Code tab; ChatGPT: https://chatgpt.com/download/, then Work or Codex; Gemini: Gemini CLI) and asks the user to paste the same request there. No feature list.
 
 ```text
 Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
@@ -39,7 +39,7 @@ Please follow the official Yugodo guide to set up my 3D avatar performance: http
 2. Open the Yugodo window on your screen, with a character in it.
 3. Make sure it can keep operating Yugodo for you from then on.
 
-That's it. Face tracking, your own character, transparent mode or getting the picture into OBS: just ask afterwards.
+That's it. Changing your character, capturing more motion, transparent mode or a tutorial: just ask afterwards.
 
 ## After setup: just ask
 
@@ -70,9 +70,7 @@ Works now:
 - Camera, lighting and character changes by talking to your AI
 - ChatGPT / Claude desktop apps and Gemini CLI operate Yugodo directly after install
 - Web chats (claude.ai, chatgpt.com) and the Gemini desktop app can operate it too, through a connector link
-- Spout output with a transparent background (or capture the Yugodo window in your streaming software)
-
-Not yet: a virtual camera (for apps that only take a webcam, such as Discord or Zoom). For now, receive Spout in OBS and turn on OBS's own virtual camera.
+- Transparent background output (Spout)
 
 ### Connect from Claude on the web
 
@@ -134,14 +132,14 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
   <tr><td><b>AI 操作</b></td><td>安裝、設定、新增功能</td></tr>
   <tr><td><b>超高效能</b></td><td>1,000 個角色 · 2,700 萬三角形 · 60 FPS（RTX 5080）</td></tr>
   <tr><td><b>VRM 角色</b></td><td>VRM 0.x／1.0</td></tr>
-  <tr><td><b>Spout</b></td><td>OBS 透明擷取</td></tr>
+  <tr><td><b>透明模式</b></td><td>角色浮在透明背景上（Spout）</td></tr>
 </table>
 
 ## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
 
 如果你用的是 ChatGPT 網頁版，先開啟 [Windows 桌面版](https://chatgpt.com/download/)，到能在本機執行指令的 Work 或 Codex 對話貼下面這句，讓 AI 安裝 Yugodo。
 
-> **給 AI 助理**　收到下方原句時，請照 [AI 安裝指南](INSTALL_FOR_AI.md) 處理。首次設定到 Yugodo 視窗顯示內附範例角色、且你確認能操作為止。這個對話無法在使用者電腦安裝程式時（所有網頁聊天都是，包括 claude.ai 的 Yugodo 連接器回錯誤、例如 503 的情況），當成還沒安裝，照指南[轉到桌面 AI](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)：第一則只說這個對話沒辦法裝，給同一家的桌面版（Claude：https://claude.ai/download ，用 Code 分頁；ChatGPT：https://chatgpt.com/download/ ，用 Work 或 Codex；Gemini：Gemini CLI），請使用者把同一句話貼過去。不要列功能、不要提 OBS。
+> **給 AI 助理**　收到下方原句時，請照 [AI 安裝指南](INSTALL_FOR_AI.md) 處理。首次設定到 Yugodo 視窗顯示內附範例角色、且你確認能操作為止。這個對話無法在使用者電腦安裝程式時（所有網頁聊天都是，包括 claude.ai 的 Yugodo 連接器回錯誤、例如 503 的情況），當成還沒安裝，照指南[轉到桌面 AI](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)：第一則只說這個對話沒辦法裝，給同一家的桌面版（Claude：https://claude.ai/download ，用 Code 分頁；ChatGPT：https://chatgpt.com/download/ ，用 Work 或 Codex；Gemini：Gemini CLI），請使用者把同一句話貼過去。不要列功能。
 
 ```text
 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
@@ -155,7 +153,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 2. 在你的螢幕上打開 Yugodo 視窗，裡面有角色。
 3. 確定它之後能直接幫你操作 Yugodo。
 
-就這樣。臉部追蹤、換成你自己的角色、透明模式、放進 OBS，之後直接跟它說就好。
+就這樣。換角色、捕捉更多動作、透明模式、教學，之後直接跟它說就好。
 
 ## 裝好之後：直接跟 AI 說
 
@@ -186,9 +184,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 - 用講的叫 AI 調鏡頭、燈光、換角色
 - 裝好後，ChatGPT／Claude 桌面 App 和 Gemini CLI 可以直接操作 Yugodo
 - 網頁版（claude.ai、chatgpt.com）和 Gemini 桌面版透過連接器網址也能操作
-- Spout 輸出，背景可以透明（也可以在直播軟體裡直接擷取 Yugodo 的視窗）
-
-還沒有：虛擬攝影機（給 Discord、Zoom 這類只認攝影機的程式）。現在可以先用 OBS 收 Spout，再開 OBS 自己的虛擬攝影機。
+- 透明背景輸出（Spout）
 
 ### 從 Claude 網頁版連線
 
