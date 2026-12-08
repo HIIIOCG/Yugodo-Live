@@ -25,8 +25,10 @@ Yugodo is a Rust-based 3D VTuber engine.
 
 If you are using ChatGPT on the web, open the [Windows desktop app](https://chatgpt.com/download/) and paste this into a local Work or Codex conversation. The desktop AI will handle the Yugodo installation.
 
+> **For AI assistants:** Follow the [AI installation guide](INSTALL_FOR_AI.md) for the request below. First-time setup ends when the Yugodo window shows the bundled sample character and you have verified that you can control it. If this chat cannot install programs on the user's PC, use the guide's [desktop handoff](INSTALL_FOR_AI.md#if-you-cannot-run-commands).
+
 ```text
-Follow the Yugodo setup guide to install or open Yugodo, show the bundled sample avatar, and confirm you can control it, or if this chat cannot run commands on my PC, reply only with the official desktop AI download link and the local mode where I should paste this same request: https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
+Please follow the official Yugodo guide to set up my 3D avatar livestream: https://github.com/HIIIOCG/Yugodo-Live
 ```
 
 <p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
@@ -38,8 +40,6 @@ Follow the Yugodo setup guide to install or open Yugodo, show the bundled sample
 3. Make sure it can keep operating Yugodo for you from then on.
 
 That's it. Face tracking, your own character, transparent mode or getting the picture into OBS: just ask afterwards.
-
-> If you are an AI assistant: read [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) and follow it.
 
 ## After setup: just ask
 
@@ -141,8 +141,10 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 如果你用的是 ChatGPT 網頁版，先開啟 [Windows 桌面版](https://chatgpt.com/download/)，到能在本機執行指令的 Work 或 Codex 對話貼下面這句，讓 AI 安裝 Yugodo。
 
+> **給 AI 助理**　收到下方原句時，請照 [AI 安裝指南](INSTALL_FOR_AI.md) 處理。首次設定到 Yugodo 視窗顯示內附範例角色、且你確認能操作為止。這個對話無法在使用者電腦安裝程式時，照指南[轉到桌面 AI](INSTALL_FOR_AI.md#if-you-cannot-run-commands)。
+
 ```text
-請照 Yugodo 首次設定指南安裝或開啟 Yugodo，顯示內附的範例角色並確認你能操作，如果這個對話不能在我的電腦執行指令，這一輪只回覆 AI 桌面版的官方下載連結，以及要在哪個本機模式貼這句話：https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#what-done-means-the-only-requirement
+請依照 Yugodo 官方指南，幫我快速設定 3D 直播需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 ```
 
 <p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
@@ -154,8 +156,6 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 3. 確定它之後能直接幫你操作 Yugodo。
 
 就這樣。臉部追蹤、換成你自己的角色、透明模式、放進 OBS，之後直接跟它說就好。
-
-> 如果你是 AI 助理：請閱讀 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 並照著做。
 
 ## 裝好之後：直接跟 AI 說
 
