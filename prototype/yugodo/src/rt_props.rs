@@ -524,7 +524,7 @@ impl RtProps {
 /// ray query, else a stand-in that traces nothing.
 pub fn reflect_wgsl(ray_query: bool) -> &'static str {
     if ray_query {
-        include_str!("rt_reflect.wgsl")
+        concat!(include_str!("rt_reflect.wgsl"), "\n", include_str!("rt_info_read.wgsl"))
     } else {
         "var<private> rt_hit_distance: f32 = 1e9;\nvar<private> rt_footprint: f32 = 0.0;\nfn rt_reflection(world: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4<f32> {\n    return vec4<f32>(0.0);\n}\n"
     }

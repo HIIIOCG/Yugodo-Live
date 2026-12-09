@@ -10,25 +10,9 @@
 //! grounds (see `rough_check::Source`): none today, every number is
 //! still an unverified estimate.
 
-use yugodo::feature::Feature;
+use yugodo::feature;
 use yugodo::rough_check;
 use yugodo::texgen::Material;
-
-fn features_of(value: serde_json::Value) -> Result<Vec<Feature>, String> {
-    let list = match value {
-        serde_json::Value::Array(a) => a,
-        serde_json::Value::Object(ref o) if o.contains_key("features") && !o.contains_key("props") => {
-            o["features"].as_array().cloned().ok_or("`features` is not a list")?
-        }
-        v => vec![v],
-    };
-    let mut out = Vec::new();
-    for v in list {
-        let id = v.get("id").and_then(|i| i.as_str()).unwrap_or("?").to_owned();
-        out.push(serde_json::from_value(v).map_err(|e| format!("{id}: {e}"))?);
-    }
-    Ok(out)
-}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,7 +25,7 @@ fn main() {
         eprintln!("{path}: {e}");
         std::process::exit(2)
     });
-    let features = serde_json::from_str(&text).map_err(|e| e.to_string()).and_then(features_of).unwrap_or_else(|e| {
+    let features = serde_json::from_str(&text).map_err(|e| e.to_string()).and_then(feature::list_from_json).unwrap_or_else(|e| {
         eprintln!("{path}: {e}");
         std::process::exit(2)
     });

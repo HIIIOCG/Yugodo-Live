@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Yugodo</title>
+<style>
+:root{
+  --font:var(--font-sans,system-ui,-apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif);
+  --rl:var(--border-radius-lg,14px);
+  --sat:0px;--sar:0px;--sab:0px;--sal:0px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
+body{margin:0;background:transparent;font:14px/1.4 var(--font);overflow:hidden}
+[hidden]{display:none!important}
+.app{background:#141413;border-radius:var(--rl);overflow:hidden}
+/* The picture sets the box: its aspect ratio comes from the frames, so the panel is as tall as the view needs. */
+.pv{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden}
+.pv img,.pv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-select:none;user-select:none}
+.ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#a9a79e;font-size:13px;padding:16px;text-align:center}
+.ph small{font-size:12px;color:#84837a;max-width:34em;overflow-wrap:anywhere}
+.spin{width:20px;height:20px;border-radius:50%;border:2.5px solid rgba(255,255,255,.22);border-top-color:#1FE686;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* No live picture: the one still from the tool result stays visible; what to do sits over its lower part. */
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:12px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));text-align:center;background:linear-gradient(to top,rgba(20,20,19,.9) 0,rgba(20,20,19,.72) 38%,rgba(20,20,19,0) 72%);color:#f0eee6;font-size:12.5px;line-height:1.45;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.ov b{font-size:14px;font-weight:600}
+.ov span{color:#c9c7bd;max-width:32em;overflow-wrap:anywhere}
+.ov button{margin-top:4px;font:inherit;font-size:13px;font-weight:600;padding:5px 18px;border-radius:999px;border:0;background:#1FE686;color:#0b1d13;cursor:pointer}
+.ov button:disabled{opacity:.6;cursor:default}
+.ov button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+/* Measured rate of the live picture; small and out of the way. */
+.hud{position:absolute;left:calc(6px + var(--sal));bottom:calc(6px + var(--sab));padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.42);color:rgba(255,255,255,.78);font-size:10.5px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;-webkit-user-select:none;user-select:none}
+.hud::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#1FE686;margin-right:5px;vertical-align:1px}
+/* Which Yugodo build this is, in words (正式版 / 開發版 / 測試版); from the tool result or the window's own hello. */
+.ver{position:absolute;right:calc(6px + var(--sar));top:calc(6px + var(--sat));max-width:70%;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.42);color:rgba(255,255,255,.82);font-size:10.5px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;-webkit-user-select:none;user-select:none}
+/* With the direct line the picture is the window's view: drag to turn, right / middle / Shift drag to slide, wheel to zoom. */
+.pv.live{cursor:grab;touch-action:none}
+.pv.live.drag{cursor:grabbing}
+/* Bring the Yugodo window itself back (it starts out of sight, in the tray). */
+.show{position:absolute;right:calc(8px + var(--sar));bottom:calc(8px + var(--sab));display:inline-flex;align-items:center;gap:6px;max-width:60%;padding:5px 12px 5px 10px;border-radius:999px;border:0;background:rgba(0,0,0,.55);color:#fff;font:inherit;font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap;cursor:pointer;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.show span{overflow:hidden;text-overflow:ellipsis}
+.show svg{flex:none;width:14px;height:14px}
+.show:hover{background:rgba(0,0,0,.72)}
+.show:focus-visible{outline:2px solid #1FE686;outline-offset:2px}
+.show:disabled{opacity:.65;cursor:default}
+html.fs,html.fs body{height:100%}
+html.fs .app{height:100%;border-radius:0}
+html.fs .pv{height:100%;aspect-ratio:auto}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="pv" id="pv" role="img">
+    <img id="img" alt="" draggable="false" hidden>
+    <canvas id="cv" hidden></canvas>
+    <div class="ph" id="ph"><span class="spin" id="spin"></span><span id="phT"></span><small id="phD"></small></div>
+    <div class="ov" id="ov" role="status" hidden><b id="ovT"></b><span id="ovD"></span><button type="button" id="retry"></button></div>
+    <div class="hud" id="hud" role="status" hidden></div>
+    <div class="ver" id="ver" hidden></div>
+    <button type="button" class="show" id="show" hidden><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><path d="M1.75 5.75h12.5"/></svg><span id="showT"></span></button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* The panel never calls a tool through the chat app (no tools/call at all): every such call
+   would cross the chat app and the HIIIO relay. It shows the yugodo_panel result the chat app
+   delivers, and the live picture comes only from the window on this PC (/panel/ paths). So do
+   the mouse on the picture (/panel/pointer) and the button that shows the window (/panel/show):
+   without the direct line they do nothing. */
+var STR={
+zh:{
+ preview:"Yugodo 即時畫面",loading:"連線中…",
+ noneT:"Yugodo 還沒開",noneD:"請 AI 幫你開啟 Yugodo 視窗。",
+ downT:"連不到 Yugodo",downD:"請確認電腦開著、Yugodo 在執行，再請 AI 開一次面板。",
+ goneT:"沒有收到 Yugodo 的畫面",goneD:"請 AI 再開一次 Yugodo 面板。",
+ soloT:"請在聊天 App 裡使用",soloD:"這個畫面要從 Claude 或 ChatGPT 的對話裡開啟。",
+ offT:"看不到即時畫面",offD:"聊天 App 或瀏覽器問起時，請允許「區域網路存取」（只連這台電腦的 Yugodo），或改在執行 Yugodo 的電腦上開啟這個對話。",
+ lostT:"即時畫面中斷，正在重新連線…",lostD:"Yugodo 視窗還開著嗎？打開後會自己接回來。",
+ ticketT:"即時畫面的連線已失效",ticketD:"請 AI 再開一次 Yugodo 面板。",
+ retry:"重新連線",retrying:"連線中…",mDirect:"直連本機",
+ show:"顯示 Yugodo 視窗",shown:"已顯示視窗",showFail:"視窗沒有回應",
+ hint:"拖曳旋轉；右鍵或 Shift 拖曳移動；Ctrl 拖曳移動燈光；滾輪縮放；雙擊回到預設視角"
+},
+en:{
+ preview:"Live Yugodo view",loading:"Connecting…",
+ noneT:"Yugodo isn't open",noneD:"Ask the AI to open the Yugodo window.",
+ downT:"Can't reach Yugodo",downD:"Check that the PC is on and Yugodo is running, then ask the AI to open the panel again.",
+ goneT:"No picture from Yugodo",goneD:"Ask the AI to open the Yugodo panel again.",
+ soloT:"Open this from a chat app",soloD:"This view is opened from a Claude or ChatGPT conversation.",
+ offT:"No live view",offD:"When the chat app or browser asks, allow \"Local network access\" (only to Yugodo on this PC), or open this chat on the PC that runs Yugodo.",
+ lostT:"Live view lost, reconnecting…",lostD:"Is the Yugodo window still open? It reconnects by itself once it is.",
+ ticketT:"The live view link has expired",ticketD:"Ask the AI to open the Yugodo panel again.",
+ retry:"Reconnect",retrying:"Connecting…",mDirect:"Direct to this PC",
+ show:"Show Yugodo window",shown:"Window shown",showFail:"The window did not answer",
+ hint:"Drag to turn; right-drag or Shift-drag to move; Ctrl-drag to move the light; wheel to zoom; double-click to reset the view"
+}};
+var $=function(id){return document.getElementById(id)};
+var root=document.documentElement,P=window.parent;
+var S={lang:"en",ctx:{},mode:"inline",view:"loading",port:null,wantPort:null,windows:[],gotResult:false,direct:null,torn:false,label:null};
+function t(k){return (STR[S.lang][k]!==undefined?STR[S.lang][k]:STR.zh[k])||k}
+/* Traditional Chinese for zh-TW / zh-HK / zh-MO / zh-Hant (and a bare zh); English for everything else, zh-CN / zh-Hans included. */
+function langOf(loc){
+  if(typeof loc!=="string"||!loc)return null;var l=loc.toLowerCase().replace(/_/g,"-");
+  if(!/^zh(-|$)/.test(l))return "en";
+  return /-hans(-|$)|-(cn|sg|my)(-|$)/.test(l)&&!/-hant(-|$)/.test(l)?"en":"zh"}
+function setLang(lg){if(lg&&lg!==S.lang){S.lang=lg;root.lang=lg==="zh"?"zh-Hant":"en"}}
+/* Until the host says otherwise: the browser's own language (the host's locale wins once it comes). */
+setLang(langOf((navigator.languages&&navigator.languages[0])||navigator.language)||"en");root.lang=S.lang==="zh"?"zh-Hant":"en";
+
+/* ---------- JSON-RPC over postMessage (ui/initialize and notifications only) ---------- */
+var rid=0,pend=new Map();
+function post(m){try{P.postMessage(m,"*")}catch(e){}}
+function req(method,params,ms){return new Promise(function(res,rej){
+  var id=++rid,tm=setTimeout(function(){pend.delete(id);rej(new Error("timeout"))},ms||30000);
+  pend.set(id,{res:res,rej:rej,tm:tm});post({jsonrpc:"2.0",id:id,method:method,params:params||{}})})}
+function notify(method,params){post({jsonrpc:"2.0",method:method,params:params||{}})}
+window.addEventListener("message",function(e){
+  if(e.source!==P)return;var m=e.data;if(!m||typeof m!=="object"||m.jsonrpc!=="2.0")return;
+  if(typeof m.method==="string"){onHost(m);return}
+  if(m.id==null||!pend.has(m.id))return;
+  var p=pend.get(m.id);pend.delete(m.id);clearTimeout(p.tm);
+  if(m.error){var er=new Error((m.error&&m.error.message)||"error");er.code=m.error&&m.error.code;p.rej(er)}else p.res(m.result)});
+function onHost(m){
+  var p=m.params||{};
+  switch(m.method){
+   case "ui/notifications/tool-input":if(p.arguments&&isPort(p.arguments.port))S.wantPort=p.arguments.port;break;
+   case "ui/notifications/tool-result":S.gotResult=true;adoptToolResult(p);break;
+   case "ui/notifications/tool-cancelled":S.gotResult=true;if(S.view==="loading")setView("gone");break;
+   case "ui/notifications/host-context-changed":applyCtx(p);break;
+   case "ui/resource-teardown":teardown();if(m.id!=null)post({jsonrpc:"2.0",id:m.id,result:{}});break;
+   case "ping":if(m.id!=null)post({jsonrpc:"2.0",id:m.id,result:{}});break;
+   default:if(m.id!=null)post({jsonrpc:"2.0",id:m.id,error:{code:-32601,message:"method not found"}})
+  }}
+/* Control ports of the three channels: release 4191-4206, dev 4250-4265, test 4270-4285 (src/build_info.rs). */
+function isPort(n){return typeof n==="number"&&((n>=4191&&n<=4206)||(n>=4250&&n<=4265)||(n>=4270&&n<=4285))}
+function setLabel(x){if(typeof x==="string"&&x&&x.length<=120){S.label=x;drawVer()}}
+function drawVer(){var v=$("ver");v.hidden=!S.label;v.textContent=S.label||""}
+function num(x){return typeof x==="number"&&isFinite(x)?x:null}
+
+/* ---------- host context: locale, insets, display mode, size limits ---------- */
+function applyCtx(c){
+  if(!c||typeof c!=="object")return;
+  for(var k in c)S.ctx[k]=c[k];
+  var st=c.styles;
+  if(st&&st.variables)["--font-sans","--border-radius-lg"].forEach(function(v){var val=st.variables[v];if(typeof val==="string"&&val)root.style.setProperty(v,val)});
+  if(st&&st.css&&typeof st.css.fonts==="string"){var el=$("hostFonts");if(!el){el=document.createElement("style");el.id="hostFonts";document.head.appendChild(el)}el.textContent=st.css.fonts}
+  if(c.safeAreaInsets){var a=c.safeAreaInsets;["top","right","bottom","left"].forEach(function(s){root.style.setProperty("--sa"+s[0],(+a[s]||0)+"px")})}
+  setLang(langOf(c.locale));
+  if(c.displayMode){S.mode=c.displayMode==="fullscreen"?"fullscreen":"inline";root.classList.toggle("fs",S.mode==="fullscreen")}
+  /* The host may cap the inline height; the picture then fits inside (contain), never stretched. */
+  var cd=c.containerDimensions,mh=cd&&num(cd.maxHeight);$("pv").style.maxHeight=mh&&mh>80&&S.mode!=="fullscreen"?mh+"px":"";
+  draw();sizeSoon()}
+
+/* ---------- the yugodo_panel result (delivered by the chat app; the panel never asks for it) ---------- */
+function parse(r){
+  var o={err:!!(r&&r.isError),text:"",json:null,img:null,meta:(r&&r._meta)||null};
+  var c=(r&&r.content)||[];
+  for(var i=0;i<c.length;i++){var it=c[i];if(!it)continue;
+    if(it.type==="image"&&it.data&&!o.img)o.img=it;
+    else if(it.type==="text"&&typeof it.text==="string"){if(!o.text)o.text=it.text;if(!o.json){try{var j=JSON.parse(it.text);if(j&&typeof j==="object")o.json=j}catch(e){}}}}
+  if(r&&r.structuredContent&&typeof r.structuredContent==="object")o.json=r.structuredContent;
+  /* The same picture in _meta: the Codex desktop app drops image blocks from the result it hands the panel. */
+  var st=o.meta&&o.meta["yugodo/still"];
+  if(!o.img&&st&&typeof st.data==="string"&&st.data&&/^image\/(jpeg|png|webp)$/.test(st.mimeType||"image/jpeg"))o.img={type:"image",mimeType:st.mimeType||"image/jpeg",data:st.data};
+  return o}
+function adoptToolResult(res){
+  var r=parse(res);
+  if(!r.err&&r.json&&Array.isArray(r.json.windows))adoptPanel(r.json,r.img,r.meta);
+  else setView(r.err?"down":"gone")}
+function adoptPanel(j,img,meta){
+  S.windows=j.windows||[];
+  setLabel(j.label||(j.status&&j.status.label));
+  if(!S.windows.length){S.port=null;directOff("none");setView("none");return}
+  var port=isPort(j.port)?j.port:(j.status&&isPort(j.status.port)?j.status.port:null);
+  if(port==null)pickPort();else S.port=port;
+  if(S.port==null){setView("down");return}
+  if(img&&!directOn())setImg(img);
+  directOffer(meta&&meta["yugodo/direct"]);
+  setView("ok")}
+function pickPort(){
+  var ps=S.windows.map(function(w){return w.port});
+  if(S.wantPort!=null&&ps.indexOf(S.wantPort)>=0)S.port=S.wantPort;
+  else if(S.port==null||ps.indexOf(S.port)<0)S.port=ps.length?ps[0]:null}
+
+/* ---------- direct line to the window on this PC ----------
+   When the chat runs in a browser on the PC with Yugodo, the panel reads the window's
+   /panel/ paths itself (ticket from the yugodo_panel result's _meta). Every retry here
+   goes to this PC only; nothing falls back to the chat app or the relay. */
+function directOn(port){var d=S.direct;return !!(d&&d.on&&(port==null||port===d.port))}
+function dfetch(path,opt){
+  var d=S.direct,o=opt||{},h={};h[d.header]=d.ticket;
+  /* targetAddressSpace: Chrome's Local Network Access; other browsers ignore it. */
+  return fetch(d.base+path,{method:o.method||"GET",headers:h,signal:o.signal,cache:"no-store",credentials:"omit",targetAddressSpace:"loopback"})}
+function directOffer(info){
+  if(!info||typeof info.base!=="string"||typeof info.ticket!=="string"||!isPort(info.port)||!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(info.base)){directOff("no-ticket");return}
+  if(S.direct&&S.direct.ticket===info.ticket)return;
+  stopStream();
+  S.direct={base:info.base,port:info.port,ticket:info.ticket,header:info.header||"X-Yugodo-Panel",on:false,why:"probing",fps:0,stream:null,t0:performance.now(),probe:null,probes:0,tries:0};
+  /* No hard timeout: Chrome may ask the user about local network access first. The still from the result stands meanwhile; after 3 s the prompt says what to allow. */
+  probe("probing");
+  setTimeout(draw,3100)}
+var rcTm=0,RC=[1000,2000,4000,8000,15000,30000];
+/* One look at /panel/hello on this PC. `why` is what the panel shows while it is out: probing (first look), retry (the button), lost (after a break). */
+function probe(why){
+  var d=S.direct;if(!d||!d.ticket||S.torn)return;
+  clearTimeout(rcTm);rcTm=0;
+  if(d.probe){try{d.probe.abort()}catch(e){}}
+  var ac=new AbortController(),t0=performance.now();d.probe=ac;d.on=false;d.why=why;d.probes++;
+  if(why==="probing")d.t0=t0;
+  function mine(){return S.direct===d&&d.probe===ac}
+  function no(w){
+    if(!mine())return;d.probe=null;
+    /* After a break, keep trying this PC (backing off) unless the window says the ticket or the window is wrong. */
+    if(why==="lost"&&w!=="ticket"&&w!=="wrong-window"){reconnectSoon();return}
+    d.why=w;draw()}
+  dfetch("/panel/hello",{signal:ac.signal}).then(function(res){
+    if(!mine())return;
+    if(!res.ok){no(res.status===401?"ticket":"http-"+res.status);return}
+    return res.json().then(function(j){
+      if(!mine())return;
+      if(!j||j.port!==d.port){no("wrong-window");return}
+      setLabel(j.label);
+      d.probe=null;d.on=true;d.why="ok";if(d.probeMs==null)d.probeMs=Math.round(performance.now()-t0);
+      draw();if(streamWanted())startStream()})},
+    function(){no("unreachable")});
+  draw()}
+function reconnectSoon(){
+  var d=S.direct;if(!d||S.torn)return;
+  d.on=false;d.why="lost";clearTimeout(rcTm);rcTm=0;
+  /* Not on screen: wait; onSeen picks it up again. */
+  if(visible()){var ms=RC[Math.min(d.tries,RC.length-1)];d.tries++;d.nextMs=ms;
+    rcTm=setTimeout(function(){rcTm=0;if(S.direct===d&&d.why==="lost")probe("lost")},ms)}
+  draw()}
+function directOff(why){
+  stopStream();
+  if(S.direct){S.direct.on=false;S.direct.why=why}else if(why)S.direct={on:false,why:why};
+  draw()}
+function teardown(){S.torn=true;stopStream();clearTimeout(rcTm);rcTm=0;var d=S.direct;if(d&&d.probe){try{d.probe.abort()}catch(e){}d.probe=null}}
+
+/* The live picture: one long response of [4-byte little-endian length][JPEG] frames; only the newest is drawn. */
+var pvSeen=true;
+function visible(){return document.visibilityState!=="hidden"&&pvSeen}
+function streamWanted(){return !S.torn&&directOn()&&S.view==="ok"&&visible()}
+function streamSize(){
+  var d=S.direct,pv=$("pv"),dpr=Math.min(window.devicePixelRatio||1,2);
+  var w=d.forceW||Math.round(Math.min(1920,Math.max(320,pv.clientWidth*dpr)));
+  /* A tall box so the width decides; the window keeps its own aspect ratio and never upscales. */
+  var h=d.forceH||Math.min(1080,Math.max(200,Math.round(Math.max(w,pv.clientHeight*dpr))));
+  return [w,h]}
+function startStream(){
+  var d=S.direct;if(!streamWanted()||d.stream)return;
+  var sz=streamSize(),w=sz[0],h=sz[1];
+  var ac=new AbortController(),st=d.stream={ac:ac,w:w,h:h,t0:performance.now(),frames:0,bytes:0,drawn:0,shownAt:[]};
+  var cv=$("cv"),ctx=cv.getContext("2d"),busy=false,pending=null;
+  function paint(bytes){
+    if(busy){pending=bytes;return}busy=true;
+    createImageBitmap(new Blob([bytes],{type:"image/jpeg"})).then(function(bm){
+      if(d.stream!==st){bm.close&&bm.close();return}
+      if(cv.width!==bm.width||cv.height!==bm.height){cv.width=bm.width;cv.height=bm.height;setAspect(bm.width,bm.height)}
+      ctx.drawImage(bm,0,0);bm.close&&bm.close();
+      st.drawn++;d.tries=0;var now=performance.now();st.shownAt.push(now);while(st.shownAt.length&&now-st.shownAt[0]>1000)st.shownAt.shift();d.fps=st.shownAt.length;
+      if(cv.hidden){cv.hidden=false;$("img").hidden=true;draw()}
+    },function(){}).then(function(){busy=false;if(pending){var p=pending;pending=null;paint(p)}})}
+  dfetch("/panel/stream?w="+w+"&h="+h+"&fps="+(d.forceFps||60)+"&q="+(d.forceQ||70),{signal:ac.signal}).then(function(res){
+    if(!res.ok||!res.body){var e=new Error("stream HTTP "+res.status);e.status=res.status;throw e}
+    var rd=res.body.getReader(),buf=new Uint8Array(0);
+    return (function pumpS(){return rd.read().then(function(x){
+      if(x.done)throw new Error("stream ended");
+      var c=x.value,n=new Uint8Array(buf.length+c.length);n.set(buf);n.set(c,buf.length);buf=n;
+      var last=null;
+      while(buf.length>=4){var len=buf[0]|buf[1]<<8|buf[2]<<16|buf[3]<<24;if(len<0||len>16777216)throw new Error("bad frame");if(buf.length<4+len)break;
+        /* Length 0: keep-alive while the window has no picture yet. */
+        if(len){last=buf.subarray(4,4+len);st.frames++;st.bytes+=len}buf=buf.slice(4+len)}
+      if(last)paint(last.slice());
+      return pumpS()})})()
+  }).then(null,function(e){
+    if(d.stream!==st||ac.signal.aborted)return;
+    d.stream=null;d.on=false;
+    /* The line broke. It was showing frames: look again right away; it never got going: back off first (no tight loop). */
+    if(st.drawn)probe("lost");else reconnectSoon()})}
+function stopStream(){var d=S.direct;if(d&&d.stream){var s=d.stream;d.stream=null;try{s.ac.abort()}catch(e){}}}
+/* Ask for a new size when the panel grows or shrinks a lot. */
+var rsTm=0;
+function streamResize(){clearTimeout(rsTm);rsTm=setTimeout(function(){var d=S.direct;if(!d||!d.stream||d.forceW)return;var w=streamSize()[0];if(Math.abs(w-d.stream.w)>d.stream.w*0.2){stopStream();startStream()}},400)}
+function onSeen(){
+  if(streamWanted())startStream();else stopStream();
+  var d=S.direct;if(visible()&&d&&d.why==="lost"&&!d.probe&&!rcTm)probe("lost")}
+if(window.IntersectionObserver)new IntersectionObserver(function(es){pvSeen=es[es.length-1].isIntersecting;onSeen()}).observe($("pv"));
+document.addEventListener("visibilitychange",onSeen);
+/* The one button: try this PC again now. Never a tool call. */
+$("retry").addEventListener("click",function(){var d=S.direct;if(!d||!d.ticket||d.on)return;d.tries=0;probe(d.why==="lost"?"lost":"retry")});
+
+/* ---------- the mouse on the picture, as in the window ----------
+   Left drag turns, right / middle / Shift + left drag slides, Ctrl + left drag moves the light,
+   the wheel zooms, a double click goes back to the default view. Moves are added up and sent
+   one request at a time to this PC (/panel/pointer), so a fast drag never piles up requests. */
+var ptr={q:[],busy:false,sent:0,failed:0,drag:null};
+function picH(){
+  /* Height of the picture as drawn (object-fit: contain), in CSS pixels. */
+  var pv=$("pv"),cv=$("cv"),im=$("img"),w=0,h=0;
+  if(!cv.hidden&&cv.width){w=cv.width;h=cv.height}else if(!im.hidden&&im.naturalWidth){w=im.naturalWidth;h=im.naturalHeight}
+  var bw=pv.clientWidth,bh=pv.clientHeight;if(!w||!h||!bw||!bh)return Math.max(16,bh);
+  return Math.max(16,Math.min(bh,bw*h/w))}
+function live(){return S.view==="ok"&&directOn(S.port)}
+function pq(kind,dx,dy,n){
+  if(!live())return;
+  var last=ptr.q[ptr.q.length-1];
+  if(last&&last.kind===kind&&kind!=="reset"){last.dx+=dx||0;last.dy+=dy||0;last.n+=n||0}
+  else ptr.q.push({kind:kind,dx:dx||0,dy:dy||0,n:n||0});
+  pflush()}
+function clamp(x,m){return Math.max(-m,Math.min(m,x))}
+function pflush(){
+  if(ptr.busy||!ptr.q.length)return;
+  if(!live()){ptr.q.length=0;return}
+  var e=ptr.q.shift(),qs="kind="+e.kind;
+  if(e.kind==="zoom"){if(!e.n){pflush();return}qs+="&notches="+clamp(e.n,50).toFixed(3)}
+  else if(e.kind!=="reset"){if(!e.dx&&!e.dy){pflush();return}qs+="&dx="+clamp(e.dx,4000).toFixed(2)+"&dy="+clamp(e.dy,4000).toFixed(2);if(e.kind==="pan")qs+="&h="+picH().toFixed(1)}
+  ptr.busy=true;ptr.sent++;
+  dfetch("/panel/pointer?"+qs,{method:"POST"}).then(function(res){
+    ptr.busy=false;
+    if(res.status===401){ptr.q.length=0;directOff("ticket");return}
+    if(!res.ok)ptr.failed++;
+    pflush()},
+    function(){ptr.busy=false;ptr.failed++;ptr.q.length=0})}
+function dragKind(e){
+  if(e.button===1||e.button===2||(e.button===0&&e.shiftKey))return "pan";
+  if(e.button===0&&(e.ctrlKey||e.metaKey))return "light";
+  return e.button===0?"rotate":null}
+var pvEl=$("pv");
+pvEl.addEventListener("pointerdown",function(e){
+  if(!live()||e.target.closest("button"))return;
+  var k=dragKind(e);if(!k)return;
+  e.preventDefault();
+  if(ptr.drag)return;
+  ptr.drag={id:e.pointerId,kind:k,x:e.clientX,y:e.clientY};
+  try{pvEl.setPointerCapture(e.pointerId)}catch(x){}
+  pvEl.classList.add("drag")});
+pvEl.addEventListener("pointermove",function(e){
+  var d=ptr.drag;if(!d||e.pointerId!==d.id)return;
+  var dx=e.clientX-d.x,dy=e.clientY-d.y;d.x=e.clientX;d.y=e.clientY;
+  if(dx||dy)pq(d.kind,dx,dy,0)});
+function dragEnd(e){var d=ptr.drag;if(!d||e.pointerId!==d.id)return;ptr.drag=null;pvEl.classList.remove("drag");try{pvEl.releasePointerCapture(e.pointerId)}catch(x){}}
+pvEl.addEventListener("pointerup",dragEnd);
+pvEl.addEventListener("pointercancel",dragEnd);
+pvEl.addEventListener("lostpointercapture",dragEnd);
+pvEl.addEventListener("contextmenu",function(e){if(live())e.preventDefault()});
+/* Middle button: no autoscroll. */
+pvEl.addEventListener("mousedown",function(e){if(live()&&e.button===1)e.preventDefault()});
+pvEl.addEventListener("dblclick",function(e){if(!live()||e.target.closest("button"))return;e.preventDefault();pq("reset")});
+pvEl.addEventListener("wheel",function(e){
+  if(!live())return;
+  e.preventDefault();
+  /* One notch: 100 pixels, 3 lines or a page; positive (away from the user) moves closer, as in the window. */
+  var n=e.deltaMode===1?-e.deltaY/3:e.deltaMode===2?-e.deltaY:-e.deltaY/100;
+  if(n)pq("zoom",0,0,n)},{passive:false});
+/* The button in the corner: the Yugodo window itself, shown and in front. Only this PC. */
+var showTm=0;
+$("show").addEventListener("click",function(){
+  var b=this;if(!live()||b.disabled)return;
+  b.disabled=true;clearTimeout(showTm);
+  dfetch("/panel/show",{method:"POST"}).then(function(res){
+    if(res.status===401){directOff("ticket");return}
+    $("showT").textContent=t(res.ok?"shown":"showFail")},
+    function(){$("showT").textContent=t("showFail")}).then(function(){
+    showTm=setTimeout(function(){b.disabled=false;$("showT").textContent=t("show")},1500)})});
+
+/* ---------- drawing ---------- */
+function setImg(c){
+  var im=$("img");im.src="data:"+(c.mimeType||"image/jpeg")+";base64,"+c.data;if($("cv").hidden)im.hidden=false;draw()}
+function setAspect(w,h){
+  /* Very tall windows would make the inline panel huge; they get side bars instead (never stretched). */
+  var a=Math.max(0.75,Math.min(3,w/h));$("pv").style.aspectRatio=String(+a.toFixed(4));sizeSoon();streamResize()}
+function setView(v){S.view=v;draw();if(streamWanted())startStream();else stopStream()}
+/* What covers the picture when there is no live view: null, off (allow local network / use the PC with Yugodo), lost, ticket. */
+function ovKind(){
+  var d=S.direct;if(S.view!=="ok"||directOn()||!d)return null;
+  if(d.why==="probing"&&performance.now()-d.t0<3000)return null;
+  return d.why==="lost"||d.why==="ticket"?d.why:"off"}
+function draw(){
+  var pic=!$("cv").hidden||!$("img").hidden,v=S.view,ok=ovKind(),d=S.direct;
+  $("pv").setAttribute("aria-label",t("preview"));
+  $("ph").hidden=v==="ok"&&(pic||!!ok);
+  if(!$("ph").hidden){
+    var k=v==="none"||v==="down"||v==="solo"||v==="gone"?v:"load";
+    $("spin").hidden=k!=="load";
+    $("phT").textContent=k==="load"?t("loading"):t(k+"T");
+    $("phD").textContent=k==="load"?"":t(k+"D")}
+  $("ov").hidden=!ok;
+  var lv=live(),sb=$("show");
+  pvEl.classList.toggle("live",lv);if(!lv){pvEl.classList.remove("drag");ptr.drag=null}
+  pvEl.title=lv?t("hint"):"";
+  sb.hidden=!lv;if(!sb.disabled)$("showT").textContent=t("show");sb.title=t("show");
+  if(ok){
+    $("ovT").textContent=t(ok+"T");$("ovD").textContent=t(ok+"D");
+    var b=$("retry"),busy=!!(d.probe&&d.why!=="lost");
+    b.hidden=!d.ticket;b.disabled=busy;b.textContent=t(busy?"retrying":"retry")}
+  drawHud()}
+function fmt(f){return f>=10?String(Math.round(f)):f.toFixed(1)}
+function drawHud(){
+  var h=$("hud"),show=S.view==="ok"&&directOn(S.port);
+  h.hidden=!show;if(!show)return;
+  h.textContent=fmt(S.direct.fps||0)+" fps · "+t("mDirect")}
+setInterval(function(){
+  /* fps decays to 0 when frames stop. */
+  var d=S.direct,now=performance.now();if(d&&d.stream){var a=d.stream.shownAt;while(a.length&&now-a[0]>1000)a.shift();d.fps=a.length}
+  drawHud()},500);
+
+/* For tests (tools/mcp-app-host): numbers, the stream at a set size, what covers the picture. */
+window.yugodoPanelDebug={
+  state:function(){var d=S.direct||{};
+    return {mode:directOn()?"direct":"off",why:d.why||null,probeMs:d.probeMs||null,probes:d.probes||0,tries:d.tries||0,fps:d.fps||0,hud:$("hud").hidden?null:$("hud").textContent,
+      overlay:$("ov").hidden?null:{kind:ovKind(),title:$("ovT").textContent,text:$("ovD").textContent,button:$("retry").hidden?null:{label:$("retry").textContent,disabled:$("retry").disabled}},
+      stream:d.stream?{w:d.stream.w,h:d.stream.h,frames:d.stream.frames,drawn:d.stream.drawn,bytes:d.stream.bytes,secs:(performance.now()-d.stream.t0)/1000,canvas:[$("cv").width,$("cv").height]}:null,
+      pointer:{sent:ptr.sent,failed:ptr.failed,queued:ptr.q.length,busy:ptr.busy},show:$("show").hidden?null:{label:$("showT").textContent,disabled:$("show").disabled},
+      view:S.view,port:S.port,lang:S.lang,still:!$("img").hidden&&!!$("img").naturalWidth,label:$("ver").hidden?null:$("ver").textContent,box:[$("pv").clientWidth,$("pv").clientHeight]}},
+  restartStream:function(w,h,fps,q){var d=S.direct;if(!d)return false;d.forceW=w;d.forceH=h;d.forceFps=fps;d.forceQ=q;stopStream();startStream();return !!d.stream}
+};
+
+/* ---------- size reports ---------- */
+var lastW=0,lastH=0,szRaf=0;
+function size(){
+  if(S.mode==="fullscreen")return;
+  var r=$("app").getBoundingClientRect(),w=Math.ceil(r.width),h=Math.ceil(r.height);
+  if(w===lastW&&h===lastH)return;lastW=w;lastH=h;notify("ui/notifications/size-changed",{width:w,height:h})}
+function sizeSoon(){if(szRaf)return;szRaf=requestAnimationFrame(function(){szRaf=0;size()})}
+if(window.ResizeObserver){var ro=new ResizeObserver(function(){sizeSoon();streamResize()});ro.observe($("app"));ro.observe(root)}
+else window.addEventListener("resize",function(){sizeSoon();streamResize()});
+$("img").addEventListener("load",function(){var im=this;if(im.naturalWidth&&im.naturalHeight&&$("cv").hidden)setAspect(im.naturalWidth,im.naturalHeight)});
+
+/* ---------- start ---------- */
+draw();
+if(P===window){setView("solo");return}
+var info={name:"yugodo-panel",version:"0.3.0"};
+req("ui/initialize",{protocolVersion:"2026-01-26",appInfo:info,clientInfo:info,appCapabilities:{availableDisplayModes:["inline","fullscreen"]},capabilities:{}},15000).then(function(r){
+  r=r||{};
+  applyCtx(r.hostContext||{});
+  notify("ui/notifications/initialized",{});
+  sizeSoon();
+  /* The chat app delivers the yugodo_panel result. If it never comes, say so (the panel does not fetch it itself). */
+  setTimeout(function(){if(!S.gotResult&&S.view==="loading")setView("gone")},60000);
+},function(){setView("solo")});
+})();
+</script>
+</body>
+</html>

@@ -688,6 +688,8 @@ pub struct GpuModel {
 pub struct Gpu {
     /// Picture output for streaming software (output.rs, Spout).
     pub output: crate::output::Output,
+    /// The chat panel's live picture (panel_direct.rs).
+    pub panel_tap: crate::panel_direct::Tap,
     raw_adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -875,9 +877,10 @@ fn shader_patch(source: String) -> String {
 /// shading, the reflections and character_pbr.wgsl.
 fn pbr_shader_source(ray_query: bool) -> String {
     shader_patch(format!(
-        "{}\n{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\n{}",
         character_shader_source(ray_query),
         include_str!("reflection_apply.wgsl"),
+        include_str!("probe_direction.wgsl"),
         include_str!("character_pbr.wgsl"),
         // Ray-traced reflections (rt_props.rs), used by prop_reflection.
         rt_props::reflect_wgsl(ray_query),
@@ -1744,6 +1747,7 @@ impl Gpu {
         });
         let mut gpu = Gpu {
             output: crate::output::Output::default(),
+            panel_tap: crate::panel_direct::Tap::default(),
             raw_adapter: adapter,
             device,
             queue,
@@ -4660,6 +4664,7 @@ impl Gpu {
             && let Some(targets) = &self.targets[Slot::Window as usize]
         {
             self.output.capture(&self.device, &mut encoder, &targets.resolve, targets.width, targets.height);
+            self.panel_tap.capture(&self.device, &self.blit_layout, &mut encoder, &targets.blit_group, targets.width, targets.height);
         }
         if let Some(overlay) = overlay.as_deref_mut() {
             let (calls, triangles) = overlay.prepare(&self.device, &self.queue, &mut encoder);
@@ -4737,6 +4742,7 @@ impl Gpu {
         crate::perf::mark("draw: finish");
         self.queue.submit([commands]);
         self.output.after_submit();
+        self.panel_tap.after_submit();
         crate::perf::split::after_submit();
         crate::perf::mark("draw: submit");
         if self.probe_state.load(Ordering::Acquire) == PROBE_COPIED {

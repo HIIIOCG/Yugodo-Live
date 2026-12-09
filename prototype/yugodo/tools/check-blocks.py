@@ -128,7 +128,7 @@ def marked(picture, keep):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=4191)
+    ap.add_argument("--port", type=int, default=4250)  # a development build (src/build_info.rs)
     ap.add_argument("--views", nargs="*", help="bookmark names (default: all saved views)")
     ap.add_argument("--out", default="target/out/blocks")
     ap.add_argument("--channels", nargs="*", default=["indirect", "clay"])

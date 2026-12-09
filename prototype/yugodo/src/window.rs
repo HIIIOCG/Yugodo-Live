@@ -88,6 +88,11 @@ pub struct Options {
     /// Continue from the hand-over file of the window this one replaces
     /// (the reload button, see [`crate::reload`]).
     pub resume: Option<PathBuf>,
+    /// Start out of sight with an icon in the notification area (Windows;
+    /// `--hidden`, what yugodo-mcp starts): the chat panel shows the
+    /// picture, the tray menu or the panel's button brings the window back.
+    /// Other platforms ignore it and show the window.
+    pub hidden: bool,
 }
 
 /// Two left presses this close together are a double click.
@@ -862,6 +867,12 @@ struct Viewer {
     change_source: &'static str,
     /// Wheel steps until then are merged into one undo step.
     wheel_until: Option<Instant>,
+    /// Out of sight (started with `--hidden`, or closed while the tray icon
+    /// is there): cloaked and off the taskbar, still drawing for the chat
+    /// panel (src/tray.rs).
+    hidden: bool,
+    /// The notification area icon of a window started with `--hidden`.
+    tray: Option<crate::tray::Tray>,
     clip: Option<CardClip>,
     shell: Shell,
     /// UI texture changes not yet sent to the GPU (a skipped frame keeps
@@ -894,6 +905,11 @@ struct Viewer {
     /// Settings and viewport of the frame on screen, so a capture can read
     /// that frame back instead of drawing it again.
     drawn: Option<(Settings, [u32; 4])>,
+    /// Frames drawn in a row with the same settings and viewport as
+    /// `drawn`, after the first. A change is on screen in full from the
+    /// second frame on: the first one still has the pose from before it
+    /// (the animation runs before the feature poses are handed out).
+    settled: u32,
     /// Texture streaming of the generated material maps.
     streaming: Streaming,
     /// The workflow of the workspace, running on its own thread.
@@ -1017,6 +1033,7 @@ impl Viewer {
             actor: None,
             input_actor: None,
             drawn: None,
+            settled: 0,
             streaming: Streaming::default(),
             flow: FlowHost::new(),
             last_anim: None,
@@ -1069,6 +1086,8 @@ impl Viewer {
             edge: None,
             stats: Stats::new(),
             occluded: false,
+            hidden: false,
+            tray: None,
             skipped: None,
             last_error: None,
             fatal: None,
@@ -1186,6 +1205,7 @@ impl Viewer {
         });
 
         let shared: SharedGpu = Arc::new(Mutex::new(gpu));
+        let tray_link = self.link.clone();
         if let Some(link) = self.link.take() {
             let listener = match &resume {
                 // The old window may still hold its port for a moment.
@@ -1295,6 +1315,20 @@ impl Viewer {
             self.notice(self.strings().reload_done);
         }
 
+        // Started for an AI: out of sight before it is first shown, with the
+        // tray icon as the way back. Without the icon (it could not be
+        // added) the window is shown as usual, so it is never unreachable.
+        if self.options.hidden && cfg!(windows) {
+            let chosen = self.prefs.language.clone().or_else(|| self.prefs.install_language.clone());
+            let labels = crate::tray::Labels::new(crate::tray::chinese(chosen.as_deref()), &crate::build_info::Identity::this_build().label());
+            self.tray = tray_link.and_then(|link| crate::tray::start(link, labels));
+            self.hidden = self.tray.is_some() && crate::tray::cloak(&window, true);
+            if !self.hidden {
+                eprintln!("warning: --hidden: no tray icon or the window could not be cloaked; showing it");
+                crate::tray::cloak(&window, false);
+                self.tray = None;
+            }
+        }
         // A hidden window gets no redraw requests on some platforms, so the
         // first frame is drawn here.
         self.frame();
@@ -2210,6 +2244,104 @@ impl Viewer {
         Ok(Box::new(Scene { rows, props, features, grid: self.roam.grid().cloned() }))
     }
 
+    /// Everything the measurement table reads (src/measure.rs), copied out
+    /// in one go: where the camera and the light are, each visible
+    /// character's joints, each feature prop's groups (their meshes are
+    /// shared, not copied) and the picture. Refused ("ask again") until the
+    /// last change is on screen in full, unless `force`: then answered as
+    /// it is and marked stale.
+    fn measure_scene(&mut self, force: bool) -> Res<Box<crate::measure::Scene>> {
+        use crate::measure::{Attach, Character, Joints, Part, Picture, Scene, Thing};
+        use rig::HumanoidBone as B;
+        let current = self.drawn.as_ref().is_some_and(|drawn| *drawn == (self.snapshot(), self.viewport));
+        let ready = current && self.settled >= 1 && self.props.iter().all(|p| p.matrix.is_finite());
+        if !ready && !force {
+            return Err("the window is drawing the last change; ask again".to_string());
+        }
+        let camera = self.camera.as_ref().ok_or("the window has not drawn the 3D view yet")?;
+        let mut characters = Vec::new();
+        for (row, cast) in self.cast.iter().enumerate() {
+            let Some(c) = cast.as_ref() else { continue };
+            if !self.row_visible(row) {
+                continue;
+            }
+            let place = c.place();
+            let subject = &c.shown.gpu_model.subject;
+            let height = (subject.max.y - subject.min.y).max(0.1);
+            let at = |b: B| c.anim.as_ref().and_then(|a| a.bone_position(b, &c.shown.gpu_model, place));
+            let pair = |l: B, r: B| [at(l), at(r)];
+            let head = c.anim.as_ref().and_then(|a| a.bone_frame(B::Head, &c.shown.gpu_model, place));
+            let axis = |v: glam::Vec4, or: Vec3| v.truncate().try_normalize().unwrap_or(or);
+            characters.push(Character {
+                row,
+                title: c.shown.title.clone(),
+                place,
+                height,
+                head_top: subject.head.map_or(height * 0.08, |h| (subject.max.y - h.y).clamp(height * 0.04, height * 0.2)),
+                head_up: head.map_or(Vec3::Y, |m| axis(m.y_axis, Vec3::Y)),
+                head_forward: head.map_or(place.z_axis.truncate(), |m| axis(m.z_axis, Vec3::Z)),
+                joints: Joints {
+                    hips: at(B::Hips),
+                    chest: at(B::UpperChest).or_else(|| at(B::Chest)).or_else(|| at(B::Spine)),
+                    neck: at(B::Neck),
+                    head: at(B::Head),
+                    upper_leg: pair(B::LeftUpperLeg, B::RightUpperLeg),
+                    knee: pair(B::LeftLowerLeg, B::RightLowerLeg),
+                    foot: pair(B::LeftFoot, B::RightFoot),
+                    upper_arm: pair(B::LeftUpperArm, B::RightUpperArm),
+                    elbow: pair(B::LeftLowerArm, B::RightLowerArm),
+                    hand: pair(B::LeftHand, B::RightHand),
+                },
+            });
+        }
+        let active = self.settings.active_features();
+        let mut things: Vec<Thing> = Vec::new();
+        for shown in &self.props {
+            let Some((feature, _)) = active.iter().find(|(f, _)| f.id == shown.feature) else { continue };
+            let Some(prop) = feature.props.iter().find(|p| p.id == shown.prop) else { continue };
+            let subject = &shown.gpu_model.subject;
+            let part = Part { model: shown.source.clone(), matrix: shown.matrix, lo: subject.min, hi: subject.max };
+            // Held by a character that walked away: far below the stage.
+            let parked = !shown.matrix.is_finite() || shown.matrix.w_axis.y < -500.0;
+            match things.iter_mut().find(|t| t.feature == shown.feature && t.prop == shown.prop) {
+                Some(thing) => {
+                    thing.parked &= parked;
+                    thing.parts.push(part);
+                }
+                None => things.push(Thing {
+                    feature: shown.feature.clone(),
+                    prop: shown.prop.clone(),
+                    attach: match prop.attach {
+                        crate::feature::Attach::World => Attach::World,
+                        crate::feature::Attach::Character { row } => Attach::Character(row),
+                        crate::feature::Attach::Bone { row, bone } => Attach::Bone(row, bone.0.name().to_string()),
+                    },
+                    parts: vec![part],
+                    parked,
+                }),
+            }
+        }
+        for thing in &mut things {
+            thing.parts.retain(|p| p.matrix.is_finite() && p.matrix.w_axis.y >= -500.0);
+        }
+        let (picture, picture_error) = match self.capture() {
+            Ok(frame) => (Some(Picture { width: frame.width, height: frame.height, rgb: frame.rgb }), None),
+            Err(error) => (None, Some(error)),
+        };
+        Ok(Box::new(Scene {
+            eye: camera.eye,
+            view_proj: camera.view_proj,
+            fov_y_deg: camera.fov_y.to_degrees(),
+            light: Some(self.lighting.direction()),
+            scenery: self.stage.as_ref().map(|s| s.name.clone()),
+            characters,
+            things,
+            picture,
+            picture_error,
+            stale: !ready,
+        }))
+    }
+
     /// Write what the pose search found into the feature packs (poses, knob
     /// values and ranges, routine stops): one undo step.
     fn motion_edits(&mut self, edits: &[crate::motion_check::MotionEdit]) -> Res<String> {
@@ -2237,7 +2369,14 @@ impl Viewer {
                     }
                 }
                 MotionEdit::Knob { feature, key, value } => {
-                    knob(&mut target, feature, key, &|p| p.value = serde_json::json!(round(*value)));
+                    // A value past the knob's range takes the range along.
+                    knob(&mut target, feature, key, &|p| {
+                        if let ParamKind::Float { min, max, .. } = &mut p.kind {
+                            let (lo, hi) = crate::motion_check::range_with(*min as f32, *max as f32, *value);
+                            (*min, *max) = (round(lo), round(hi));
+                        }
+                        p.value = serde_json::json!(round(*value));
+                    });
                 }
                 MotionEdit::KnobRange { feature, key, min, max } => {
                     knob(&mut target, feature, key, &|p| match &mut p.kind {
@@ -3353,10 +3492,17 @@ impl Viewer {
             Some(shown) => format!("{} (VRM {}) - Yugodo", shown.title, shown.vrm_version),
             None => "Yugodo".to_string(),
         };
+        // Which build this is, in words (正式版 / 開發版 / 測試版), so
+        // windows of different builds on one PC are told apart.
+        let label = crate::build_info::Identity::this_build().label();
+        let title = match title.strip_suffix("Yugodo") {
+            Some(head) => format!("{head}{label}"),
+            None => format!("{title} - {label}"),
+        };
         // A second, third... copy says which control port it got, so the
         // taskbar tells the copies apart.
         let title = match server::port() {
-            server::PORT => title,
+            port if port == server::first_port() => title,
             port => format!("{title} :{port}"),
         };
         window.set_title(&title);
@@ -3498,6 +3644,7 @@ impl Viewer {
             scale_factor,
             fullscreen,
             visible: drawing,
+            hidden: self.hidden,
             vsync,
             surface_format,
             adapter: self.adapter.clone(),
@@ -3621,6 +3768,23 @@ impl Viewer {
         while let Ok(command) = self.end.commands.try_recv() {
             // A change from the AI is its own undo step: finish the user's
             // pending step first.
+            // The chat panel's mouse is the user's hand, as in the window:
+            // a drag or wheel turns into one undo step when it pauses.
+            let command = match command {
+                Command::Pointer(pointer) => {
+                    self.panel_pointer(pointer);
+                    continue;
+                }
+                Command::ShowWindow => {
+                    self.show_window();
+                    continue;
+                }
+                Command::TrayQuit => {
+                    self.tray_quit();
+                    continue;
+                }
+                command => command,
+            };
             self.actor = None;
             self.commit(true);
             let command = match command {
@@ -3690,9 +3854,14 @@ impl Viewer {
                     continue;
                 }
                 Command::Settings(patch, reply) => {
-                    let result = self.snapshot().patched(&patch).map(|target| {
+                    let result = self.snapshot().patched(&patch).and_then(|target| {
+                        let unknown = target.unknown_keys(&patch);
+                        let note = format!("not settings, so nothing happened for: {} (GET /api/window/settings lists the real names)", unknown.join(", "));
+                        if !unknown.is_empty() && target == self.snapshot() {
+                            return Err(note);
+                        }
                         self.restore(&target, false);
-                        "settings changed".to_string()
+                        Ok(if unknown.is_empty() { "settings changed".to_string() } else { format!("settings changed; {note}") })
                     });
                     let _ = reply.send(result);
                 }
@@ -3785,6 +3954,19 @@ impl Viewer {
                     self.reload();
                     continue;
                 }
+                // Only when sent under an AI's name; handled above otherwise.
+                Command::Pointer(pointer) => {
+                    self.panel_pointer(pointer);
+                    continue;
+                }
+                Command::ShowWindow => {
+                    self.show_window();
+                    continue;
+                }
+                Command::TrayQuit => {
+                    self.tray_quit();
+                    continue;
+                }
                 Command::Close(now) => {
                     if now {
                         self.quit = true;
@@ -3801,8 +3983,25 @@ impl Viewer {
                     let _ = reply.send(self.motion_scene());
                     continue;
                 }
-                Command::MotionEdits(edits, reply) => {
-                    let _ = reply.send(self.motion_edits(&edits));
+                Command::Measure(force, reply) => {
+                    let _ = reply.send(self.measure_scene(force));
+                    continue;
+                }
+                Command::MotionEdits(edits, merge, reply) => {
+                    let result = self.motion_edits(&edits);
+                    let mut merged = false;
+                    if merge && result.is_ok() {
+                        let now = self.snapshot();
+                        merged = self.history.amend(self.actor.as_ref().map(|a| a.id.as_str()), &now);
+                        if merged {
+                            self.committed = now;
+                            self.status_dirty = true;
+                        }
+                    }
+                    let _ = reply.send(result);
+                    if merged {
+                        continue;
+                    }
                 }
                 Command::Frames(reply) => {
                     let list: Vec<_> = self.frame_trace.iter().collect();
@@ -4430,7 +4629,7 @@ impl Viewer {
             }
             Action::Minimize => window.set_minimized(true),
             Action::ToggleMaximize => window.set_maximized(!window.is_maximized()),
-            Action::Close => self.request_close(),
+            Action::Close => self.close_button(),
             Action::Reload => self.reload(),
             Action::CloseNow => self.quit = true,
             Action::Transparent(on) => {
@@ -5248,6 +5447,82 @@ impl Viewer {
     }
 
     /// Close, or ask first when there are unsaved changes.
+    /// One step of the chat panel's mouse (`POST /panel/pointer`), as the
+    /// same move of the window's own mouse (see `pointer_moved`).
+    fn panel_pointer(&mut self, pointer: crate::control::PanelPointer) {
+        use crate::control::PanelPointer as P;
+        match pointer {
+            P::Rotate { dx, dy } => orbit::rotate(&mut self.view, dx, dy),
+            P::Light { dx, dy } => orbit::turn_light(&mut self.lighting, dx, dy),
+            P::Pan { dx, dy, height } => {
+                let Some(camera) = &self.camera else { return };
+                // Pixels of the panel's picture, scaled to the window's.
+                let scale = self.viewport[3].max(1) as f32 / height.max(1.0);
+                orbit::pan(&mut self.view, camera, dx * scale, dy * scale, self.viewport[3].max(1));
+            }
+            P::Zoom { notches } => orbit::zoom(&mut self.view, notches),
+            P::Reset => orbit::reset(&mut self.view),
+        }
+        // Steps closer together than this are one undo step, as the wheel's.
+        self.wheel_until = Some(Instant::now() + WHEEL_MERGE);
+        self.change_source = "mouse";
+        self.status_dirty = true;
+    }
+
+    /// Bring the window back from the tray (or forward): shown, on the
+    /// taskbar, not minimised, in front with the keyboard focus.
+    fn show_window(&mut self) {
+        let Some(window) = self.window.clone() else { return };
+        if self.hidden {
+            crate::tray::cloak(&window, false);
+            self.hidden = false;
+        }
+        window.set_visible(true);
+        if window.is_minimized() == Some(true) {
+            window.set_minimized(false);
+        }
+        window.focus_window();
+        self.status_dirty = true;
+        self.publish();
+        window.request_redraw();
+    }
+
+    /// Out of sight again, back to the tray icon (the close button of a
+    /// window started with `--hidden`). False without a tray icon.
+    fn hide_to_tray(&mut self) -> bool {
+        let Some(window) = self.window.clone() else { return false };
+        if self.tray.is_none() || self.hidden {
+            return self.hidden;
+        }
+        if window.fullscreen().is_some() {
+            window.set_fullscreen(None);
+        }
+        self.hidden = crate::tray::cloak(&window, true);
+        self.status_dirty = true;
+        self.publish();
+        self.hidden
+    }
+
+    /// The tray menu's quit: as the close button of a window that is not
+    /// in the tray; with unsaved changes the window comes back to ask.
+    fn tray_quit(&mut self) {
+        if self.unsaved() {
+            self.show_window();
+            self.request_close();
+        } else {
+            self.quit = true;
+            self.request_redraw();
+        }
+    }
+
+    /// The window's own close button (and Alt+F4): back to the tray when it
+    /// was started there, otherwise close.
+    fn close_button(&mut self) {
+        if !self.hide_to_tray() {
+            self.request_close();
+        }
+    }
+
     fn request_close(&mut self) {
         if self.unsaved() {
             self.shell.close_prompt = true;
@@ -5595,7 +5870,9 @@ impl Viewer {
                 crate::perf::mark("present");
                 self.camera = report.camera;
                 self.report = report;
-                self.drawn = Some((self.snapshot(), self.viewport));
+                let now = (self.snapshot(), self.viewport);
+                self.settled = if self.drawn.as_ref() == Some(&now) { self.settled.saturating_add(1) } else { 0 };
+                self.drawn = Some(now);
                 if self.skipped.take().is_some() {
                     self.status_dirty = true;
                 }
@@ -6549,7 +6826,7 @@ impl ApplicationHandler<()> for Viewer {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match &event {
-            WindowEvent::CloseRequested => self.request_close(),
+            WindowEvent::CloseRequested => self.close_button(),
             WindowEvent::Resized(size) => {
                 if let Some(presenter) = &mut self.presenter {
                     presenter.resize(size.width, size.height);

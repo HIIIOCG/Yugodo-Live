@@ -11,7 +11,7 @@
 | 資料夾 / 檔案 | VRM 版本 | 大小（位元組） | 授權查核結果 |
 | --- | --- | ---: | --- |
 | `cool-banana/24_CoolBanana.vrm` | 0.x | 1,493,788 | 兩處都寫 CC0 |
-| `vroid-hairsample-female/HairSample_Female.vrm` | 0.x | 17,954,972 | 兩處都寫 CC0 |
+| `vroid-hairsample-female/HairSample_Female.vrm` | 0.x | 5,685,948（原檔 17,954,972，貼圖重壓） | 兩處都寫 CC0 |
 | `shapell-vrm1/shapell.vrm` | 1.0 | 10,574,156 | 兩處都指向 CC0，**但檔案內有四個使用限制欄位與 CC0 不符，見下方說明** |
 | `vroid-sample-shibu/AvatarSample_D.vrm` | 0.x | 16,851,352 | 官方頁 CC0；檔案內 `Other`，權限全部允許 |
 | `vroid-sample-vivi/AvatarSample_E.vrm` | 0.x | 17,936,516 | 官方頁 CC0；檔案內 `Other`，權限全部允許 |
@@ -46,7 +46,8 @@
   - 檔案內：`extensions.VRM.meta.licenseName` = `CC0`；`allowedUserName` = `Everyone`；三個使用欄位皆為 `Allow`；`otherLicenseUrl` 是 VRoid Hub 的授權頁，參數全部為 allow、`credit=unnecessary`。
   - 未查核的部分：頁面引用的 pixiv 官方說明（vroid.pixiv.help 文章 4402614652569）對自動化工具回應 HTTP 403，這次沒有讀到原文。
 - **作者（中繼資料）**：VRoidプロジェクト
-- **SHA-256**：`d9ef39f04e54b3684d31a8db47efe4c2537b80f1bc15dedce3ae3d1d2acebda2`
+- **SHA-256**：原檔 `d9ef39f04e54b3684d31a8db47efe4c2537b80f1bc15dedce3ae3d1d2acebda2`
+- **改過（2026-12-08）**：為了縮小安裝包，用 `tools/yugodo-install/shrink_vrm.py --jpeg 90 --nml-jpeg 90 --max-size 1024` 重壓貼圖：不透明的顏色貼圖和法線貼圖改存 JPEG（品質 90），其中 2048 的（身體、衣服、身體法線）縮成 1024；帶透明的貼圖無損重壓（逐像素和原檔相同）；縮圖（Thumbnail，只在選角色時顯示）從 2048 縮到 512 寬；網格、骨架、表情、中繼資料沒動。算圖比對（全身、臉、上半身，同鏡頭、T-pose）角色區 PSNR 49.2／46.5／44.2 dB，原尺寸看不出差別，放大後肩膀接縫、腰帶邊的細線稍軟；使用者看過四版比對後選這版。17,954,972 → 5,685,948 位元組，現在的 SHA-256 `7ad9623028da6922b177a506875d83e2b836381920eab4ed113f6e8da9825e65`。CC0 允許改作。
 
 ## 3. `shapell-vrm1/shapell.vrm`
 

@@ -205,7 +205,7 @@
         try {
             $w = Invoke-RestMethod -UseBasicParsing -TimeoutSec 1 "http://127.0.0.1:$port/api/window"
             $proc = Get-Process -Id $w.pid -ErrorAction SilentlyContinue
-            if ($proc -and $proc.Path -and $proc.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase)) { $window = [ordered]@{ port = $port; pid = $w.pid; model = $w.model; opened = $false }; break }
+            if ($proc -and $proc.Path -and $proc.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase)) { $window = [ordered]@{ port = $port; pid = $w.pid; model = $w.model; label = $w.label; opened = $false }; break }
         } catch {}
     }
     if (-not $window -and $env:YUGODO_NO_OPEN -ne '1') {
@@ -213,14 +213,18 @@
         # Output to a file, not a pipe: the window process would inherit the pipe
         # and we would wait until the window closes.
         $startOut = Join-Path $env:TEMP ("yugodo-start-" + [guid]::NewGuid().ToString('N') + '.txt')
+        # Out of sight, as an icon in the notification area: the user sees the character in the
+        # chat's Yugodo panel, whose corner button (or the tray menu) shows the window.
+        $env:YUGODO_START_HIDDEN = '1'
         $p = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + (Join-Path $dest 'start.ps1') + '"') `
             -WindowStyle Hidden -PassThru -RedirectStandardOutput $startOut
         $p.WaitForExit()
+        Remove-Item Env:YUGODO_START_HIDDEN -ErrorAction SilentlyContinue
         $line = Get-Content $startOut -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1
         Remove-Item $startOut -ErrorAction SilentlyContinue
         $s = $null; try { $s = $line | ConvertFrom-Json } catch {}
         if ($s -and $s.ok) {
-            $window = [ordered]@{ port = $s.port; pid = $s.pid; model = $s.model; opened = $true }
+            $window = [ordered]@{ port = $s.port; pid = $s.pid; model = $s.model; label = $s.label; opened = $true }
         } else {
             $result.window = $s
             $why = if ($s -and $s.error) { $s.error } else { "start.ps1: $line" }
@@ -236,7 +240,8 @@
     Write-Host ''
     Write-Host ('[Yugodo] ' + (L '安裝完成' 'Installed')) -ForegroundColor Green
     Write-Host ('  ' + (L '位置：' 'Folder: ') + $dest)
-    if ($window) { Write-Host ('  ' + (L "視窗：已開啟（埠 $($window.port)，角色 $($window.model)）" "Window: open (port $($window.port), character $($window.model))")) }
+    if ($window -and $window.opened) { Write-Host ('  ' + (L "視窗：已在背景開啟（埠 $($window.port)，角色 $($window.model)）；在聊天裡開 Yugodo 面板就看得到，按工作列右下角的 Yugodo 圖示可以顯示視窗" "Window: running in the background (port $($window.port), character $($window.model)); open the Yugodo panel in the chat to see it, or click the Yugodo icon at the right end of the taskbar to show the window")) }
+    elseif ($window) { Write-Host ('  ' + (L "視窗：已開啟（埠 $($window.port)，角色 $($window.model)）" "Window: open (port $($window.port), character $($window.model))")) }
     $restart = @($result.mcp | Where-Object { $_.status -in 'added', 'updated' } | ForEach-Object { $names[$_.app] })
     $failed = @($result.mcp | Where-Object { $_.status -eq 'error' })
     if ($restart.Count) {

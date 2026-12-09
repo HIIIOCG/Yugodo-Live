@@ -212,7 +212,7 @@ cargo run --release --example pbr-verify
 
 ## 整合進 yugodo
 
-已接上，程式在 `yugodo/src/scene_pbr.rs`（render 的子模組），說明見 yugodo 的 README「場景」一節。重點：
+已接上，程式在 `yugodo/src/scene_pbr.rs`（render 的子模組），說明見 yugodo 的 `docs/running.md`「場景」一節。重點：
 
 - 場景和 MToon 角色在**同一個** render pass（共用 4× MSAA 的 HDR、部件 ID、距離三個顏色目標與深度），多重取樣的目標不必在兩個 pass 之間存回再讀入（4K 時那會多搬約 600 MB）。順序：角色實體 → 場景實體 → 天空 → 全部半透明（角色與場景一起由遠到近）。角色先畫，被角色擋住的場景像素由深度測試直接略過。
 - 主光是「光」卡片的方向，照度 1、`pre_exposure = π`：被主光正面照到的白色 Lambert 面是 1.0，和 MToon 亮部一致。天空的太陽跟著主光，環境光是主光的倍數（卡片「環境光」，預設 0.3）。檔案裡的平行光由主光取代，點光、聚光（candela）以室內 300 lux 為基準換算。

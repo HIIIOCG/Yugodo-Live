@@ -1,6 +1,6 @@
 [package]
 name = "yugodo"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 description = "VRM 0.x / 1.0 model viewer: in-house loader, wgpu renderer, real-time window"
 publish = false
@@ -18,6 +18,7 @@ benchmark = ["fx/benchmark"]
 winresource = "0.1"
 
 [dependencies]
+sha2 = "0.10"
 # GPU. Only the backends that exist on desktop are compiled in; no GLES / WebGPU.
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "metal", "wgsl"] }
 glam = { version = "0.34.3", features = ["bytemuck"] }
@@ -70,6 +71,9 @@ scene = { path = "../scene" }
 pbr = { path = "../pbr" }
 # Baked scene lighting: lightmaps and light probes (see src/scene_bake.rs).
 bake = { path = "../bake" }
+# JPEG for the chat panel's live picture (src/panel_direct.rs): with AVX2
+# about three times as fast as image's encoder. Pure Rust, MIT / Apache-2.0.
+jpeg-encoder = { version = "0.7", features = ["simd"] }
 
 # Tests run in the dev profile; keep our code debuggable but optimise the
 # dependencies so image decoding and math are not painfully slow.
@@ -80,7 +84,10 @@ opt-level = 3
 [target.'cfg(windows)'.dependencies]
 # IpHelper/Ndis/WinSock: list this PC's LAN addresses for the VMC card
 # (src/tracking.rs `lan_addresses`; reads adapter info, opens nothing).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+# Dwm/LibraryLoader/Globalization: the window out of sight with a tray icon
+# (src/tray.rs). Console/FileSystem/Security: the command line sub-commands
+# print into the console they were started from (src/main.rs).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Graphics_Dwm", "Win32_System_LibraryLoader", "Win32_Globalization", "Win32_System_Console", "Win32_Storage_FileSystem", "Win32_Security"] }
 # Webcam capture through Media Foundation (src/tracking_capture.rs) and the
 # Spout picture output (src/spout.rs: Direct3D 11, shared memory). Same
 # version wgpu already pulls in; only extra bindings are switched on.
@@ -91,3 +98,11 @@ windows = { version = "0.62.2", features = ["Win32_Media_MediaFoundation", "Win3
 # See ../vendor/README.md.
 [patch.crates-io]
 wgpu-core = { path = "../vendor/wgpu-core-30.0.2" }
+
+# 發布包用的建置（tools/yugodo-install/package.ps1）：整個程式一起最佳化、拿掉符號，
+# 執行檔比較小，建置比較久。平常開發照舊用 release。
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true

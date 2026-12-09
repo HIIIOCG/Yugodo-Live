@@ -1,7 +1,7 @@
 """The benchmark standard of yugodo (the live room's render performance).
 
 Field reference: references/spec-reference.md in the report-benchmark skill.
-How to run and compare: the "效能基準" section of prototype/yugodo/README.md.
+How to run and compare: the "效能基準" section of prototype/yugodo/docs/window.md.
 
 Two routes measure the same frame path (`Gpu::encode_scene`):
 

@@ -903,72 +903,8 @@ fn build(
     let node_world = world_matrices(root, root_transform, warnings);
     let visible = scene_nodes(root);
 
-    // Joint matrices. For a skinned mesh the glTF spec defines the final
-    // vertex position as sum(weight * jointWorld * inverseBind * position);
-    // the mesh node's own transform does not take part.
-    let mut palette: Vec<Mat4> = Vec::new();
-    let mut palette_layout: Vec<PaletteSlot> = Vec::new();
-    let mut skin_offsets: Vec<u32> = Vec::with_capacity(root.skins.len());
-    for (skin_index, skin) in root.skins.iter().enumerate() {
-        skin_offsets.push(palette.len() as u32);
-        let inverse_bind: Option<Vec<f32>> = match idx(
-            skin.inverse_bind_matrices,
-            root.accessors.len(),
-        ) {
-            Some(accessor) => match buffers.read_f32(accessor, 16) {
-                Ok(values) if values.len() >= skin.joints.len() * 16 => Some(values),
-                Ok(_) => {
-                    warn(
-                        warnings,
-                        format!(
-                            "skin {skin_index}: fewer inverse bind matrices than joints; using identity"
-                        ),
-                    );
-                    None
-                }
-                Err(error) => {
-                    warn(
-                        warnings,
-                        format!(
-                            "skin {skin_index}: inverse bind matrices unreadable ({error}); using identity"
-                        ),
-                    );
-                    None
-                }
-            },
-            None => None,
-        };
-        for (slot, &joint) in skin.joints.iter().enumerate() {
-            let joint_world = match idx(Some(joint), root.nodes.len()) {
-                Some(node) => node_world[node],
-                None => {
-                    warn(
-                        warnings,
-                        format!("skin {skin_index}: joint {slot} references a missing node"),
-                    );
-                    root_transform
-                }
-            };
-            let inverse = match &inverse_bind {
-                Some(values) => {
-                    let mut cols = [0.0f32; 16];
-                    cols.copy_from_slice(&values[slot * 16..slot * 16 + 16]);
-                    Mat4::from_cols_array(&cols)
-                }
-                None => Mat4::IDENTITY,
-            };
-            let matrix = joint_world * inverse;
-            palette_layout.push(PaletteSlot::Joint {
-                skin: skin_index,
-                joint: slot,
-            });
-            palette.push(if matrix.is_finite() {
-                matrix
-            } else {
-                Mat4::IDENTITY
-            });
-        }
-    }
+    let (mut palette, mut palette_layout, skin_offsets) =
+        joint_palette(root, &buffers, &node_world, root_transform, warnings);
 
     let (mut materials, _) = vrm::materials(root, version);
     let default_material = materials.len();
@@ -1097,36 +1033,16 @@ fn build(
                         "the model instances its meshes too many times; refused".to_string()
                     );
                 }
-                for vertex in &streams[stream_index].vertices {
-                    let position = Vec3::from_array(vertex.position);
-                    let mut world = Vec3::ZERO;
-                    for k in 0..4 {
-                        let weight = vertex.weights[k];
-                        if weight != 0.0 {
-                            let matrix = palette[joint_offset as usize + vertex.joints[k] as usize];
-                            world += matrix.transform_point3(position) * weight;
-                        }
-                    }
-                    if world.is_finite() {
-                        instance_min = instance_min.min(world);
-                        instance_max = instance_max.max(world);
-                    }
-                }
+                skinned_bounds(
+                    &streams[stream_index].vertices,
+                    &palette,
+                    joint_offset,
+                    &mut instance_min,
+                    &mut instance_max,
+                );
             }
 
-            let material = match primitive.material {
-                None | Some(-1) => default_material,
-                Some(index) => match idx(Some(index), default_material) {
-                    Some(index) => index,
-                    None => {
-                        warn(
-                            warnings,
-                            format!("{label}: material {index} does not exist; using the default"),
-                        );
-                        default_material
-                    }
-                },
-            };
+            let material = primitive_material(primitive.material, default_material, &label, warnings);
 
             // Merge primitives that would issue an identical draw call. For
             // opaque and cut-out materials the depth buffer makes order
@@ -1177,11 +1093,185 @@ fn build(
         }
     }
 
-    // Streams that came without NORMAL get smooth normals from the triangles
-    // that use them.
+    generate_missing_normals(&mut streams, &stream_needs_normals, &draws);
+
+    if draws.is_empty() {
+        return Err("the file contains no drawable triangles".to_string());
+    }
+    if !bounds_min.cmple(bounds_max).all() || !bounds_min.is_finite() || !bounds_max.is_finite() {
+        return Err("the model's bounding box is empty or not finite".to_string());
+    }
+
+    let images = image_sources(root, &buffers, data, warnings);
+    let textures = texture_sources(root);
+
+    let humanoid = vrm::humanoid(root, version);
+    let position_of = |bone: &str| -> Option<Vec3> {
+        let world = node_world[*humanoid.get(bone)?];
+        let position = world.w_axis.truncate();
+        position.is_finite().then_some(position)
+    };
+    let head = position_of("head");
+    let eyes = position_of("leftEye").zip(position_of("rightEye"));
+
+    let outline_nodes = outline_list(root, &visible);
+
+    Ok(Built {
+        outline_nodes,
+        streams,
+        draws,
+        materials,
+        textures,
+        images,
+        palette,
+        palette_layout,
+        root_transform,
+        node_world,
+        bounds_min,
+        bounds_max,
+        head,
+        eyes,
+        humanoid,
+    })
+}
+
+/// Joint matrices. For a skinned mesh the glTF spec defines the final
+/// vertex position as sum(weight * jointWorld * inverseBind * position);
+/// the mesh node's own transform does not take part. Returns the palette,
+/// what each slot holds, and where each skin's joints start.
+fn joint_palette(
+    root: &Root,
+    buffers: &Buffers,
+    node_world: &[Mat4],
+    root_transform: Mat4,
+    warnings: &mut Vec<String>,
+) -> (Vec<Mat4>, Vec<PaletteSlot>, Vec<u32>) {
+    let mut palette: Vec<Mat4> = Vec::new();
+    let mut palette_layout: Vec<PaletteSlot> = Vec::new();
+    let mut skin_offsets: Vec<u32> = Vec::with_capacity(root.skins.len());
+    for (skin_index, skin) in root.skins.iter().enumerate() {
+        skin_offsets.push(palette.len() as u32);
+        let inverse_bind: Option<Vec<f32>> = match idx(
+            skin.inverse_bind_matrices,
+            root.accessors.len(),
+        ) {
+            Some(accessor) => match buffers.read_f32(accessor, 16) {
+                Ok(values) if values.len() >= skin.joints.len() * 16 => Some(values),
+                Ok(_) => {
+                    warn(
+                        warnings,
+                        format!(
+                            "skin {skin_index}: fewer inverse bind matrices than joints; using identity"
+                        ),
+                    );
+                    None
+                }
+                Err(error) => {
+                    warn(
+                        warnings,
+                        format!(
+                            "skin {skin_index}: inverse bind matrices unreadable ({error}); using identity"
+                        ),
+                    );
+                    None
+                }
+            },
+            None => None,
+        };
+        for (slot, &joint) in skin.joints.iter().enumerate() {
+            let joint_world = match idx(Some(joint), root.nodes.len()) {
+                Some(node) => node_world[node],
+                None => {
+                    warn(
+                        warnings,
+                        format!("skin {skin_index}: joint {slot} references a missing node"),
+                    );
+                    root_transform
+                }
+            };
+            let inverse = match &inverse_bind {
+                Some(values) => {
+                    let mut cols = [0.0f32; 16];
+                    cols.copy_from_slice(&values[slot * 16..slot * 16 + 16]);
+                    Mat4::from_cols_array(&cols)
+                }
+                None => Mat4::IDENTITY,
+            };
+            let matrix = joint_world * inverse;
+            palette_layout.push(PaletteSlot::Joint {
+                skin: skin_index,
+                joint: slot,
+            });
+            palette.push(if matrix.is_finite() {
+                matrix
+            } else {
+                Mat4::IDENTITY
+            });
+        }
+    }
+
+    (palette, palette_layout, skin_offsets)
+}
+
+/// Rest-pose bounds, computed with the same skinning the vertex shader
+/// does: grows `min` / `max` by every finite skinned vertex.
+fn skinned_bounds(
+    vertices: &[Vertex],
+    palette: &[Mat4],
+    joint_offset: u32,
+    min: &mut Vec3,
+    max: &mut Vec3,
+) {
+    for vertex in vertices {
+        let position = Vec3::from_array(vertex.position);
+        let mut world = Vec3::ZERO;
+        for k in 0..4 {
+            let weight = vertex.weights[k];
+            if weight != 0.0 {
+                let matrix = palette[joint_offset as usize + vertex.joints[k] as usize];
+                world += matrix.transform_point3(position) * weight;
+            }
+        }
+        if world.is_finite() {
+            *min = min.min(world);
+            *max = max.max(world);
+        }
+    }
+}
+
+/// The material a primitive draws with; a missing one falls back to the
+/// default (the last material).
+fn primitive_material(
+    material: Option<i64>,
+    default_material: usize,
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> usize {
+    match material {
+        None | Some(-1) => default_material,
+        Some(index) => match idx(Some(index), default_material) {
+            Some(index) => index,
+            None => {
+                warn(
+                    warnings,
+                    format!("{label}: material {index} does not exist; using the default"),
+                );
+                default_material
+            }
+        },
+    }
+}
+
+/// Streams that came without NORMAL get smooth normals from the triangles
+/// that use them.
+fn generate_missing_normals(
+    streams: &mut [VertexStream],
+    stream_needs_normals: &[bool],
+    draws: &[DrawItem],
+) {
     if stream_needs_normals.contains(&true) {
         let mut users: HashMap<usize, Vec<&[u32]>> = HashMap::new();
-        for draw in &draws {
+        for draw in draws {
             if stream_needs_normals[draw.stream] {
                 users
                     .entry(draw.stream)
@@ -1193,16 +1283,17 @@ fn build(
             generate_normals(&mut streams[stream_index], &lists);
         }
     }
+}
 
-    if draws.is_empty() {
-        return Err("the file contains no drawable triangles".to_string());
-    }
-    if !bounds_min.cmple(bounds_max).all() || !bounds_min.is_finite() || !bounds_max.is_finite() {
-        return Err("the model's bounding box is empty or not finite".to_string());
-    }
-
-    let images: Vec<ImageSrc> = root
-        .images
+/// Where each image's bytes are in the file. External images (a uri) are
+/// never fetched.
+fn image_sources(
+    root: &Root,
+    buffers: &Buffers,
+    data: &[u8],
+    warnings: &mut Vec<String>,
+) -> Vec<ImageSrc> {
+    root.images
         .iter()
         .enumerate()
         .map(|(index, image)| {
@@ -1234,10 +1325,12 @@ fn build(
             };
             ImageSrc { name, range }
         })
-        .collect();
+        .collect()
+}
 
-    let textures: Vec<TextureSrc> = root
-        .textures
+/// Each texture's image and sampler.
+fn texture_sources(root: &Root) -> Vec<TextureSrc> {
+    root.textures
         .iter()
         .map(|texture| TextureSrc {
             image: idx(texture.source, root.images.len()),
@@ -1245,18 +1338,11 @@ fn build(
                 idx(texture.sampler, root.samplers.len()).map(|s| &root.samplers[s]),
             ),
         })
-        .collect();
+        .collect()
+}
 
-    let humanoid = vrm::humanoid(root, version);
-    let position_of = |bone: &str| -> Option<Vec3> {
-        let world = node_world[*humanoid.get(bone)?];
-        let position = world.w_axis.truncate();
-        position.is_finite().then_some(position)
-    };
-    let head = position_of("head");
-    let eyes = position_of("leftEye").zip(position_of("rightEye"));
-
-    // Names and parents for the object list.
+/// Names and parents for the object list.
+fn outline_list(root: &Root, visible: &[bool]) -> Vec<OutlineNode> {
     let mut parents: Vec<Option<usize>> = vec![None; root.nodes.len()];
     for (index, node) in root.nodes.iter().enumerate() {
         for &child in &node.children {
@@ -1268,8 +1354,7 @@ fn build(
             }
         }
     }
-    let outline_nodes = root
-        .nodes
+    root.nodes
         .iter()
         .enumerate()
         .map(|(index, node)| {
@@ -1287,25 +1372,7 @@ fn build(
                 mesh: mesh.is_some() && visible[index],
             }
         })
-        .collect();
-
-    Ok(Built {
-        outline_nodes,
-        streams,
-        draws,
-        materials,
-        textures,
-        images,
-        palette,
-        palette_layout,
-        root_transform,
-        node_world,
-        bounds_min,
-        bounds_max,
-        head,
-        eyes,
-        humanoid,
-    })
+        .collect()
 }
 
 #[cfg(test)]

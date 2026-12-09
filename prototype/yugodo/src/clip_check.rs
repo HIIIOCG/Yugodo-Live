@@ -727,7 +727,8 @@ pub struct Finding {
     pub kind: &'static str,
     /// Vertices of that body part inside the part.
     pub points: usize,
-    /// Deepest of them, millimetres.
+    /// Deepest of them, millimetres: to the nearest surface; for a hard
+    /// part, by the way out below when that is farther (it went through).
     pub depth_mm: f32,
     pub allowed_mm: f32,
     /// Deeper than allowed.
@@ -862,6 +863,12 @@ pub fn measure(skin: &Skin, points: &[Vec3], solids: &[&Solid], fast: bool) -> V
                 }
                 _ => (deepest.2, depth_mm),
             };
+            // A hard part is not pressed into: what has gone through to
+            // its far side is in by the way back out, not by the few
+            // millimetres left to the other face (a pelvis 32 mm down
+            // through a 40 mm seat board is not "8 mm inside", and it gets
+            // no better by sinking further).
+            let depth_mm = if s.soft { depth_mm } else { depth_mm.max(exit_mm) };
             out.push(Finding {
                 region: region.bone,
                 secondary: region.secondary,
@@ -982,6 +989,21 @@ mod tests {
         assert!((f[0].depth_mm - 30.0).abs() < 1.0, "nearest surface: the underside, {}", f[0].depth_mm);
         assert!(f[0].out[1] > 0.9, "but the foot gets out upward: {:?}", f[0].out);
         assert!((f[0].exit_mm - 70.0).abs() <= 1.0, "{}", f[0].exit_mm);
+    }
+
+    #[test]
+    fn through_a_thin_hard_board_is_as_deep_as_the_way_back_out() {
+        // A seat board 4 cm thick, top at 0.45; a pelvis whose underside is
+        // 32 mm below the top (8 mm from the underside), the rest above.
+        let part: Part = serde_json::from_value(serde_json::json!({"shape": "box", "size": [0.42, 0.04, 0.42], "pos": [0.0, 0.43, 0.0], "material": "wood"})).unwrap();
+        let board = solids("f", "p", "", &[(0, &part)], Mat4::IDENTITY, None).pop().unwrap();
+        let skin = Skin::from_points(&[(Vec3::new(0.0, 0.418, 0.0), 0, HIPS), (Vec3::new(0.02, 0.418, 0.0), 0, HIPS), (Vec3::new(0.0, 0.55, 0.0), 0, HIPS), (Vec3::new(0.0, 0.6, 0.02), 0, HIPS)]);
+        let f = measure(&skin, &skin.posed(&[Mat4::IDENTITY]), &[&board], false);
+        assert_eq!(f.len(), 1);
+        assert!(f[0].out[1] > 0.9, "out upward: {:?}", f[0].out);
+        assert!((f[0].exit_mm - 32.0).abs() <= 1.0, "{}", f[0].exit_mm);
+        assert!((f[0].depth_mm - 32.0).abs() <= 1.0, "a hard part: the way back out, not the 8 mm to its underside: {}", f[0].depth_mm);
+        assert!(f[0].clips);
     }
 
     #[test]

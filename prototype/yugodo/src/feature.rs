@@ -874,6 +874,177 @@ pub fn parse_color(text: &str) -> Option<[f32; 3]> {
     Some([c(16), c(8), c(0)])
 }
 
+/// One prop: its placement knobs, every part, and its follow links.
+fn validate_prop(prop: &Prop, keys: &[String]) -> Res<()> {
+    valid_id(&prop.id, "prop")?;
+    let w = |f: &str| format!("prop {} {f}", prop.id);
+    for (i, n) in prop.offset.iter().enumerate() {
+        n.check(keys, &w(&format!("offset[{i}]")))?;
+    }
+    prop.yaw.check(keys, &w("yaw"))?;
+    prop.scale.check(keys, &w("scale"))?;
+    if prop.parts.is_empty() || prop.parts.len() > MAX_PARTS {
+        return Err(w(&format!("needs 1–{MAX_PARTS} parts")));
+    }
+    for (i, part) in prop.parts.iter().enumerate() {
+        validate_part(part, i, keys, &w)?;
+    }
+    // `shape: model` parts: the file is checked and loaded (cached).
+    crate::prop_model::check_parts(&prop.parts).map_err(|e| w(&e))?;
+    for f in &prop.follow {
+        if !prop.parts.iter().any(|p| p.group == f.group) {
+            return Err(w(&format!("follow: no part in group {:?}", f.group)));
+        }
+        f.amount.check(keys, &w("follow amount"))?;
+    }
+    Ok(())
+}
+
+/// Part `i` of a prop: size, colours, material numbers, its lamp, prefab.
+fn validate_part(part: &Part, i: usize, keys: &[String], w: &dyn Fn(&str) -> String) -> Res<()> {
+    let finite = part.size.iter().chain(&part.pos).chain(&part.rot).all(|v| v.is_finite());
+    if !finite || part.size.iter().any(|&s| s <= 0.0 || s > 50.0) {
+        return Err(w(&format!("part {i}: sizes 0–50 m, finite numbers")));
+    }
+    if parse_color(&part.color).is_none() {
+        return Err(w(&format!("part {i}: color {:?} is not RRGGBB", part.color)));
+    }
+    if part.emissive.as_deref().is_some_and(|c| parse_color(c).is_none()) {
+        return Err(w(&format!("part {i}: emissive {:?} is not RRGGBB", part.emissive)));
+    }
+    if !(part.emissive_strength.is_finite() && (0.0..=20.0).contains(&part.emissive_strength)) {
+        return Err(w(&format!("part {i}: emissive_strength 0-20")));
+    }
+    if !(part.transmission.is_finite() && (0.0..=1.0).contains(&part.transmission)) {
+        return Err(w(&format!("part {i}: transmission 0-1 (share of light a sheer lets through)")));
+    }
+    if !(part.reflect.is_finite() && (0.0..=2.0).contains(&part.reflect)) {
+        return Err(w(&format!("part {i}: reflect 0-2 (reflection strength multiplier)")));
+    }
+    if let Some(l) = &part.light {
+        validate_part_light(l, i, keys, w)?;
+    }
+    if !(part.halo.is_finite() && (0.0..=3.0).contains(&part.halo)) {
+        return Err(w(&format!("part {i}: halo 0-3 m")));
+    }
+    if !(part.halo_strength.is_finite() && (0.0..=10.0).contains(&part.halo_strength)) {
+        return Err(w(&format!("part {i}: halo_strength 0-10")));
+    }
+    if !(part.texture_scale.is_finite() && part.texture_scale > 0.0 && part.texture_scale <= 100.0) {
+        return Err(w(&format!("part {i}: texture_scale 0..100 (repeats per metre multiplier)")));
+    }
+    if part.shape == Shape::Prefab || part.prefab.is_some() {
+        crate::prefab::check(part).map_err(|e| w(&format!("part {i}: {e}")))?;
+    }
+    Ok(())
+}
+
+/// The lamp on part `i`.
+fn validate_part_light(l: &PartLight, i: usize, keys: &[String], w: &dyn Fn(&str) -> String) -> Res<()> {
+    if l.color.as_deref().is_some_and(|c| parse_color(c).is_none()) {
+        return Err(w(&format!("part {i}: light color {:?} is not RRGGBB", l.color)));
+    }
+    for (n, what) in [(&l.intensity, "intensity"), (&l.range, "range"), (&l.angle, "angle")] {
+        n.check(keys, &w(&format!("part {i} light {what}")))?;
+    }
+    if l.dir.is_some_and(|d| !d.iter().all(|v| v.is_finite()) || Vec3::from_array(d).length_squared() < 1e-8) {
+        return Err(w(&format!("part {i}: light dir must be a non-zero [x, y, z]")));
+    }
+    l.softness.check(keys, &w(&format!("part {i} light softness")))?;
+    if l.kelvin.is_some_and(|k| !(k.is_finite() && (1000.0..=12000.0).contains(&k))) {
+        return Err(w(&format!("part {i}: light kelvin 1000-12000")));
+    }
+    if l.radius.is_some_and(|r| !(r.is_finite() && (0.0..=2.0).contains(&r))) {
+        return Err(w(&format!("part {i}: light radius 0-2 m")));
+    }
+    if l.length.is_some_and(|r| !(r.is_finite() && r > 0.0 && r <= 50.0)) {
+        return Err(w(&format!("part {i}: light length 0-50 m")));
+    }
+    if !(l.haze.is_finite() && (0.0..=1.0).contains(&l.haze)) {
+        return Err(w(&format!("part {i}: light haze 0-1")));
+    }
+    Ok(())
+}
+
+/// One character's pose override: bones, body knobs, skirt, loop.
+fn validate_pose(pose: &PoseSpec, keys: &[String]) -> Res<()> {
+    let w = |f: &str| format!("pose for row {} {f}", pose.row);
+    validate_pose_bones(&pose.bones, keys, &w)?;
+    if let Some(h) = &pose.hips {
+        for n in h {
+            n.check(keys, &w("hips"))?;
+        }
+    }
+    pose.turn.check(keys, &w("turn"))?;
+    pose.body_to_hips.check(keys, &w("body_to_hips"))?;
+    if let Some(s) = &pose.sway {
+        for (n, what) in [(&s.amplitude, "amplitude"), (&s.period, "period"), (&s.follow_twist, "follow_twist"), (&s.max, "max"), (&s.smooth, "smooth")] {
+            n.check(keys, &w(&format!("sway {what}")))?;
+        }
+    }
+    for (name, n) in &pose.follow {
+        n.check(keys, &w(&format!("follow {name}")))?;
+    }
+    for (name, o) in &pose.offsets {
+        for n in o {
+            n.check(keys, &w(&format!("offsets {name}")))?;
+        }
+    }
+    if let Some(g) = &pose.skirt_gravity {
+        g.check(keys, &w("skirt_gravity"))?;
+    }
+    if pose.colliders.len() > 16 {
+        return Err(w("colliders: at most 16"));
+    }
+    for (i, c) in pose.colliders.iter().enumerate() {
+        if c.resolve().is_none() {
+            return Err(w(&format!("colliders[{i}]: needs plane_y, or from (and to) with radius 0–1 m")));
+        }
+    }
+    if let Some(lp) = &pose.pose_loop {
+        validate_pose_loop(lp, keys, &w)?;
+    }
+    Ok(())
+}
+
+/// Pose bones: VRM bone names (typos refused) or plain node names.
+fn validate_pose_bones(bones: &BTreeMap<String, Num3>, keys: &[String], w: &dyn Fn(&str) -> String) -> Res<()> {
+    for (name, euler) in bones {
+        if rig::HumanoidBone::from_name(name).is_none() {
+            // A near-miss of a humanoid name is a typo, not a node.
+            if let Some(b) = rig::HumanoidBone::from_name_loose(name) {
+                return Err(w(&format!("unknown bone {name:?}: did you mean {:?}?", b.name())));
+            }
+            if name.trim().is_empty() || name.len() > 64 || name.chars().any(char::is_control) {
+                return Err(w(&format!("bone {name:?}: a VRM bone name (e.g. leftUpperLeg) or a node name of 1–64 characters")));
+            }
+        }
+        for n in euler {
+            n.check(keys, &w(name))?;
+        }
+    }
+    Ok(())
+}
+
+/// The pose's back-and-forth loop (pose B and its timing).
+fn validate_pose_loop(lp: &PoseLoop, keys: &[String], w: &dyn Fn(&str) -> String) -> Res<()> {
+    if lp.bones.is_empty() {
+        return Err(w("loop: needs bones (pose B)"));
+    }
+    for (name, euler) in &lp.bones {
+        if rig::HumanoidBone::from_name(name).is_none() {
+            return Err(w(&format!("loop: {name:?} is not a VRM bone name (e.g. rightUpperArm)")));
+        }
+        for n in euler {
+            n.check(keys, &w(&format!("loop {name}")))?;
+        }
+    }
+    for (n, what) in [(&lp.period, "period"), (&lp.hold, "hold"), (&lp.move_s, "move"), (&lp.phase, "phase")] {
+        n.check(keys, &w(&format!("loop {what}")))?;
+    }
+    Ok(())
+}
+
 impl Feature {
     /// Check everything; refuse the whole feature on the first problem.
     pub fn validate(&self) -> Res<()> {
@@ -889,145 +1060,10 @@ impl Feature {
             return Err(format!("at most {MAX_POSES} poses"));
         }
         for prop in &self.props {
-            valid_id(&prop.id, "prop")?;
-            let w = |f: &str| format!("prop {} {f}", prop.id);
-            for (i, n) in prop.offset.iter().enumerate() {
-                n.check(&keys, &w(&format!("offset[{i}]")))?;
-            }
-            prop.yaw.check(&keys, &w("yaw"))?;
-            prop.scale.check(&keys, &w("scale"))?;
-            if prop.parts.is_empty() || prop.parts.len() > MAX_PARTS {
-                return Err(w(&format!("needs 1–{MAX_PARTS} parts")));
-            }
-            for (i, part) in prop.parts.iter().enumerate() {
-                let finite = part.size.iter().chain(&part.pos).chain(&part.rot).all(|v| v.is_finite());
-                if !finite || part.size.iter().any(|&s| s <= 0.0 || s > 50.0) {
-                    return Err(w(&format!("part {i}: sizes 0–50 m, finite numbers")));
-                }
-                if parse_color(&part.color).is_none() {
-                    return Err(w(&format!("part {i}: color {:?} is not RRGGBB", part.color)));
-                }
-                if part.emissive.as_deref().is_some_and(|c| parse_color(c).is_none()) {
-                    return Err(w(&format!("part {i}: emissive {:?} is not RRGGBB", part.emissive)));
-                }
-                if !(part.emissive_strength.is_finite() && (0.0..=20.0).contains(&part.emissive_strength)) {
-                    return Err(w(&format!("part {i}: emissive_strength 0-20")));
-                }
-                if !(part.transmission.is_finite() && (0.0..=1.0).contains(&part.transmission)) {
-                    return Err(w(&format!("part {i}: transmission 0-1 (share of light a sheer lets through)")));
-                }
-                if !(part.reflect.is_finite() && (0.0..=2.0).contains(&part.reflect)) {
-                    return Err(w(&format!("part {i}: reflect 0-2 (reflection strength multiplier)")));
-                }
-                if let Some(l) = &part.light {
-                    if l.color.as_deref().is_some_and(|c| parse_color(c).is_none()) {
-                        return Err(w(&format!("part {i}: light color {:?} is not RRGGBB", l.color)));
-                    }
-                    for (n, what) in [(&l.intensity, "intensity"), (&l.range, "range"), (&l.angle, "angle")] {
-                        n.check(&keys, &w(&format!("part {i} light {what}")))?;
-                    }
-                    if l.dir.is_some_and(|d| !d.iter().all(|v| v.is_finite()) || Vec3::from_array(d).length_squared() < 1e-8) {
-                        return Err(w(&format!("part {i}: light dir must be a non-zero [x, y, z]")));
-                    }
-                    l.softness.check(&keys, &w(&format!("part {i} light softness")))?;
-                    if l.kelvin.is_some_and(|k| !(k.is_finite() && (1000.0..=12000.0).contains(&k))) {
-                        return Err(w(&format!("part {i}: light kelvin 1000-12000")));
-                    }
-                    if l.radius.is_some_and(|r| !(r.is_finite() && (0.0..=2.0).contains(&r))) {
-                        return Err(w(&format!("part {i}: light radius 0-2 m")));
-                    }
-                    if l.length.is_some_and(|r| !(r.is_finite() && r > 0.0 && r <= 50.0)) {
-                        return Err(w(&format!("part {i}: light length 0-50 m")));
-                    }
-                    if !(l.haze.is_finite() && (0.0..=1.0).contains(&l.haze)) {
-                        return Err(w(&format!("part {i}: light haze 0-1")));
-                    }
-                }
-                if !(part.halo.is_finite() && (0.0..=3.0).contains(&part.halo)) {
-                    return Err(w(&format!("part {i}: halo 0-3 m")));
-                }
-                if !(part.halo_strength.is_finite() && (0.0..=10.0).contains(&part.halo_strength)) {
-                    return Err(w(&format!("part {i}: halo_strength 0-10")));
-                }
-                if !(part.texture_scale.is_finite() && part.texture_scale > 0.0 && part.texture_scale <= 100.0) {
-                    return Err(w(&format!("part {i}: texture_scale 0..100 (repeats per metre multiplier)")));
-                }
-                if part.shape == Shape::Prefab || part.prefab.is_some() {
-                    crate::prefab::check(part).map_err(|e| w(&format!("part {i}: {e}")))?;
-                }
-            }
-            // `shape: model` parts: the file is checked and loaded (cached).
-            crate::prop_model::check_parts(&prop.parts).map_err(|e| w(&e))?;
-            for f in &prop.follow {
-                if !prop.parts.iter().any(|p| p.group == f.group) {
-                    return Err(w(&format!("follow: no part in group {:?}", f.group)));
-                }
-                f.amount.check(&keys, &w("follow amount"))?;
-            }
+            validate_prop(prop, &keys)?;
         }
         for pose in &self.poses {
-            let w = |f: &str| format!("pose for row {} {f}", pose.row);
-            for (name, euler) in &pose.bones {
-                if rig::HumanoidBone::from_name(name).is_none() {
-                    // A near-miss of a humanoid name is a typo, not a node.
-                    if let Some(b) = rig::HumanoidBone::from_name_loose(name) {
-                        return Err(w(&format!("unknown bone {name:?}: did you mean {:?}?", b.name())));
-                    }
-                    if name.trim().is_empty() || name.len() > 64 || name.chars().any(char::is_control) {
-                        return Err(w(&format!("bone {name:?}: a VRM bone name (e.g. leftUpperLeg) or a node name of 1–64 characters")));
-                    }
-                }
-                for n in euler {
-                    n.check(&keys, &w(name))?;
-                }
-            }
-            if let Some(h) = &pose.hips {
-                for n in h {
-                    n.check(&keys, &w("hips"))?;
-                }
-            }
-            pose.turn.check(&keys, &w("turn"))?;
-            pose.body_to_hips.check(&keys, &w("body_to_hips"))?;
-            if let Some(s) = &pose.sway {
-                for (n, what) in [(&s.amplitude, "amplitude"), (&s.period, "period"), (&s.follow_twist, "follow_twist"), (&s.max, "max"), (&s.smooth, "smooth")] {
-                    n.check(&keys, &w(&format!("sway {what}")))?;
-                }
-            }
-            for (name, n) in &pose.follow {
-                n.check(&keys, &w(&format!("follow {name}")))?;
-            }
-            for (name, o) in &pose.offsets {
-                for n in o {
-                    n.check(&keys, &w(&format!("offsets {name}")))?;
-                }
-            }
-            if let Some(g) = &pose.skirt_gravity {
-                g.check(&keys, &w("skirt_gravity"))?;
-            }
-            if pose.colliders.len() > 16 {
-                return Err(w("colliders: at most 16"));
-            }
-            for (i, c) in pose.colliders.iter().enumerate() {
-                if c.resolve().is_none() {
-                    return Err(w(&format!("colliders[{i}]: needs plane_y, or from (and to) with radius 0–1 m")));
-                }
-            }
-            if let Some(lp) = &pose.pose_loop {
-                if lp.bones.is_empty() {
-                    return Err(w("loop: needs bones (pose B)"));
-                }
-                for (name, euler) in &lp.bones {
-                    if rig::HumanoidBone::from_name(name).is_none() {
-                        return Err(w(&format!("loop: {name:?} is not a VRM bone name (e.g. rightUpperArm)")));
-                    }
-                    for n in euler {
-                        n.check(&keys, &w(&format!("loop {name}")))?;
-                    }
-                }
-                for (n, what) in [(&lp.period, "period"), (&lp.hold, "hold"), (&lp.move_s, "move"), (&lp.phase, "phase")] {
-                    n.check(&keys, &w(&format!("loop {what}")))?;
-                }
-            }
+            validate_pose(pose, &keys)?;
         }
         // The card checks the params themselves.
         crate::roam::validate(&self.routines, &keys)?;
@@ -1575,6 +1611,26 @@ pub fn group_model(bytes: &[u8], name: &str) -> Res<crate::model::Model> {
         }
     }
     Ok(model)
+}
+
+/// The features of a JSON file the audit tools read (normal-audit,
+/// rough-check, texel-audit): a list of features, a settings file's
+/// `features` (a file with `props` is a scene, read as one feature), or one
+/// feature. An error names the feature `id` that failed.
+pub fn list_from_json(value: Value) -> Result<Vec<Feature>, String> {
+    let list = match value {
+        Value::Array(a) => a,
+        Value::Object(ref o) if o.contains_key("features") && !o.contains_key("props") => {
+            o["features"].as_array().cloned().ok_or("`features` is not a list")?
+        }
+        v => vec![v],
+    };
+    let mut out = Vec::new();
+    for v in list {
+        let id = v.get("id").and_then(|i| i.as_str()).unwrap_or("?").to_owned();
+        out.push(serde_json::from_value(v).map_err(|e| format!("{id}: {e}"))?);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

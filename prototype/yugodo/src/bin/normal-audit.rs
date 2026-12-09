@@ -19,25 +19,9 @@
 
 use std::path::{Path, PathBuf};
 
-use yugodo::feature::Feature;
+use yugodo::feature::{self, Feature};
 use yugodo::normal_audit;
 use yugodo::normal_ref::{self, Reference, References};
-
-fn features_of(value: serde_json::Value) -> Result<Vec<Feature>, String> {
-    let list = match value {
-        serde_json::Value::Array(a) => a,
-        serde_json::Value::Object(ref o) if o.contains_key("features") && !o.contains_key("props") => {
-            o["features"].as_array().cloned().ok_or("`features` is not a list")?
-        }
-        v => vec![v],
-    };
-    let mut out = Vec::new();
-    for v in list {
-        let id = v.get("id").and_then(|i| i.as_str()).unwrap_or("?").to_owned();
-        out.push(serde_json::from_value(v).map_err(|e| format!("{id}: {e}"))?);
-    }
-    Ok(out)
-}
 
 /// The cameras and characters of a settings dump (empty otherwise).
 fn view_of(path: &Path) -> normal_audit::View {
@@ -61,7 +45,7 @@ fn read(path: &Path) -> Result<Vec<Feature>, String> {
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    features_of(value).map_err(|e| format!("{}: {e}", path.display()))
+    feature::list_from_json(value).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn main() {

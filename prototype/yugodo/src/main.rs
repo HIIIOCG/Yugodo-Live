@@ -1,5 +1,11 @@
 //! Command line front end for yugodo.
 
+// No console window: the program is the 3D window (double-clicked, or
+// started by an AI app, which must never see a black box appear). The
+// sub-commands that print still reach the console they were typed in:
+// see `attach_console`.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
@@ -17,7 +23,7 @@ USAGE:
   yugodo window [--model <name>] [--models <dir>] [--width 1280] [--height 800]
                   [--vsync on|off] [--workspace <name>] [--focus on|off]
                   [--track-video <file>] [--track-face <recording.txt>]
-                  [--resume <file>]
+                  [--resume <file>] [--hidden on|off]
   yugodo info   --model <file.vrm>
   yugodo render --model <file.vrm> --out <file.png>
                   [--preset body|face] [--yaw <deg>] [--pitch <deg>] [--dist <factor>]
@@ -43,6 +49,10 @@ USAGE:
   --workspace for window: load this folder of the workspaces folder (next to
               the models folder) at start; --model then replaces its model
   --focus     for window: off opens it without taking the keyboard focus
+  --hidden    for window (Windows): on starts it out of sight, with an icon
+              in the notification area (menu: show window / quit); the chat
+              panel shows the picture. What AI apps start (yugodo-mcp,
+              start.ps1 -Hidden); a double click shows the window as before
   --track-video / --track-face
               for window: start character 0's body tracking from a video file
               (instead of a webcam) / face tracking from an iFacialMocap
@@ -322,7 +332,7 @@ fn cmd_window(args: &[String]) -> Res<()> {
         args,
         &[
             "models", "model", "width", "height", "vsync", "workspace", "focus", "track-video", "track-face",
-            "resume",
+            "resume", "hidden",
         ],
     )?;
     let models_dir = server::find_models_dir(options.get("models").map(String::as_str))?;
@@ -359,6 +369,11 @@ fn cmd_window(args: &[String]) -> Res<()> {
         track_video: tracking_file(&options, "track-video")?,
         track_face: tracking_file(&options, "track-face")?,
         resume: options.get("resume").map(std::path::PathBuf::from),
+        hidden: match options.get("hidden").map(String::as_str) {
+            None | Some("off") => false,
+            Some("on") => true,
+            Some(other) => return Err(format!("option --hidden must be on or off, got \"{other}\"")),
+        },
     })
 }
 
@@ -414,7 +429,45 @@ fn init_log() {
     }
 }
 
+/// A program without a console of its own (see the top of this file):
+/// when it was started from a terminal and its output is not redirected,
+/// print into that terminal. Redirected output (a file, a pipe) is left
+/// alone; started any other way there is nothing to attach to.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+    use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
+    // SAFETY: plain Win32 calls on this process's own standard handles.
+    unsafe {
+        let missing = |which| {
+            let h = GetStdHandle(which);
+            h.is_null() || h == INVALID_HANDLE_VALUE
+        };
+        let (out, err) = (missing(STD_OUTPUT_HANDLE), missing(STD_ERROR_HANDLE));
+        if !(out || err) || AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+            return;
+        }
+        let name: Vec<u16> = "CONOUT$\0".encode_utf16().collect();
+        for (which, empty) in [(STD_OUTPUT_HANDLE, out), (STD_ERROR_HANDLE, err)] {
+            if empty && missing(which) {
+                let h = CreateFileW(name.as_ptr(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, std::ptr::null(), OPEN_EXISTING, 0, std::ptr::null_mut());
+                if h != INVALID_HANDLE_VALUE {
+                    SetStdHandle(which, h);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
+
 fn main() -> ExitCode {
+    attach_console();
+    if let Some(code) = yugodo::install_scope::relaunch_from_writable_home() {
+        return code;
+    }
     init_log();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // No arguments, as when the program is double-clicked: open the window.

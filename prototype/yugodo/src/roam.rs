@@ -851,18 +851,19 @@ pub struct Roamer {
     pub layer: Layer,
 }
 
-fn rand(rng: &mut u64) -> f32 {
+/// xorshift64: the next value in 0..1 (pet.rs uses it too).
+pub(crate) fn rand(rng: &mut u64) -> f32 {
     *rng ^= *rng << 13;
     *rng ^= *rng >> 7;
     *rng ^= *rng << 17;
     ((*rng >> 40) as f32) / ((1u64 << 24) as f32)
 }
 
-fn range(rng: &mut u64, a: f32, b: f32) -> f32 {
+pub(crate) fn range(rng: &mut u64, a: f32, b: f32) -> f32 {
     a + (b - a) * rand(rng)
 }
 
-fn forward(yaw: f32) -> Vec2 {
+pub(crate) fn forward(yaw: f32) -> Vec2 {
     Vec2::new(yaw.sin(), yaw.cos())
 }
 

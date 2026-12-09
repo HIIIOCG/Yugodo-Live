@@ -23,20 +23,6 @@
 // Distance to the traced hit of the last `rt_reflection` (1e9 on a miss).
 var<private> rt_hit_distance: f32 = 1e9;
 
-fn rt_octahedral(packed: u32) -> vec3<f32> {
-    let e = unpack2x16snorm(packed);
-    var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
-    if n.z < 0.0 {
-        let s = select(vec2<f32>(-1.0), vec2<f32>(1.0), n.xy >= vec2<f32>(0.0));
-        n = vec3<f32>((1.0 - abs(n.yx)) * s, n.z);
-    }
-    return normalize(n);
-}
-
-fn rt_f32x3(at: u32) -> vec3<f32> {
-    return vec3<f32>(bitcast<f32>(rt_info[at]), bitcast<f32>(rt_info[at + 1u]), bitcast<f32>(rt_info[at + 2u]));
-}
-
 fn rt_blocked(origin: vec3<f32>, dir: vec3<f32>, mask: u32) -> bool {
     return rt_blocked_to(origin, dir, mask, 1000.0);
 }

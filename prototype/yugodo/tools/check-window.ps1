@@ -28,7 +28,7 @@
 # put back as they were; the undo history gains a few steps.
 
 param(
-    [string]$BaseUrl = "http://127.0.0.1:4191"
+    [string]$BaseUrl = "http://127.0.0.1:4250"
 )
 
 $ErrorActionPreference = "Stop"

@@ -1061,9 +1061,11 @@ fn top_bar(ui: &mut Ui, shell: &mut Shell, info: &UiInfo, actions: &mut Vec<Acti
         actions.push(Action::ToggleMaximize);
     }
 
+    // Which build this is, in words (正式版 / 開發版 / 測試版; src/build_info.rs).
+    let label = crate::build_info::Identity::this_build().label();
     let title = match info.model_title {
-        Some(title) => format!("Yugodo · {title}"),
-        None => "Yugodo".to_string(),
+        Some(title) => format!("{label} · {title}"),
+        None => label,
     };
     ui.painter().text(
         bar.center(),
@@ -1400,7 +1402,7 @@ fn left_menu(ui: &mut Ui, shell: &mut Shell, info: &UiInfo, actions: &mut Vec<Ac
             *page = LeftPage::Main;
         }
         section(ui, s.about);
-        ui.label(RichText::new("Yugodo").size(13.0).color(t.text));
+        ui.label(RichText::new(crate::build_info::Identity::this_build().label()).size(13.0).color(t.text));
         ui.add_space(6.0);
         ui.label(
             RichText::new(fill(s.about_icons, crate::icons::LUCIDE_VERSION))

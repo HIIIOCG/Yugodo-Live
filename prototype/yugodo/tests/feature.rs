@@ -101,7 +101,9 @@ fn the_character_sits_and_the_seat_turns_with_the_body() {
             eprintln!("{name} turn {turn}: hips {hips:?} knee {knee:?} foot {foot:?} body {body:.1}");
             // Sitting: hips at seat height, thigh level and pointing the way the
             // body faces, shin down to near the floor.
-            assert!((hips.y - 0.6).abs() < 0.03, "{name}: hips at {hips:?}");
+            // (The height is the pack's own knob: it was refitted since this was written.)
+            let seat = params.get("hips_height").copied().unwrap_or(0.6);
+            assert!((hips.y - seat).abs() < 0.03, "{name}: hips at {hips:?}, the pack says {seat}");
             let facing = Vec3::new(turn.to_radians().sin(), 0.0, turn.to_radians().cos());
             let thigh = knee - hips;
             assert!(thigh.dot(facing) > 0.25, "{name}: knee not forward: {thigh:?}");

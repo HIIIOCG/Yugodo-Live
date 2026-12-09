@@ -13,20 +13,24 @@ Yugodo 是一個在使用者電腦上執行的視窗程式，同時在 `127.0.0.
 
 | 工具 | 做什麼 |
 |---|---|
-| `yugodo_windows` | 列出開著的視窗（埠、pid、角色）；從這裡開始 |
+| `yugodo_windows` | 列出開著的視窗（埠、pid、角色）；只開一個視窗時不用先叫它，直接用要用的工具 |
 | `yugodo_open` | 開視窗（不搶焦點），已經開著就不重開 |
-| `yugodo_status`、`yugodo_models`、`yugodo_settings` | 讀狀態、角色清單、設定 |
-| `yugodo_set_settings` | 改設定（`patch` 是 JSON merge patch） |
+| `yugodo_status`、`yugodo_models`、`yugodo_settings` | 讀狀態（預設是摘要，`full: true` 才有效能數字）、角色清單、設定 |
+| `yugodo_set_settings` | 改設定（`patch` 是 JSON merge patch）；不是設定的欄位會被擋下並列出來 |
 | `yugodo_set_character`、`yugodo_camera`、`yugodo_light`、`yugodo_animation` | 換角色、鏡頭、光、動作定住／繼續 |
-| `yugodo_screenshot` | 抓 3D 畫面回來看（每次改完都要看） |
+| `yugodo_screenshot` | 抓 3D 畫面回來看（預設 768 寬）。鏡頭、光、設定、復原改完會自己附一張小預覽，不用再叫它；換角色後、要看細節或使用者要圖時才用 |
 | `yugodo_undo` | 復原（`redo: true` 重做） |
-| `yugodo_api_get`、`yugodo_api` | 其他控制介面指令：讀的用 `yugodo_api_get`（GET，例如 `motion-check`、`history`），改的用 `yugodo_api`（POST，例如功能包） |
+| `yugodo_feature` | 送出或取代功能包（家具、物件、姿勢、動作），附小圖和穿模檢查結果 |
+| `yugodo_help` | 內建說明：topic `api` 是所有控制介面路徑，`feature` 是功能包精簡說明，`feature:<標題>` 是完整說明的一節 |
+| `yugodo_api_get`、`yugodo_api` | 其他控制介面指令：讀的用 `yugodo_api_get`（GET，例如 `motion-check`、`history`），改的用 `yugodo_api`（POST，例如 `motion-fit`）；路徑清單在 `yugodo_help` |
+
+會改東西的工具都可以帶 `say`：用使用者的語言一句話說你在做什麼，會顯示在 Yugodo 視窗右上角你的標籤上。
 
 好幾個視窗開著時，工具會回錯誤並列出來；問使用者要哪一個，之後每次帶 `port`。沒有工具時照下面的 HTTP 指令做，效果一樣。
 
 ## 有新版時：先問再更新
 
-`yugodo_windows`、`yugodo_open` 的回應裡有 `update` 欄位，就表示 GitHub 上有比使用者裝的更新的版本（MCP 一天最多查一次）。這時：
+`yugodo_windows`、`yugodo_open` 的回應裡有 `update` 欄位，或這次對話第一個工具的回應多一段「A newer Yugodo is out」，就表示 GitHub 上有比使用者裝的更新的版本（MCP 一天最多查一次）。這時：
 
 1. 先不做使用者要的事，用使用者的語言、一兩句話說新版多了什麼（從 `update.notes` 挑重點，不要整段貼），問「要現在更新嗎？」。
 2. 使用者說好，才照 `update.how` 做：請他在 Yugodo 視窗按 Ctrl+S 存檔並關掉視窗（他同意的話可以送 `POST /api/window/close`，視窗會自己問要不要存），再跑 `update.how` 第二步的指令，讀它印出的 `YUGODO_RESULT`。跑完請他把 AI App 完全關掉再開（新的 Yugodo 工具要重開才會載入），然後重新開 Yugodo。
@@ -70,9 +74,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$yh\start.ps1"
 
 ```powershell
 4191..4206 | ForEach-Object {
-  try { $w = Invoke-RestMethod -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "$_ pid=$($w.pid) model=$($w.model)" } catch {}
+  try { $w = Invoke-RestMethod -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "$_ pid=$($w.pid) model=$($w.model) label=$($w.label)" } catch {}
 }
 ```
+
+**先比對版本和管道。** 每個視窗回報 `version`、`channel`（`release` 正式版／`dev` 開發版／`test` 測試版）、`commit` 和一句 `label`（例如「Yugodo v0.1.4 正式版」），視窗標題也寫著。使用者裝的是正式版：`channel` 是 `release`、`version` 跟安裝資料夾 `VERSION.txt` 的 `version` 一樣，才是這一份。沒有 `channel` 的是 v0.1.3 或更早的舊版，問使用者要不要更新，不要拿來用。開發版（埠 4250–4265）、測試版（4270–4285）是開發者自己開的，不要動，也不要說那是使用者裝好的 Yugodo。`yugodo_*` 工具會自己做這個比對，結果裡有 `other_yugodo` 時照那幾句話告訴使用者。
 
 ## 控制指令
 
@@ -194,7 +200,7 @@ Invoke-RestMethod "http://127.0.0.1:$p/api/window/output"   # sending=true、spo
 - **解析度固定**：輸出開著時，視窗的 3D 區保持輸出的比例（旁邊留邊），畫面永遠是設定的大小，跟視窗大小無關。幀率是「最多」這麼多，視窗本身畫得比較慢時會跟著慢（`fps_measured` 看實際值）。
 - **視窗不要縮到最小**：縮到最小時視窗不畫，輸出會停在最後一張。可以被別的視窗蓋住。
 - 透明模式（只顯示角色的浮動視窗）裡輸出的大小跟著那個視窗走，不固定；要固定大小就用一般視窗加 `transparent=1`。
-- **直播軟體這邊**（AI 做到這裡就停，開播和串流金鑰由使用者自己處理）：
+- **直播軟體這邊**：
   - OBS：要先裝 Spout2 外掛（Off World Live 的 obs-spout2-plugin，GitHub releases）。**版本要對 OBS**：OBS 33 以上用 1.14 以後的版本；OBS 32 以下只能用 1.13.0（1.14 起 OBS 32 載入會失敗）。OBS 版本看 `obs64.exe --version` 或「說明 → 關於」。之後「來源 → 新增 → Spout2 Capture」，Spout Senders 選 `Yugodo`；背景透明時 Composite mode 選「Default」。裝外掛需要使用者同意下載。
   - 其他能收 Spout 的程式（Streamlabs Desktop 的 Spout 來源、TouchDesigner、Resolume 等）一樣選 `Yugodo`。
   - Discord、YouTube 網頁直播、Zoom 這類只認「攝影機」的程式：虛擬攝影機「Yugodo Camera」還沒做好（`virtual_camera=1` 會回錯），先告訴使用者用 OBS 收 Spout，再開 OBS 的虛擬攝影機。
@@ -204,7 +210,7 @@ Invoke-RestMethod "http://127.0.0.1:$p/api/window/output"   # sending=true、spo
 
 使用者用一句話要一個新功能（例如「我要直播的時候有一把電競椅，角色坐在上面，跟著身體轉」）時，不用改程式、不用重開視窗：你寫一份**功能包**（JSON：用方塊／圓柱／球拼的物件、蓋過動作的姿勢、讓使用者之後自己調的旋鈕），送進正在執行的視窗。
 
-**動手之前先讀完整的說明**：安裝資料夾裡的 `features\README.md`（`$yh\features\README.md`）。範例是同一個資料夾的 `gaming-chair.json`（電競椅），新的功能先照它的結構改。
+**格式先看精簡說明**：有 Yugodo 的 MCP 工具時用 `yugodo_help`（topic `feature`）拿精簡說明，送出用 `yugodo_feature`；沒有 MCP 時讀安裝資料夾的 `features\QUICK.md`（`$yh\features\QUICK.md`）。精簡說明最後列了完整說明 `features\README.md` 的各節標題，需要哪一節再拿那一節（`yugodo_help` topic `feature:<標題>`）。範例是 `features\gaming-chair.json`（電競椅），新的功能先照它的結構改。
 
 重點：
 
@@ -226,7 +232,7 @@ Invoke-RestMethod -Method Post -ContentType 'application/json; charset=utf-8' -B
 (Invoke-RestMethod "http://127.0.0.1:$p/api/window").features | ConvertTo-Json -Depth 6
 ```
 
-- 送出後一定抓 `frame.png` 回來看比例，不對就改數字、重送同一個 `id`。
+- 送出後看回來的畫面確認比例（`yugodo_feature` 會附一張小圖；用 HTTP 時抓 `frame.png`），不對就改數字、重送同一個 `id`。
 - **穿模要自己驗，不要等客戶說**：引擎沒有碰撞。送出功能包的回應裡就有 `motion_check`（這包碰到的角色在背景擺一遍量過）；`ok: false` 就還沒做完。修：`POST /api/window/motion-fit?row=<角色>&apply=1`（只調角色的骨架和站位，家具不動；旋鈕的安全範圍在回傳的 `knob_ranges`，加 `ranges=1` 才寫回去），修不掉的看它的 `notes` 改設計。交件條件：`GET /api/window/motion-check` 回 `ok: true`（坐姿、來回動作、旋鈕兩端、走動站點全部過）。它量不到的（東西沒拿住、角色互穿、走路途中）拉近抓圖看；細節在 `features\README.md` 的「穿模：每次都要自己檢查」。
 - 告訴使用者：做了什麼、右邊卡片上有哪些旋鈕，要留下來請在視窗按「儲存」（控制介面不寫檔，沒存關掉就沒了）。
 - 每一步都能 `POST /api/window/undo` 復原。

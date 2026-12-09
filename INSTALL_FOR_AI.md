@@ -18,18 +18,18 @@ Say that this chat cannot install Yugodo on their computer. Give the official do
 
 | Current chat | Download | Where to paste the same message |
 |---|---|---|
-| ChatGPT web | [ChatGPT desktop app](https://chatgpt.com/download/) | A local **Work** or **Codex** chat |
+| ChatGPT web, or a regular chat in the ChatGPT desktop app | [ChatGPT desktop app](https://chatgpt.com/download/) | Switch to **Codex** in the desktop app (first choice); a local **Work** chat, the Claude desktop app's Code tab, or Gemini CLI also work |
 | Claude web | [Claude desktop app](https://claude.ai/download) | The **Code** or Cowork tab |
 | Gemini web or desktop | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Gemini CLI on the user's computer |
 | Other browser chat | Its official desktop app or CLI with local command access | A new conversation with local command access |
 
 If the app is already installed, ask the user to open it. The desktop AI installs or opens Yugodo, shows the bundled sample character and verifies control. For services with a local option, use the [manual fallback](#powershell-fallback) only if the user chooses to install Yugodo themselves.
 
-**ChatGPT web first reply**
+**ChatGPT first reply** (web, or a regular chat in the desktop app)
 
-> This web chat can't install Yugodo on your computer. [Download the ChatGPT desktop app](https://chatgpt.com/download/), or open it if you already have it. Paste your original message unchanged into a local **Work** or **Codex** chat so the desktop AI can install Yugodo for you.
+> This chat can't install Yugodo on your computer. Open the [ChatGPT desktop app](https://chatgpt.com/download/) (download it first if you don't have it), switch to **Codex**, and say your original message again, unchanged. Codex will install Yugodo on your computer and operate it for you. If you'd rather not use Codex, a local Work chat, the Claude desktop app's Code tab, or Gemini CLI also work.
 
-> 這個網頁對話無法在你的電腦安裝 Yugodo。請[下載 ChatGPT 桌面版](https://chatgpt.com/download/)，已安裝就直接開啟。到能在這台電腦工作的 **Work** 或 **Codex** 對話原樣貼上剛才那句，讓桌面 AI 安裝 Yugodo。
+> 這個對話沒辦法在你的電腦上安裝 Yugodo。請打開 [ChatGPT 桌面版](https://chatgpt.com/download/)（還沒裝就先下載），把對話模式切到 **Codex**，再把剛才那句話原樣說一次，Codex 會替你裝好 Yugodo 並操作。不想用 Codex 的話，也可以用能在這台電腦工作的 Work，或 Claude 桌面版的 Code、Gemini CLI。
 
 ## What "done" means (the only requirement)
 

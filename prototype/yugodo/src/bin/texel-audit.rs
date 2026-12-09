@@ -13,24 +13,8 @@
 
 use std::path::{Path, PathBuf};
 
-use yugodo::feature::Feature;
+use yugodo::feature::{self, Feature};
 use yugodo::texel_audit;
-
-fn features_of(value: &serde_json::Value) -> Result<Vec<Feature>, String> {
-    let list = match value {
-        serde_json::Value::Array(a) => a.clone(),
-        serde_json::Value::Object(o) if o.contains_key("features") && !o.contains_key("props") => {
-            o["features"].as_array().cloned().ok_or("`features` is not a list")?
-        }
-        v => vec![v.clone()],
-    };
-    let mut out = Vec::new();
-    for v in list {
-        let id = v.get("id").and_then(|i| i.as_str()).unwrap_or("?").to_owned();
-        out.push(serde_json::from_value(v).map_err(|e| format!("{id}: {e}"))?);
-    }
-    Ok(out)
-}
 
 fn read(path: &Path, cameras: &mut Vec<texel_audit::Camera>) -> Result<Vec<Feature>, String> {
     if path.is_dir() {
@@ -45,7 +29,7 @@ fn read(path: &Path, cameras: &mut Vec<texel_audit::Camera>) -> Result<Vec<Featu
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     cameras.extend(texel_audit::cameras_from_settings(&value));
-    features_of(&value).map_err(|e| format!("{}: {e}", path.display()))
+    feature::list_from_json(value).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn main() {

@@ -26,7 +26,8 @@ $tokenFile = Join-Path $dir 'mcp-token.txt'
 function Say([string]$t) { Write-Host "[Yugodo] $t" }
 
 function Get-Ours([string]$name) {
-    @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) })
+    $expected = Join-Path $dir "$name.exe"
+    @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $expected })
 }
 function Stop-Ours {
     $list = @(Get-Ours 'yugodo-relay-agent') + @(Get-Ours 'yugodo-mcp' | Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--http' })
@@ -78,11 +79,22 @@ if ($Rotate) {
 }
 
 # 2. MCP over HTTP on 127.0.0.1 (one per install)
-if (-not (Get-Ours 'yugodo-mcp' | Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--http' })) {
-    Start-Process -FilePath $mcpExe -ArgumentList @('serve', '--http', '--port', "$port", '--token-file', "`"$tokenFile`"") -WindowStyle Hidden
+$server = @(Get-Ours 'yugodo-mcp' | Where-Object { (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match '--http' })
+if ($server.Count -gt 1) { throw 'More than one web MCP process for this installation. Stop web chat and retry.' }
+if ($server.Count -eq 0) {
+    if (-not $env:YUGODO_MCP_PORT -and (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)) { $port = 0 }
+    $server = @(Start-Process -FilePath $mcpExe -ArgumentList @('serve', '--http', '--port', "$port", '--token-file', "`"$tokenFile`"") -WindowStyle Hidden -PassThru)
 }
-for ($i = 0; $i -lt 50 -and -not (Test-Path $tokenFile); $i++) { Start-Sleep -Milliseconds 200 }
-if (-not (Test-Path $tokenFile)) { Say 'MCP 伺服器沒有啟動（沒有產生 mcp-token.txt）。'; return }
+# Use only the endpoint actually owned by this installation's live process.
+$listener = $null
+for ($i = 0; $i -lt 30; $i++) {
+    if ($server[0].HasExited) { throw 'The paired MCP process exited before it was ready.' }
+    $listener = @(Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -OwningProcess $server[0].Id -ErrorAction SilentlyContinue)
+    if ($listener.Count -eq 1 -and (Test-Path $tokenFile)) { break }
+    Start-Sleep -Milliseconds 200
+}
+if ($listener.Count -ne 1 -or -not (Test-Path $tokenFile)) { throw 'No verified loopback listener for the paired installation.' }
+$port = $listener[0].LocalPort
 Protect-File $tokenFile
 $token = (Get-Content -Raw $tokenFile).Trim()
 

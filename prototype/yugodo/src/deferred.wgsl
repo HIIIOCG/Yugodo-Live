@@ -84,19 +84,6 @@ struct ReflectionProbe {
 @group(1) @binding(8) var reflection_cube: texture_cube<f32>;
 @group(1) @binding(9) var<uniform> reflection_probe: ReflectionProbe;
 
-// As `probe_direction` in reflection_apply.wgsl (box projection).
-fn probe_direction(world: vec3<f32>, r: vec3<f32>) -> vec3<f32> {
-    let lo = reflection_probe.box_min.xyz;
-    let hi = reflection_probe.box_max.xyz;
-    if any(world < lo) || any(world > hi) {
-        return r;
-    }
-    let safe = select(r, vec3<f32>(1e-5), abs(r) < vec3<f32>(1e-5));
-    let far = max((hi - world) / safe, (lo - world) / safe);
-    let distance = min(min(far.x, far.y), far.z);
-    return normalize(world + r * distance - reflection_probe.centre.xyz);
-}
-
 // As `probe_reflection` there: the probe along `r` at `roughness`, the
 // sky (prefiltered environment, display units) where it saw nothing.
 fn probe_light(world: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec3<f32> {
@@ -141,10 +128,6 @@ fn octahedral(e: vec2<f32>) -> vec3<f32> {
         n = vec3<f32>((1.0 - abs(n.yx)) * s, n.z);
     }
     return normalize(n);
-}
-
-fn f32x3(at: u32) -> vec3<f32> {
-    return vec3<f32>(bitcast<f32>(rt_info[at]), bitcast<f32>(rt_info[at + 1u]), bitcast<f32>(rt_info[at + 2u]));
 }
 
 // Full pixel of half texel `p`.
@@ -243,10 +226,6 @@ fn sheer_through(origin: vec3<f32>, dir: vec3<f32>, l: vec3<f32>, casters: u32, 
     return vec2<f32>(s.y * select(1.0, second.y, second.x > 0.0), s.x * widen);
 }
 
-fn rt_octahedral(packed: u32) -> vec3<f32> {
-    return octahedral(unpack2x16snorm(packed));
-}
-
 // What one reflection ray sees (as rt_shade_ray in rt_reflect.wgsl, the
 // props' values: ambient 1, pre-exposure `frame.b.x`): rgb display units,
 // a hit distance (1e9 on a miss).
@@ -266,8 +245,8 @@ fn shade_ray(origin: vec3<f32>, dir: vec3<f32>, sky_lod: f32) -> vec4<f32> {
     if record + 7u >= words {
         return vec4<f32>(0.0, 0.0, 0.0, hit.t);
     }
-    let albedo = f32x3(record);
-    let emission = f32x3(record + 4u);
+    let albedo = rt_f32x3(record);
+    let emission = rt_f32x3(record + 4u);
     var local = vec3<f32>(0.0, 1.0, 0.0);
     let smooth_at = block + rt_info[record + 7u] + hit.primitive_index * 3u;
     let face_at = block + rt_info[record + 3u] + hit.primitive_index;

@@ -1408,6 +1408,42 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// Names in `patch` that are not settings, as dotted paths
+    /// (`light.color`): serde drops them, so the patch "works" but changes
+    /// nothing, and an AI goes looking for why. Reported back with the
+    /// answer instead. `null` (back to the default) and empty or zero values
+    /// are not reported: some settings leave those out of the JSON.
+    pub fn unknown_keys(&self, patch: &Value) -> Vec<String> {
+        let doc = serde_json::to_value(self).unwrap_or(Value::Null);
+        let mut out = Vec::new();
+        unknown_walk(&doc, patch, "", &mut out);
+        out
+    }
+}
+
+fn unknown_walk(doc: &Value, patch: &Value, at: &str, out: &mut Vec<String>) {
+    let Value::Object(fields) = patch else { return };
+    for (key, value) in fields {
+        let empty = match value {
+            Value::Null => true,
+            Value::Array(a) => a.is_empty(),
+            Value::Object(o) => o.is_empty(),
+            Value::Number(n) => n.as_f64() == Some(0.0),
+            _ => false,
+        };
+        if empty {
+            continue;
+        }
+        let path = if at.is_empty() { key.clone() } else { format!("{at}.{key}") };
+        match doc.get(key) {
+            None => out.push(path),
+            Some(d) if value.is_object() && d.is_object() => unknown_walk(d, value, &path, out),
+            _ => {}
+        }
+    }
+}
+
 fn merge_patch(target: &mut Value, patch: &Value) {
     match patch {
         Value::Object(fields) => {
@@ -1481,6 +1517,22 @@ impl History {
             self.entries.remove(0);
         }
         self.applied = self.entries.len();
+        true
+    }
+
+    /// Make the last step also lead to `after` (what a follow-up of the
+    /// same change did: a pack and the pose fitted to it are one step).
+    /// Only a step an AI made, and only the same AI's (`author`: its id);
+    /// false when the last step is someone else's.
+    pub fn amend(&mut self, author: Option<&str>, after: &Settings) -> bool {
+        let Some(entry) = self.applied.checked_sub(1).and_then(|i| self.entries.get_mut(i)) else { return false };
+        if entry.source != "ai" || entry.author.as_ref().map(|a| a.id.as_str()) != author {
+            return false;
+        }
+        entry.label = entry.before.describe_change(after);
+        entry.changes = crate::nodes::diff(&entry.before, after);
+        entry.after = after.clone();
+        self.entries.truncate(self.applied);
         true
     }
 
@@ -1877,6 +1929,9 @@ mod tests {
         assert_eq!(patched.display.background, settings.display.background);
 
         assert!(settings.patched(&json!([1, 2])).is_err());
+        let p = json!({"camera": {"yaw": 10.0, "colour": 1}, "light": {"color": [1, 0.8, 0.6]}, "display": {"msaa": false}, "grade": null});
+        let after = settings.patched(&p).unwrap();
+        assert_eq!(after.unknown_keys(&p), vec!["camera.colour".to_string(), "light.color".to_string()]);
         assert!(settings.patched(&json!({"camera": {"yaw": "left"}})).is_err());
         assert!(
             settings

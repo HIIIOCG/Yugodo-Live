@@ -22,6 +22,8 @@
 
 pub mod agents;
 pub mod animate;
+/// Which build this is (version, channel, commit) and each channel's ports.
+pub mod build_info;
 pub mod camera;
 pub mod catalog;
 /// Clipping, measured: a character's skinned vertices against prop parts.
@@ -36,7 +38,9 @@ pub mod glb;
 pub mod gltf;
 pub mod i18n;
 pub mod icons;
+pub mod install_scope;
 pub mod light;
+pub mod measure;
 pub mod merge;
 pub mod model;
 /// The motion check: every state of a character's motion, verified
@@ -47,6 +51,8 @@ pub mod normal_audit;
 pub mod normal_ref;
 pub mod orbit;
 pub mod output;
+/// The chat panel's direct line: tickets, allowed origins, live picture.
+pub mod panel_direct;
 pub mod reload;
 pub mod render;
 pub mod roam;
@@ -63,6 +69,7 @@ pub mod settings;
 pub mod texel_audit;
 pub mod texgen;
 pub mod texture_stream;
+pub mod tray;
 pub mod shapes;
 #[cfg(windows)]
 pub mod spout;

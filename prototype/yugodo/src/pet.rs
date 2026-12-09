@@ -1217,6 +1217,28 @@ fn build() -> Built {
     let blobs = &body.0;
     let net = surface_net(blobs);
     // Skin weights and what kind of fur, per vertex of the net.
+    let (mut dense, kinds) = net_weights(blobs, &net);
+    stifle_web(&net, &mut dense);
+    smooth_weights(&net, &mut dense);
+    let skin = eyelid_skin(&net, &dense);
+    let extra = parts();
+    // The atlas: the runs of quads from the top, then the parts' rectangles.
+    let side = ATLAS_W;
+    let (placed, rects, high) = place_atlas(&net.runs, &extra, side);
+    let mut prims: [Prim; 3] = Default::default();
+    let mut atlas = vec![0u8; (side * high * 4) as usize];
+    for &run in &placed {
+        paint_run(&net, &kinds, &skin, run, &mut prims, &mut atlas, (side, high));
+    }
+    for (part, &(rx, ry)) in extra.iter().zip(&rects) {
+        part_mesh(part, (rx, ry), &mut prims[if part.eye { 1 } else { 0 }], (side, high));
+        paint_part(part, (rx, ry), &mut atlas, side);
+    }
+    Built { prims, atlas, side, high }
+}
+
+/// Skin weights and what kind of fur, per vertex of the net.
+fn net_weights(blobs: &[Blob], net: &Net) -> (Vec<[f32; JOINT_COUNT]>, Vec<[f32; NK]>) {
     let mut dense: Vec<[f32; JOINT_COUNT]> = Vec::with_capacity(net.pos.len());
     let mut kinds: Vec<[f32; NK]> = Vec::with_capacity(net.pos.len());
     for &p in &net.pos {
@@ -1237,9 +1259,13 @@ fn build() -> Built {
         dense.push(w);
         kinds.push(kind);
     }
-    // The stifle travels forward under the flank when the leg swings: the
-    // skin of the belly and flank round it goes with the thigh bone (a web
-    // of skin, not a knee poking through the side).
+    (dense, kinds)
+}
+
+/// The stifle travels forward under the flank when the leg swings: the
+/// skin of the belly and flank round it goes with the thigh bone (a web
+/// of skin, not a knee poking through the side).
+fn stifle_web(net: &Net, dense: &mut [[f32; JOINT_COUNT]]) {
     for (p, w) in net.pos.iter().zip(dense.iter_mut()) {
         for leg in [2usize, 3] {
             let stifle = rest(leg_joint(leg, 1));
@@ -1258,10 +1284,13 @@ fn build() -> Built {
             }
         }
     }
-    // Spread the weights over the skin (each vertex towards the mean of
-    // its neighbours, many times): where the haunch meets the flank, the
-    // shoulder the ribs, a leg its next bone, the skin then stretches over
-    // a few centimetres instead of tearing along a line.
+}
+
+/// Spread the weights over the skin (each vertex towards the mean of
+/// its neighbours, many times): where the haunch meets the flank, the
+/// shoulder the ribs, a leg its next bone, the skin then stretches over
+/// a few centimetres instead of tearing along a line.
+fn smooth_weights(net: &Net, dense: &mut [[f32; JOINT_COUNT]]) {
     let mut near: Vec<Vec<u32>> = vec![Vec::new(); net.pos.len()];
     for q in &net.quads {
         for k in 0..4 {
@@ -1275,7 +1304,7 @@ fn build() -> Built {
         }
     }
     for _ in 0..SMOOTH_WEIGHTS {
-        let before = dense.clone();
+        let before = dense.to_vec();
         for (v, list) in near.iter().enumerate() {
             if list.is_empty() {
                 continue;
@@ -1291,8 +1320,13 @@ fn build() -> Built {
             }
         }
     }
+}
+
+/// The four strongest weights per vertex, once the upper eyelids are in:
+/// skin above an eye follows its lid joint.
+fn eyelid_skin(net: &Net, dense: &[[f32; JOINT_COUNT]]) -> Vec<([u16; 4], [f32; 4])> {
     let mut skin = Vec::with_capacity(net.pos.len());
-    for (&p, w) in net.pos.iter().zip(&dense) {
+    for (&p, w) in net.pos.iter().zip(dense) {
         let mut w: Vec<(usize, f32)> = w.iter().enumerate().filter(|e| *e.1 > 0.004).map(|e| (e.0, *e.1)).collect();
         // The upper eyelids: skin above an eye follows its lid joint.
         for (s, lid) in [(1.0f32, EYE_L), (-1.0, EYE_R)] {
@@ -1310,160 +1344,179 @@ fn build() -> Built {
         }
         skin.push(top4(w));
     }
-    let extra = parts();
-    // The atlas: the runs of quads from the top, then the parts' rectangles.
-    let side = ATLAS_W;
-    let (placed, rects, high) = {
-        let (placed, mut y) = place_runs(&net.runs, side);
-        let mut rects = Vec::new();
-        let (mut x, mut shelf) = (0u32, 0u32);
-        for part in &extra {
-            let (w, h) = (part.tex.0 + 2 * PAD, part.tex.1 + 2 * PAD);
-            if x + w > side {
-                x = 0;
-                y += shelf;
-                shelf = 0;
-            }
-            rects.push((x + PAD, y + PAD));
-            x += w;
-            shelf = shelf.max(h);
+    skin
+}
+
+/// The atlas: the runs of quads from the top, then the parts' rectangles.
+/// Returns the runs' places, the parts' corners and the atlas height.
+fn place_atlas(runs: &[usize], extra: &[Part], side: u32) -> (Vec<(usize, usize, u32, u32)>, Vec<(u32, u32)>, u32) {
+    let (placed, mut y) = place_runs(runs, side);
+    let mut rects = Vec::new();
+    let (mut x, mut shelf) = (0u32, 0u32);
+    for part in extra {
+        let (w, h) = (part.tex.0 + 2 * PAD, part.tex.1 + 2 * PAD);
+        if x + w > side {
+            x = 0;
+            y += shelf;
+            shelf = 0;
         }
-        (placed, rects, (y + shelf).next_power_of_two().max(256))
+        rects.push((x + PAD, y + PAD));
+        x += w;
+        shelf = shelf.max(h);
+    }
+    (placed, rects, (y + shelf).next_power_of_two().max(256))
+}
+
+/// One texel of the atlas (`side` texels wide), opaque.
+fn put_texel(atlas: &mut [u8], side: u32, x: u32, y: u32, c: Vec3) {
+    let c = c.clamp(Vec3::ZERO, Vec3::ONE);
+    let o = ((y * side + x) * 4) as usize;
+    atlas[o] = (c.x * 255.0).round() as u8;
+    atlas[o + 1] = (c.y * 255.0).round() as u8;
+    atlas[o + 2] = (c.z * 255.0).round() as u8;
+    atlas[o + 3] = 255;
+}
+
+/// One run of quads of the net: its strip of vertices and triangles (in
+/// the nose's primitive when it is mostly nose) and its texels.
+fn paint_run(net: &Net, kinds: &[[f32; NK]], skin: &[([u16; 4], [f32; 4])], run: (usize, usize, u32, u32), prims: &mut [Prim; 3], atlas: &mut [u8], (side, high): (u32, u32)) {
+    let (first, len, x0, y0) = run;
+    let nose: f32 = (first..first + len).flat_map(|q| net.quads[q]).map(|v| kinds[v as usize][K_NOSE]).sum::<f32>() / (4 * len) as f32;
+    let prim = &mut prims[if nose > 0.5 { 2 } else { 0 }];
+    let base = prim.vertices.len() as u32;
+    let uv = |col: u32, bottom: bool| Vec2::new((x0 as f32 + 3.0 * col as f32 + 0.5) / side as f32, (y0 as f32 + if bottom { 3.5 } else { 0.5 }) / high as f32);
+    let mut push = |v: u32, col: u32, bottom: bool| {
+        let (joints, weights) = skin[v as usize];
+        prim.vertices.push(Vertex { p: net.pos[v as usize], n: net.nrm[v as usize], uv: uv(col, bottom), joints, weights });
     };
-    let mut prims: [Prim; 3] = Default::default();
-    let mut atlas = vec![0u8; (side * high * 4) as usize];
-    let put = |atlas: &mut Vec<u8>, x: u32, y: u32, c: Vec3| {
-        let c = c.clamp(Vec3::ZERO, Vec3::ONE);
-        let o = ((y * side + x) * 4) as usize;
-        atlas[o] = (c.x * 255.0).round() as u8;
-        atlas[o + 1] = (c.y * 255.0).round() as u8;
-        atlas[o + 2] = (c.z * 255.0).round() as u8;
-        atlas[o + 3] = 255;
-    };
-    {
-        for &(first, len, x0, y0) in &placed {
-            let nose: f32 = (first..first + len).flat_map(|q| net.quads[q]).map(|v| kinds[v as usize][K_NOSE]).sum::<f32>() / (4 * len) as f32;
-            let prim = &mut prims[if nose > 0.5 { 2 } else { 0 }];
-            let base = prim.vertices.len() as u32;
-            let uv = |col: u32, bottom: bool| Vec2::new((x0 as f32 + 3.0 * col as f32 + 0.5) / side as f32, (y0 as f32 + if bottom { 3.5 } else { 0.5 }) / high as f32);
-            let mut push = |v: u32, col: u32, bottom: bool| {
-                let (joints, weights) = skin[v as usize];
-                prim.vertices.push(Vertex { p: net.pos[v as usize], n: net.nrm[v as usize], uv: uv(col, bottom), joints, weights });
-            };
-            let q0 = net.quads[first];
-            push(q0[0], 0, false);
-            push(q0[1], 0, true);
-            for m in 0..len {
-                let q = net.quads[first + m];
-                push(q[3], m as u32 + 1, false);
-                push(q[2], m as u32 + 1, true);
-            }
-            for m in 0..len as u32 {
-                let q = net.quads[first + m as usize];
-                let c = [base + 2 * m, base + 2 * m + 1, base + 2 * m + 3, base + 2 * m + 2];
-                let [p0, p1, p2, p3] = q.map(|v| net.pos[v as usize]);
-                let face = (p1 - p0).cross(p2 - p0) + (p2 - p0).cross(p3 - p0);
-                let n: Vec3 = q.iter().map(|&v| net.nrm[v as usize]).sum();
-                let tris = if face.dot(n) >= 0.0 { [[c[0], c[1], c[2]], [c[0], c[2], c[3]]] } else { [[c[0], c[2], c[1]], [c[0], c[3], c[2]]] };
-                for t in tris {
-                    prim.indices.extend_from_slice(&t);
-                }
-                // This quad's texels (the column it shares with the next
-                // quad is painted by both, the same).
-                for ty in 0..4u32 {
-                    for tx in 0..4u32 {
-                        let (fu, fv) = (tx as f32 / 3.0, ty as f32 / 3.0);
-                        let l = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| (a + (d - a) * fu) * (1.0 - fv) + (b + (c - b) * fu) * fv;
-                        let p = l(p0, p1, p2, p3);
-                        let [n0, n1, n2, n3] = q.map(|v| net.nrm[v as usize]);
-                        let nn = l(n0, n1, n2, n3).normalize_or(Vec3::Y);
-                        let mut kind = [0f32; NK];
-                        for (corner, wt) in q.iter().zip([(1.0 - fu) * (1.0 - fv), (1.0 - fu) * fv, fu * fv, fu * (1.0 - fv)]) {
-                            for k in 0..NK {
-                                kind[k] += kinds[*corner as usize][k] * wt;
-                            }
-                        }
-                        let mut c = Vec3::ZERO;
-                        let mut total = 0.0;
-                        for (k, wt) in kind.iter().enumerate() {
-                            if *wt > 0.03 {
-                                c += fur(k, p, nn) * *wt;
-                                total += wt;
-                            }
-                        }
-                        put(&mut atlas, x0 + 3 * m + tx, y0 + ty, c / total.max(1e-6));
-                    }
-                }
-            }
-            // The margins repeat the edge texels.
-            let wide = 3 * len as u32 + 1;
-            let mut copy = |from: (u32, u32), to: (u32, u32)| {
-                let (a, b) = (((from.1 * side + from.0) * 4) as usize, ((to.1 * side + to.0) * 4) as usize);
-                atlas.copy_within(a..a + 4, b);
-            };
-            for x in x0..x0 + wide {
-                copy((x, y0), (x, y0 - 1));
-                copy((x, y0), (x, y0 - 2));
-                copy((x, y0 + 3), (x, y0 + 4));
-                copy((x, y0 + 3), (x, y0 + 5));
-            }
-            for y in y0 - 2..y0 + 6 {
-                copy((x0, y), (x0 - 1, y));
-                copy((x0 + wide - 1, y), (x0 + wide, y));
+    let q0 = net.quads[first];
+    push(q0[0], 0, false);
+    push(q0[1], 0, true);
+    for m in 0..len {
+        let q = net.quads[first + m];
+        push(q[3], m as u32 + 1, false);
+        push(q[2], m as u32 + 1, true);
+    }
+    for m in 0..len as u32 {
+        let q = net.quads[first + m as usize];
+        let c = [base + 2 * m, base + 2 * m + 1, base + 2 * m + 3, base + 2 * m + 2];
+        let [p0, p1, p2, p3] = q.map(|v| net.pos[v as usize]);
+        let face = (p1 - p0).cross(p2 - p0) + (p2 - p0).cross(p3 - p0);
+        let n: Vec3 = q.iter().map(|&v| net.nrm[v as usize]).sum();
+        let tris = if face.dot(n) >= 0.0 { [[c[0], c[1], c[2]], [c[0], c[2], c[3]]] } else { [[c[0], c[2], c[1]], [c[0], c[3], c[2]]] };
+        for t in tris {
+            prim.indices.extend_from_slice(&t);
+        }
+        // This quad's texels (the column it shares with the next
+        // quad is painted by both, the same).
+        for ty in 0..4u32 {
+            for tx in 0..4u32 {
+                let (fu, fv) = (tx as f32 / 3.0, ty as f32 / 3.0);
+                put_texel(atlas, side, x0 + 3 * m + tx, y0 + ty, fur_texel(net, kinds, q, fu, fv));
             }
         }
     }
-    for (part, &(rx, ry)) in extra.iter().zip(&rects) {
-        let (tw, th) = part.tex;
-        let uv_of = |u: f32, v: f32| Vec2::new((rx as f32 + 0.5 + u * (tw - 1) as f32) / side as f32, (ry as f32 + 0.5 + v * (th - 1) as f32) / high as f32);
-        let (pos, nrm) = grid(part);
-        let prim = &mut prims[if part.eye { 1 } else { 0 }];
-        let first = prim.vertices.len() as u32;
-        let (nu, nv) = (part.nu, part.nv);
-        for i in 0..=nu {
-            for j in 0..=nv {
-                let k = i * nv + (j % nv);
-                let mut joints = [0u16; 4];
-                joints[0] = part.joint as u16;
-                prim.vertices.push(Vertex {
-                    p: pos[k],
-                    n: nrm[k],
-                    uv: uv_of(i as f32 / nu as f32, j as f32 / nv as f32),
-                    joints,
-                    weights: [1.0, 0.0, 0.0, 0.0],
-                });
-            }
+    pad_run(atlas, side, (x0, y0), len);
+}
+
+/// The fur colour at (fu, fv) across quad `q` of the net, blended from the
+/// kinds of fur at its corners.
+fn fur_texel(net: &Net, kinds: &[[f32; NK]], q: [u32; 4], fu: f32, fv: f32) -> Vec3 {
+    let [p0, p1, p2, p3] = q.map(|v| net.pos[v as usize]);
+    let l = |a: Vec3, b: Vec3, c: Vec3, d: Vec3| (a + (d - a) * fu) * (1.0 - fv) + (b + (c - b) * fu) * fv;
+    let p = l(p0, p1, p2, p3);
+    let [n0, n1, n2, n3] = q.map(|v| net.nrm[v as usize]);
+    let nn = l(n0, n1, n2, n3).normalize_or(Vec3::Y);
+    let mut kind = [0f32; NK];
+    for (corner, wt) in q.iter().zip([(1.0 - fu) * (1.0 - fv), (1.0 - fu) * fv, fu * fv, fu * (1.0 - fv)]) {
+        for k in 0..NK {
+            kind[k] += kinds[*corner as usize][k] * wt;
         }
-        let row = (nv + 1) as u32;
-        for i in 0..nu as u32 {
-            for j in 0..nv as u32 {
-                let a = first + i * row + j;
-                let (b, c, d) = (a + row, a + row + 1, a + 1);
-                for tri in [[a, b, c], [a, c, d]] {
-                    let [p0, p1, p2] = tri.map(|t| prim.vertices[t as usize].p);
-                    let face = (p1 - p0).cross(p2 - p0);
-                    if face.length_squared() < 1e-18 {
-                        continue;
-                    }
-                    let n: Vec3 = tri.iter().map(|&t| prim.vertices[t as usize].n).sum();
-                    if face.dot(n) >= 0.0 {
-                        prim.indices.extend_from_slice(&tri);
-                    } else {
-                        prim.indices.extend_from_slice(&[tri[0], tri[2], tri[1]]);
-                    }
+    }
+    let mut c = Vec3::ZERO;
+    let mut total = 0.0;
+    for (k, wt) in kind.iter().enumerate() {
+        if *wt > 0.03 {
+            c += fur(k, p, nn) * *wt;
+            total += wt;
+        }
+    }
+    c / total.max(1e-6)
+}
+
+/// The margins of a run of `len` quads at (x0, y0) repeat the edge texels.
+fn pad_run(atlas: &mut [u8], side: u32, (x0, y0): (u32, u32), len: usize) {
+    let wide = 3 * len as u32 + 1;
+    let mut copy = |from: (u32, u32), to: (u32, u32)| {
+        let (a, b) = (((from.1 * side + from.0) * 4) as usize, ((to.1 * side + to.0) * 4) as usize);
+        atlas.copy_within(a..a + 4, b);
+    };
+    for x in x0..x0 + wide {
+        copy((x, y0), (x, y0 - 1));
+        copy((x, y0), (x, y0 - 2));
+        copy((x, y0 + 3), (x, y0 + 4));
+        copy((x, y0 + 3), (x, y0 + 5));
+    }
+    for y in y0 - 2..y0 + 6 {
+        copy((x0, y), (x0 - 1, y));
+        copy((x0 + wide - 1, y), (x0 + wide, y));
+    }
+}
+
+/// A part's grid of vertices and triangles, its texels at (rx, ry).
+fn part_mesh(part: &Part, (rx, ry): (u32, u32), prim: &mut Prim, (side, high): (u32, u32)) {
+    let (tw, th) = part.tex;
+    let uv_of = |u: f32, v: f32| Vec2::new((rx as f32 + 0.5 + u * (tw - 1) as f32) / side as f32, (ry as f32 + 0.5 + v * (th - 1) as f32) / high as f32);
+    let (pos, nrm) = grid(part);
+    let first = prim.vertices.len() as u32;
+    let (nu, nv) = (part.nu, part.nv);
+    for i in 0..=nu {
+        for j in 0..=nv {
+            let k = i * nv + (j % nv);
+            let mut joints = [0u16; 4];
+            joints[0] = part.joint as u16;
+            prim.vertices.push(Vertex {
+                p: pos[k],
+                n: nrm[k],
+                uv: uv_of(i as f32 / nu as f32, j as f32 / nv as f32),
+                joints,
+                weights: [1.0, 0.0, 0.0, 0.0],
+            });
+        }
+    }
+    let row = (nv + 1) as u32;
+    for i in 0..nu as u32 {
+        for j in 0..nv as u32 {
+            let a = first + i * row + j;
+            let (b, c, d) = (a + row, a + row + 1, a + 1);
+            for tri in [[a, b, c], [a, c, d]] {
+                let [p0, p1, p2] = tri.map(|t| prim.vertices[t as usize].p);
+                let face = (p1 - p0).cross(p2 - p0);
+                if face.length_squared() < 1e-18 {
+                    continue;
+                }
+                let n: Vec3 = tri.iter().map(|&t| prim.vertices[t as usize].n).sum();
+                if face.dot(n) >= 0.0 {
+                    prim.indices.extend_from_slice(&tri);
+                } else {
+                    prim.indices.extend_from_slice(&[tri[0], tri[2], tri[1]]);
                 }
             }
         }
-        for ty in 0..th + 2 * PAD {
-            let v = ((ty as f32 - PAD as f32) / (th - 1) as f32).clamp(0.0, 1.0);
-            for tx in 0..tw + 2 * PAD {
-                let u = ((tx as f32 - PAD as f32) / (tw - 1) as f32).clamp(0.0, 1.0);
-                let c = if part.eye { eye_colour(u, v) } else { Vec3::new(0.95, 0.94, 0.91) };
-                put(&mut atlas, rx - PAD + tx, ry - PAD + ty, c);
-            }
+    }
+}
+
+/// A part's texels (eye or plain), with their margin, at (rx, ry).
+fn paint_part(part: &Part, (rx, ry): (u32, u32), atlas: &mut [u8], side: u32) {
+    let (tw, th) = part.tex;
+    for ty in 0..th + 2 * PAD {
+        let v = ((ty as f32 - PAD as f32) / (th - 1) as f32).clamp(0.0, 1.0);
+        for tx in 0..tw + 2 * PAD {
+            let u = ((tx as f32 - PAD as f32) / (tw - 1) as f32).clamp(0.0, 1.0);
+            let c = if part.eye { eye_colour(u, v) } else { Vec3::new(0.95, 0.94, 0.91) };
+            put_texel(atlas, side, rx - PAD + tx, ry - PAD + ty, c);
         }
     }
-    Built { prims, atlas, side, high }
 }
 
 fn png(rgba: &[u8], side: u32, high: u32) -> Vec<u8> {
@@ -2026,7 +2079,7 @@ pub fn skeleton(p: &Pose, tail_phase: f32) -> ([Mat4; JOINT_COUNT], [Vec3; 4]) {
 // ---------------------------------------------------------------------------
 // Behaviour: wander the room on the roam grid, rest, groom, sleep.
 
-use crate::roam::{Grid, Rect};
+use crate::roam::{Grid, Rect, forward, rand, range};
 
 /// Walking and trotting speeds (m/s).
 pub const WALK: f32 = 0.42;
@@ -2194,21 +2247,6 @@ pub fn stride_length(v: f32) -> f32 {
     // Faster than a walk the steps mostly get quicker, not longer.
     let walk = 0.155 + 0.33 * v.min(WALK);
     (walk + 0.19 * (v - WALK).max(0.0)).clamp(0.2, 0.42)
-}
-
-fn rand(rng: &mut u64) -> f32 {
-    *rng ^= *rng << 13;
-    *rng ^= *rng >> 7;
-    *rng ^= *rng << 17;
-    (*rng >> 40) as f32 / (1u64 << 24) as f32
-}
-
-fn range(rng: &mut u64, a: f32, b: f32) -> f32 {
-    a + (b - a) * rand(rng)
-}
-
-fn forward(yaw: f32) -> Vec2 {
-    Vec2::new(yaw.sin(), yaw.cos())
 }
 
 fn yaw_to(d: Vec2) -> f32 {

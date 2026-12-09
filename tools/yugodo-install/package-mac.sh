@@ -46,12 +46,20 @@ step() { echo "[package-mac] $*"; }
 [ "$(uname -s)" = Darwin ] || { echo "run this on macOS" >&2; exit 1; }
 
 if [ "$build" = 1 ]; then
-    step "cargo build --release --locked (prototype/yugodo)"
-    (cd "$viewer" && cargo build --release --locked --bin yugodo --bin yugodo-mcp)
+    # The release package: build.rs stamps the channel (src/build_info.rs);
+    # release = label "Yugodo vX.Y.Z 正式版", ports 4191-4206.
+    step "cargo build --profile dist --locked (prototype/yugodo), YUGODO_CHANNEL=release"
+    (cd "$viewer" && YUGODO_CHANNEL=release cargo build --profile dist --locked --bin yugodo --bin yugodo-mcp)
 fi
 for bin in yugodo yugodo-mcp; do
-    [ -x "$viewer/target/release/$bin" ] || { echo "missing $viewer/target/release/$bin; build first" >&2; exit 1; }
+    [ -x "$viewer/target/dist/$bin" ] || { echo "missing $viewer/target/dist/$bin; build first" >&2; exit 1; }
 done
+# Never ship a development or test build (also with --no-build).
+identity=$("$viewer/target/dist/yugodo-mcp" --identity)
+case "$identity" in
+    *'"channel":"release"'*) step "build: $identity" ;;
+    *) echo "target/dist/yugodo-mcp is not a release build ($identity); rebuild with YUGODO_CHANNEL=release" >&2; exit 1 ;;
+esac
 
 stage="$out_dir/stage"
 app="$stage/Yugodo Live.app"
@@ -67,8 +75,10 @@ copy_tracked() { # <repo path> <path under Resources>
         [ -n "$rel" ] || continue
         case "/$rel/" in */private/*) echo "refusing to package a private file: $rel" >&2; exit 1 ;; esac
         [ -f "$repo/$rel" ] || continue
-        # Not redistributable (see prototype/yugodo/scenes/SOURCES.md): Unsplash / IKEA textures, no licence file.
-        case "$rel" in prototype/yugodo/scenes/shapespark-example-room/*|prototype/yugodo/scenes/ipoly3d-concert-stage/*) continue ;; esac
+        # Left out of the package (kept in the dev repo for tests): the first two are not redistributable
+        # (see prototype/yugodo/scenes/SOURCES.md: Unsplash / IKEA textures, no licence file);
+        # hubs-surrounded-lake (7.5 MB) is left out to keep the download small.
+        case "$rel" in prototype/yugodo/scenes/shapespark-example-room/*|prototype/yugodo/scenes/ipoly3d-concert-stage/*|prototype/yugodo/scenes/hubs-surrounded-lake/*) continue ;; esac
         if [ "${from%/}" = "$from" ]; then dst="$res/$to"; else dst="$res/$to${rel#"$from"}"; fi
         mkdir -p "$(dirname "$dst")"
         cp "$repo/$rel" "$dst"
@@ -88,7 +98,7 @@ find "$viewer/features" -maxdepth 1 -type f \( -name '*.md' -o -name '*.json' \)
 cp -R "$repo/tools/yugodo-install/skill/." "$res/skill/"
 step "copied $count data files"
 
-cp "$viewer/target/release/yugodo" "$viewer/target/release/yugodo-mcp" "$app/Contents/MacOS/"
+cp "$viewer/target/dist/yugodo" "$viewer/target/dist/yugodo-mcp" "$app/Contents/MacOS/"
 ln -s ../Resources/models "$app/Contents/MacOS/models"
 
 commit="$(git -C "$repo" rev-parse --short HEAD)"

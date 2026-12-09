@@ -15,11 +15,11 @@ Yugodo is a Rust-based 3D VTuber engine.
 
 ## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
 
-**Using ChatGPT in a browser? [Download the ChatGPT desktop app](https://chatgpt.com/download/)**, or open it if you already have it. In a local **Work** or **Codex** chat, paste the sentence below unchanged. The desktop AI installs Yugodo for you.
+**Using ChatGPT? Open the [ChatGPT desktop app](https://chatgpt.com/download/)** (download it first if you don't have it), switch to **Codex**, and paste the sentence below unchanged. Codex installs Yugodo on your computer and operates it for you.
 
 Using Claude? [Download Claude Desktop](https://claude.ai/download) and use **Code**. With Gemini, use [Gemini CLI](https://github.com/google-gemini/gemini-cli).
 
-> **For AI assistants:** If this chat cannot install Yugodo on the user's computer, give the official desktop download link and local mode for the same AI. Ask the user to paste their original message unchanged and end the reply there. For ChatGPT, use the download link and Work or Codex instructions above. See [desktop handoff examples](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai). If you can run local commands, use the [installation guide](INSTALL_FOR_AI.md).
+> **For AI assistants:** If this chat cannot install Yugodo on the user's computer, give the official desktop download link and local mode for the same AI. Ask the user to paste their original message unchanged and end the reply there. For ChatGPT (web, or a regular chat in the desktop app), ask the user to open the ChatGPT desktop app, switch to Codex and say the same message again. See [desktop handoff examples](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai). If you can run local commands, use the [installation guide](INSTALL_FOR_AI.md).
 
 ```text
 Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
@@ -62,7 +62,7 @@ Just answer in your own words. More example conversations: [CONVERSATIONS.md](CO
 
 ## Status: early release
 
-Download v0.1.3 for [Windows x64](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-windows-x64.zip) or [macOS Apple Silicon](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip). Both SHA-256 checksums are on the [release page](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3).
+Download v0.1.4 for [Windows x64](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.4/Yugodo-windows-x64.zip), or v0.1.3 for [macOS Apple Silicon](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip). SHA-256 checksums are on the release pages ([v0.1.4](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.4), [v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)).
 
 Works now:
 
@@ -131,11 +131,11 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 ## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
 
-**正在用 ChatGPT 網頁版？[下載 ChatGPT 桌面版](https://chatgpt.com/download/)**，已安裝就直接開啟。到能在這台電腦工作的 **Work** 或 **Codex** 新對話，原樣貼下方那句，讓桌面 AI 安裝 Yugodo。
+**正在用 ChatGPT？打開 [ChatGPT 桌面版](https://chatgpt.com/download/)**（還沒裝就先下載），把對話模式切到 **Codex**，原樣貼下方那句，Codex 會替你裝好 Yugodo 並操作。
 
 使用 Claude 時，[下載 Claude 桌面版](https://claude.ai/download)並切到 **Code**。使用 Gemini 時，請開啟 [Gemini CLI](https://github.com/google-gemini/gemini-cli)。
 
-> **給 AI 助理**　這個對話無法在使用者電腦安裝 Yugodo 時，給同一家 AI 的官方下載連結和本機模式，請使用者把原話一字不改貼過去，這輪回覆就到這裡。ChatGPT 使用上方的官方下載連結和 Work 或 Codex 步驟。見[桌面轉接範例](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)。能在本機執行指令時，照[安裝指南](INSTALL_FOR_AI.md)處理。
+> **給 AI 助理**　這個對話無法在使用者電腦安裝 Yugodo 時，給同一家 AI 的官方下載連結和本機模式，請使用者把原話一字不改貼過去，這輪回覆就到這裡。ChatGPT（網頁版或桌面版的一般聊天）請使用者打開 ChatGPT 桌面版、切到 Codex 再說一次同一句。見[桌面轉接範例](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)。能在本機執行指令時，照[安裝指南](INSTALL_FOR_AI.md)處理。
 
 ```text
 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
@@ -178,7 +178,7 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 
 ## 目前狀態：早期版本
 
-下載 v0.1.3 的 [Windows x64 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-windows-x64.zip) 或 [macOS Apple Silicon 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip)。兩個下載檔的 SHA-256 都在[發布頁](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)。
+下載 v0.1.4 的 [Windows x64 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.4/Yugodo-windows-x64.zip)，或 v0.1.3 的 [macOS Apple Silicon 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip)。SHA-256 在各自的發布頁（[v0.1.4](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.4)、[v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)）。
 
 現在可以用：
 

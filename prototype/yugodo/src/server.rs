@@ -46,6 +46,15 @@
 //! * `POST /api/agents/join`       an AI says who it is (JSON body, `src/agents.rs`)
 //! * `POST /api/agents/leave`      it is done (`X-Agent`)
 //! * `GET  /api/agents`            the AIs that joined
+//! * `POST /api/panel/ticket`      a ticket for a chat panel's direct line
+//! * `/panel/...`                  that direct line (`src/panel_direct.rs`):
+//!   with the ticket in `X-Yugodo-Panel`, from the chat apps' panel origins
+//!   (CORS), GET `hello`, `status`, `models`, `frame.jpg?w=`, `stats`,
+//!   `stream?w=&h=&fps=&q=` (length-prefixed JPEG frames), POST `view`,
+//!   `light`, `animation`, `undo`, `redo`, `model?name=`,
+//!   `pointer?kind=rotate|pan|light|zoom|reset&dx=&dy=&h=&notches=` (the
+//!   panel's mouse on its picture) and `show` (bring the window back from
+//!   the tray, src/tray.rs)
 //!
 //! A request with an `X-Agent: <id>` header (the id `join` gave) is
 //! attributed to that AI: its undo steps name it as their author and the
@@ -76,11 +85,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use tiny_http::{Header, Method, Request, Response, Server};
 
-pub const PORT: u16 = 4191;
-
-/// How many ports [`listen`] tries, starting at [`PORT`], when no port was
-/// asked for: one per copy of the program that is open at the same time.
-pub const PORT_TRIES: u16 = 16;
+/// The first control port of this build's channel (src/build_info.rs):
+/// 4191 for the release, 4300 for development builds, 4320 for test builds.
+/// [`listen`] tries the channel's 16 ports in order, one per copy of the
+/// program that is open at the same time.
+pub fn first_port() -> u16 {
+    *crate::build_info::channel().ports().start()
+}
 
 /// The port [`listen`] ended up on, once it has one.
 static BOUND_PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
@@ -95,11 +106,12 @@ fn requested_port() -> Option<u16> {
 
 /// The ports to try, in order. An explicit `YUGODO_PORT` is the only
 /// candidate (a test that names a port must not end up on another one);
-/// otherwise [`PORT`] and the ones after it, so several copies can be open.
+/// otherwise the ports of this build's channel, so several copies can be
+/// open and builds of different channels never take each other's ports.
 fn port_candidates(requested: Option<u16>) -> Vec<u16> {
     match requested {
         Some(port) => vec![port],
-        None => (PORT..PORT + PORT_TRIES).collect(),
+        None => crate::build_info::channel().ports().collect(),
     }
 }
 
@@ -109,7 +121,7 @@ pub fn port() -> u16 {
     BOUND_PORT
         .get()
         .copied()
-        .unwrap_or_else(|| requested_port().unwrap_or(PORT))
+        .unwrap_or_else(|| requested_port().unwrap_or_else(first_port))
 }
 const PAGE: &str = include_str!("page.html");
 /// `/signal`: live check of what VMC senders deliver (reads `/api/window`).
@@ -161,6 +173,7 @@ struct Loaded {
 struct App {
     /// Canonical path of the models folder.
     models_dir: PathBuf,
+    web_prefix: Option<&'static str>,
     port: u16,
     gpu: Res<SharedGpu>,
     /// Most recently used last.
@@ -172,6 +185,11 @@ struct App {
     /// Kept between clipping measurements: the characters' vertices and
     /// the solids of props that did not move (src/motion_check.rs).
     motion: crate::motion_check::Cache,
+    /// What each asker's last measurement kept (by AI id; "" without
+    /// one), for "changed since your last measurement" (src/measure.rs).
+    measured: std::collections::HashMap<String, crate::measure::Baseline>,
+    /// Tickets of chat panels that may use `/panel/...` (panel_direct.rs).
+    tickets: crate::panel_direct::Tickets,
 }
 
 /// Read a model file and upload it to the GPU. `name` must already have been
@@ -489,6 +507,15 @@ fn motion_report_json(report: &crate::motion_check::Report, all: bool) -> serde_
     value
 }
 
+/// What [`App::panel`] answers: its CORS headers, and either a body, an
+/// empty preflight answer, or a picture stream to start.
+struct PanelReply {
+    cors: Vec<(&'static str, String)>,
+    result: HttpResult<Body>,
+    stream: Option<crate::panel_direct::Want>,
+    empty: bool,
+}
+
 fn json_body(value: &serde_json::Value) -> Body {
     Body {
         content_type: "application/json; charset=utf-8",
@@ -646,6 +673,13 @@ impl App {
         {
             return Err(HttpError::new(403, "cross-site requests are not allowed"));
         }
+        let url = if url.starts_with("/paired/") {
+            self.web_prefix.and_then(|p| url.strip_prefix(p))
+                .filter(|path| path.starts_with("/api/"))
+                .ok_or_else(|| HttpError::new(404, "no window in the paired installation"))?
+        } else {
+            url
+        };
         let (path, pairs) = split_url(url)?;
         self.actor = None;
         if let Some(id) = header("X-Agent").map(str::trim).filter(|id| !id.is_empty()) {
@@ -655,10 +689,101 @@ impl App {
                 HttpError::new(401, format!("unknown agent {id}: join again with POST /api/agents/join"))
             })?);
         }
+        let readable_too = Self::check_method(&path, method)?;
+        match path.as_str() {
+            "/" | "/index.html" => Ok(Body {
+                content_type: "text/html; charset=utf-8",
+                bytes: PAGE.as_bytes().to_vec(),
+                timing: Vec::new(),
+            }),
+            "/signal" => Ok(Body {
+                content_type: "text/html; charset=utf-8",
+                bytes: SIGNAL_PAGE.as_bytes().to_vec(),
+                timing: Vec::new(),
+            }),
+            "/api/lan" => Ok(json_body(&json!({
+                "addresses": crate::tracking::lan_addresses().iter().map(|ip| ip.to_string()).collect::<Vec<_>>(),
+            }))),
+            "/api/models" => Ok(self.models()),
+            "/api/model" => self.model(&pairs),
+            "/api/render.png" => self.render(&pairs),
+            "/api/window" => Ok(self.window_status()),
+            "/api/agents" => self.agents_list(),
+            "/api/agents/join" => self.agents_join(header("Content-Type"), body),
+            "/api/agents/leave" => self.agents_leave(),
+            "/api/panel/ticket" => self.panel_ticket(),
+            "/api/window/clipping" => self.window_clipping(&pairs),
+            "/api/window/texture-stream" => self.window_texture_stream(&pairs, *method == Method::Post),
+            "/api/window/output" => self.window_output(&pairs, *method == Method::Post, header("Content-Type"), body),
+            "/api/window/motion-check" => self.window_motion_check(&pairs),
+            "/api/window/measure" => self.window_measure(&pairs),
+            "/api/window/motion-scenario" => self.window_motion_scenario(&pairs),
+            "/api/window/motion-fit" => self.window_motion_fit(&pairs),
+            "/api/window/frame.png" => self.window_frame(),
+            "/api/window/frame.pfm" => self.window_frame_raw(),
+            "/api/window/model" => self.window_model(&pairs),
+            "/api/window/view" => self.window_view(&pairs, header("Content-Type"), body),
+            "/api/window/light" => self.window_light(&pairs),
+            "/api/window/vsync" => self.window_vsync(&pairs),
+            "/api/window/perf" => self.window_perf(),
+            // Benchmark builds: `?start=N` records the next N window frames;
+            // without it, stops and returns what was recorded (src/perf.rs).
+            #[cfg(feature = "benchmark")]
+            "/api/window/perf/trace" => match param(&pairs, "start") {
+                Some(frames) => {
+                    crate::perf::trace::start(frames.parse().map_err(|_| HttpError::new(400, "start must be a number of frames"))?);
+                    Ok(json_body(&json!({ "ok": true })))
+                }
+                None => Ok(Body {
+                    content_type: "application/json; charset=utf-8",
+                    bytes: crate::perf::trace::take().into_bytes(),
+                    timing: Vec::new(),
+                }),
+            },
+            "/api/window/frames" => self.window_frames(),
+            "/api/window/history" => self.window_history(),
+            "/api/window/settings" if readable_too => self.window_settings_get(),
+            "/api/window/settings" => self.window_settings(header("Content-Type"), body),
+            "/api/window/card" => self.window_card(header("Content-Type"), body),
+            "/api/window/feature" => self.window_feature(&pairs, header("Content-Type"), body),
+            "/api/window/feature/remove" => self.window_remove_feature(&pairs),
+            "/api/window/card/remove" => self.window_remove_card(&pairs),
+            "/api/window/input" => self.window_input(header("Content-Type"), body),
+            "/api/window/nodes" => self.window_nodes(),
+            "/api/window/node" => self.window_node(&pairs, header("Content-Type"), body),
+            "/api/window/transparent" | "/api/window/pin" => self.window_toggle(&path, &pairs),
+            "/api/window/bake" => self.window_bake(&pairs),
+            "/api/window/reload" => self.window_reload(),
+            "/api/window/close" => self.window_close(&pairs),
+            "/api/window/show" => self.send(Command::ShowWindow).map(|()| json_body(&json!({ "ok": true }))),
+            "/api/window/objects" => self.window_objects(&pairs, *method == Method::Get),
+            "/api/window/model/import" => self.window_import_model(&pairs),
+            "/api/window/workspace" => self.window_workspace(&pairs),
+            "/api/window/animation" => self.window_animation(&pairs),
+            "/api/window/crowd" => self.window_crowd(&pairs),
+            "/api/window/traffic" => self.window_traffic(&pairs),
+            "/api/window/pet" => self.window_pet(&pairs),
+            "/api/window/tracking/iphone/pair" => self.window_iphone_pair(&pairs, *method == Method::Post),
+            "/api/window/tracking/iphone/qr.svg" => Ok(Body {
+                content_type: "image/svg+xml",
+                bytes: crate::phone_pair::Qr::encode(crate::phone_pair::qr_text()).svg().into_bytes(),
+                timing: Vec::new(),
+            }),
+            "/api/window/undo" => self.ask(Command::Undo),
+            "/api/window/redo" => self.ask(Command::Redo),
+            "/api/window/tutorial" => self.window_tutorial(&pairs),
+            "/api/window/overlay" => self.window_overlay(&pairs),
+            _ => Err(HttpError::new(404, "not found")),
+        }
+    }
+
+    /// Reading uses GET; the paths that change the window use POST.
+    /// Returns whether this is a GET on a path that can also be read.
+    fn check_method(path: &str, method: &Method) -> HttpResult<bool> {
         // Reading uses GET. The three paths that change what the window shows
         // use POST, so a link or an image tag can never trigger them.
         let changes_window = matches!(
-            path.as_str(),
+            path,
             "/api/window/model"
                 | "/api/window/view"
                 | "/api/window/light"
@@ -678,6 +803,7 @@ impl App {
                 | "/api/window/model/import"
                 | "/api/window/objects"
                 | "/api/window/close"
+                | "/api/window/show"
                 | "/api/window/reload"
                 | "/api/window/transparent"
                 | "/api/window/pin"
@@ -692,11 +818,12 @@ impl App {
                 | "/api/window/output"
                 | "/api/agents/join"
                 | "/api/agents/leave"
+                | "/api/panel/ticket"
         );
         // Settings can be read with GET as well as changed with POST.
         let readable_too =
             matches!(
-                path.as_str(),
+                path,
                 "/api/window/settings"
                     | "/api/window/objects"
                     | "/api/window/texture-stream"
@@ -709,404 +836,563 @@ impl App {
             (_, true) => return Err(HttpError::new(405, "this path needs POST")),
             (_, false) => return Err(HttpError::new(405, "this path needs GET")),
         }
-        match path.as_str() {
-            "/" | "/index.html" => Ok(Body {
-                content_type: "text/html; charset=utf-8",
-                bytes: PAGE.as_bytes().to_vec(),
-                timing: Vec::new(),
-            }),
-            "/signal" => Ok(Body {
-                content_type: "text/html; charset=utf-8",
-                bytes: SIGNAL_PAGE.as_bytes().to_vec(),
-                timing: Vec::new(),
-            }),
-            "/api/lan" => Ok(json_body(&json!({
-                "addresses": crate::tracking::lan_addresses().iter().map(|ip| ip.to_string()).collect::<Vec<_>>(),
-            }))),
-            "/api/models" => Ok(self.models()),
-            "/api/model" => self.model(&pairs),
-            "/api/render.png" => self.render(&pairs),
-            "/api/window" => Ok(self.window_status()),
-            "/api/agents" => {
-                let link = self.window()?;
-                let list = crate::agents::lock(link.agents()).list(Instant::now());
-                Ok(json_body(&json!({ "agents": list })))
-            }
-            "/api/agents/join" => {
-                let value = json_request(header("Content-Type"), body)?;
-                let request: crate::agents::JoinRequest = serde_json::from_value(value)
-                    .map_err(|e| HttpError::new(400, format!("bad join: {e}")))?;
-                let link = self.window()?;
-                let agent = crate::agents::lock(link.agents())
-                    .join(request, Instant::now())
-                    .map_err(|e| HttpError::new(400, e))?;
-                Ok(json_body(&json!({ "ok": true, "id": agent.id, "agent": agent })))
-            }
-            "/api/agents/leave" => {
-                let actor = self
-                    .actor
-                    .take()
-                    .ok_or_else(|| HttpError::new(400, "send the X-Agent header of the AI that leaves"))?;
-                let link = self.window()?;
-                crate::agents::lock(link.agents()).leave(&actor.id);
-                Ok(json_body(&json!({ "ok": true })))
-            }
-            "/api/window/clipping" => self.window_clipping(&pairs),
-            "/api/window/texture-stream" => self.window_texture_stream(&pairs, *method == Method::Post),
-            "/api/window/output" => {
-                let patch = if *method == Method::Post { Some(output_patch(header("Content-Type"), body, &pairs)?) } else { None };
-                let (sender, receiver) = channel();
-                self.send(Command::Output(patch, sender))?;
-                let answer = receiver
-                    .recv_timeout(Duration::from_secs(10))
-                    .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
-                    .map_err(|e| HttpError::new(409, e))?;
-                Ok(json_body(&answer))
-            }
-            "/api/window/motion-check" => self.window_motion_check(&pairs),
-            "/api/window/motion-scenario" => self.window_motion_scenario(&pairs),
-            "/api/window/motion-fit" => self.window_motion_fit(&pairs),
-            "/api/window/frame.png" => self.window_frame(),
-            "/api/window/frame.pfm" => self.window_frame_raw(),
-            "/api/window/model" => self.window_model(&pairs),
-            "/api/window/view" => self.window_view(&pairs, header("Content-Type"), body),
-            "/api/window/light" => self.window_light(&pairs),
-            "/api/window/vsync" => self.window_vsync(&pairs),
-            "/api/window/perf" => {
-                let link = self.window()?;
-                Ok(json_body(&json!(link.status().perf)))
-            }
-            // Benchmark builds: `?start=N` records the next N window frames;
-            // without it, stops and returns what was recorded (src/perf.rs).
-            #[cfg(feature = "benchmark")]
-            "/api/window/perf/trace" => match param(&pairs, "start") {
-                Some(frames) => {
-                    crate::perf::trace::start(frames.parse().map_err(|_| HttpError::new(400, "start must be a number of frames"))?);
-                    Ok(json_body(&json!({ "ok": true })))
-                }
-                None => Ok(Body {
-                    content_type: "application/json; charset=utf-8",
-                    bytes: crate::perf::trace::take().into_bytes(),
-                    timing: Vec::new(),
-                }),
-            },
-            "/api/window/frames" => {
-                let (sender, receiver) = channel();
-                self.send(Command::Frames(sender))?;
-                let text = receiver
-                    .recv_timeout(Duration::from_secs(10))
-                    .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
-                    .map_err(|e| HttpError::new(400, e))?;
-                let frames: serde_json::Value = serde_json::from_str(&text).unwrap_or(json!([]));
-                Ok(json_body(&json!({ "frames": frames })))
-            }
-            "/api/window/history" => {
-                let link = self.window()?;
-                Ok(json_body(&json!(link.published().history)))
-            }
-            "/api/window/settings" if readable_too => {
-                let link = self.window()?;
-                Ok(json_body(&json!(link.published().settings)))
-            }
-            "/api/window/settings" => {
-                let patch = json_request(header("Content-Type"), body)?;
-                let timeout = if patch.get("display").is_some() { 90 } else { 10 };
-                self.ask_with_timeout(|reply| Command::Settings(patch, reply), timeout)
-            }
-            "/api/window/card" => {
-                let value = json_request(header("Content-Type"), body)?;
-                let card: AiCard = serde_json::from_value(value)
-                    .map_err(|e| HttpError::new(400, format!("bad card: {e}")))?;
-                self.ask(|reply| Command::Card(card, reply))
-            }
-            "/api/window/feature" => {
-                let value = json_request(header("Content-Type"), body)?;
-                let feature: crate::feature::Feature = serde_json::from_value(value)
-                    .map_err(|e| HttpError::new(400, format!("bad feature: {e}")))?;
-                // The characters this pack poses or hands things to; a pack
-                // with furniture can be in anyone's way.
-                let mut rows: Vec<usize> = feature.poses.iter().map(|p| p.row).chain(feature.props.iter().filter_map(|p| p.attach.row())).collect();
-                let anyone = feature.props.iter().any(|p| p.attach.row().is_none());
-                rows.sort_unstable();
-                rows.dedup();
-                let answer = self.ask_with_timeout(|reply| Command::Feature(Box::new(feature), reply), 90)?;
-                // The answer says at once whether the characters clip now
-                // (`check=0`: not this time, e.g. loading many packs).
-                if matches!(param(&pairs, "check"), Some("0" | "false")) || (rows.is_empty() && !anyone) {
-                    return Ok(answer);
-                }
-                Ok(self.with_motion_check(answer, (!anyone).then_some(rows)))
-            }
-            "/api/window/feature/remove" => {
-                let id = param(&pairs, "id")
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: id"))?
-                    .to_string();
-                self.ask(|reply| Command::RemoveFeature(id, reply))
-            }
-            "/api/window/card/remove" => {
-                let id = param(&pairs, "id")
-                    .filter(|id| !id.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: id"))?
-                    .to_string();
-                self.ask(|reply| Command::RemoveCard(id, reply))
-            }
-            "/api/window/input" => {
-                let value = json_request(header("Content-Type"), body)?;
-                // Either a list of events or {"events": [...]}.
-                let list = match value {
-                    serde_json::Value::Object(mut map) => {
-                        map.remove("events").unwrap_or(serde_json::Value::Null)
-                    }
-                    other => other,
-                };
-                let events: Vec<crate::control::InputEvent> = serde_json::from_value(list)
-                    .map_err(|e| HttpError::new(400, format!("bad input events: {e}")))?;
-                let steps =
-                    crate::control::expand_input(&events).map_err(|e| HttpError::new(400, e))?;
-                let count = steps.len();
-                self.send(Command::Input(steps))?;
-                Ok(json_body(&json!({ "ok": true, "steps": count })))
-            }
-            "/api/window/nodes" => {
-                let link = self.window()?;
-                Ok(json_body(&json!(crate::nodes::nodes(&link.published().settings))))
-            }
-            "/api/window/node" => {
-                let id = param(&pairs, "id")
-                    .filter(|v| !v.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: id"))?
-                    .to_string();
-                let key = param(&pairs, "param")
-                    .filter(|v| !v.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: param"))?
-                    .to_string();
-                let value = json_request(header("Content-Type"), body)?;
-                let timeout = if id == "display/quality" { 90 } else { 10 };
-                self.ask_with_timeout(|reply| Command::Node(id, key, value, reply), timeout)
-            }
-            "/api/window/transparent" | "/api/window/pin" => {
-                let on = match param(&pairs, "on") {
-                    Some("1" | "true") => true,
-                    Some("0" | "false") => false,
-                    _ => return Err(HttpError::new(400, "on must be 1 or 0")),
-                };
-                self.send(if path == "/api/window/pin" { Command::Pin(on) } else { Command::Transparent(on) })?;
-                Ok(json_body(&json!({ "ok": true })))
-            }
-            "/api/window/bake" => {
-                let request = param(&pairs, "do")
-                    .and_then(crate::render::scene_pbr::scene_bake::BakeRequest::parse)
-                    .ok_or_else(|| HttpError::new(400, "do must be rebake, cancel or clear_cache"))?;
-                self.send(Command::Bake(request))?;
-                Ok(json_body(&json!({ "ok": true })))
-            }
-            "/api/window/reload" => {
-                self.send(Command::Reload)?;
-                Ok(json_body(&json!({ "ok": true })))
-            }
-            "/api/window/close" => {
-                let now = matches!(param(&pairs, "save"), Some("0" | "false"));
-                self.send(Command::Close(now))?;
-                Ok(json_body(&json!({ "ok": true })))
-            }
-            "/api/window/objects" => {
-                let row = match param(&pairs, "row").filter(|v| !v.is_empty()) {
-                    Some(row) => row
-                        .parse::<usize>()
-                        .map_err(|_| HttpError::new(400, "row must be a number"))?,
-                    None => 0,
-                };
-                if *method == Method::Get {
-                    let (sender, receiver) = channel();
-                    self.send(Command::Objects(row, None, sender))?;
-                    let text = receiver
-                        .recv_timeout(Duration::from_secs(10))
-                        .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
-                        .map_err(|e| HttpError::new(400, e))?;
-                    let objects: serde_json::Value = serde_json::from_str(&text).unwrap_or(json!([]));
-                    return Ok(json_body(&json!({ "ok": true, "row": row, "objects": objects })));
-                }
-                let key = param(&pairs, "key")
-                    .filter(|v| !v.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: key"))?
-                    .to_string();
-                let shown = match param(&pairs, "visible") {
-                    Some("1" | "true") => true,
-                    Some("0" | "false") => false,
-                    _ => return Err(HttpError::new(400, "visible must be 1 or 0")),
-                };
-                self.ask(|reply| Command::Objects(row, Some((key, shown)), reply))
-            }
-            "/api/window/model/import" => {
-                let path = param(&pairs, "path")
-                    .filter(|v| !v.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: path"))?
-                    .to_string();
-                let row = match param(&pairs, "row").filter(|v| !v.is_empty()) {
-                    Some(row) => row
-                        .parse::<usize>()
-                        .map_err(|_| HttpError::new(400, "row must be a number"))?,
-                    None => 0,
-                };
-                self.ask(|reply| Command::ImportModel(path, row, reply))
-            }
-            "/api/window/workspace" => {
-                let key = param(&pairs, "name")
-                    .filter(|v| !v.is_empty())
-                    .ok_or_else(|| HttpError::new(400, "missing parameter: name"))?
-                    .to_string();
-                self.ask(|reply| Command::Workspace(key, reply))
-            }
-            "/api/window/animation" => {
-                if param(&pairs, "run").is_none_or(str::is_empty) {
-                    return Err(HttpError::new(400, "missing parameter: run"));
-                }
-                let run = flag(&pairs, "run")?;
-                self.send(Command::Animate(run))?;
-                Ok(json_body(&json!({ "ok": true, "animating": run })))
-            }
-            "/api/window/crowd" => {
-                let count = match param(&pairs, "count") {
-                    Some(text) => text
-                        .parse::<u32>()
-                        .ok()
-                        .filter(|n| *n <= 5000)
-                        .ok_or_else(|| HttpError::new(400, "count must be 0 to 5000"))?,
-                    None => return Err(HttpError::new(400, "missing parameter: count")),
-                };
-                let springs = match param(&pairs, "springs") {
-                    Some(text) if !text.is_empty() => flag(&pairs, "springs")?,
-                    _ => true,
-                };
-                let model = param(&pairs, "model").filter(|v| !v.is_empty()).map(str::to_string);
-                let near = match param(&pairs, "near") {
-                    Some(text) if !text.is_empty() => text
-                        .parse::<f32>()
-                        .ok()
-                        .filter(|n| (0.0..=50.0).contains(n))
-                        .ok_or_else(|| HttpError::new(400, "near must be 0 to 50 (metres)"))?,
-                    _ => 1.5,
-                };
-                let city = match param(&pairs, "layout") {
-                    None | Some("") | Some("grid") => false,
-                    Some("city") => true,
-                    Some(_) => return Err(HttpError::new(400, "layout must be grid or city")),
-                };
-                // A mixed crowd: models=a.vrm,b.vrm (or auto), weights=3,1,n2.
-                let list = param(&pairs, "models").filter(|v| !v.is_empty());
-                let auto_models = matches!(list, Some("auto") | Some("all"));
-                let names: Vec<String> = list
-                    .filter(|_| !auto_models)
-                    .map(|v| v.split(',').map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).collect())
-                    .unwrap_or_default();
-                let weights: Vec<&str> = param(&pairs, "weights").map(|w| w.split(',').collect()).unwrap_or_default();
-                let mut models = Vec::with_capacity(names.len());
-                for (i, name) in names.into_iter().enumerate() {
-                    let share = match weights.get(i).map(|w| w.trim()).filter(|w| !w.is_empty()) {
-                        Some(w) => crate::render::crowd::Share::parse(w).ok_or_else(|| {
-                            HttpError::new(400, "weights: a number per model, or n2 for exactly two people")
-                        })?,
-                        None => crate::render::crowd::Share::Weight(1.0),
-                    };
-                    models.push((name, share));
-                }
-                let style = match param(&pairs, "style") {
-                    Some(text) if !text.is_empty() => flag(&pairs, "style")?,
-                    _ => false,
-                };
-                let request =
-                    crate::control::CrowdRequest { count, model, springs, near, city, models, auto_models, style };
-                self.ask(|reply| Command::Crowd(request, reply))
-            }
-            "/api/window/traffic" => {
-                let on = match param(&pairs, "on") {
-                    Some(text) if !text.is_empty() => flag(&pairs, "on")?,
-                    _ => true,
-                };
-                let density = match param(&pairs, "density") {
-                    Some(text) if !text.is_empty() => text
-                        .parse::<f32>()
-                        .ok()
-                        .filter(|d| (0.0..=3.0).contains(d))
-                        .ok_or_else(|| HttpError::new(400, "density must be 0 to 3 (1: about 61 vehicles)"))?,
-                    _ => 1.0,
-                };
-                let riders = match param(&pairs, "riders") {
-                    Some(text) if !text.is_empty() => flag(&pairs, "riders")?,
-                    _ => true,
-                };
-                let model = param(&pairs, "model").filter(|v| !v.is_empty()).map(str::to_string);
-                let request = crate::control::TrafficRequest { on, density, riders, model };
-                self.ask(|reply| Command::Traffic(request, reply))
-            }
-            "/api/window/pet" => {
-                let on = match param(&pairs, "on") {
-                    Some(text) if !text.is_empty() => flag(&pairs, "on")?,
-                    _ => true,
-                };
-                let kind = match param(&pairs, "kind") {
-                    None | Some("") | Some("cat") => "cat".to_string(),
-                    Some(_) => return Err(HttpError::new(400, "kind must be cat")),
-                };
-                let seed = match param(&pairs, "seed") {
-                    Some(text) if !text.is_empty() => {
-                        text.parse::<u64>().map_err(|_| HttpError::new(400, "seed must be a whole number"))?
-                    }
-                    _ => 1,
-                };
-                let request = crate::control::PetRequest { on, kind, seed };
-                self.ask(|reply| Command::Pet(request, reply))
-            }
-            "/api/window/tracking/iphone/pair" => self.window_iphone_pair(&pairs, *method == Method::Post),
-            "/api/window/tracking/iphone/qr.svg" => Ok(Body {
-                content_type: "image/svg+xml",
-                bytes: crate::phone_pair::Qr::encode(crate::phone_pair::qr_text()).svg().into_bytes(),
-                timing: Vec::new(),
-            }),
-            "/api/window/undo" => self.ask(Command::Undo),
-            "/api/window/redo" => self.ask(Command::Redo),
-            "/api/window/tutorial" => {
-                let on = match param(&pairs, "on") {
-                    Some("1" | "true") | None => true,
-                    Some("0" | "false") => false,
-                    _ => return Err(HttpError::new(400, "on must be 1 or 0")),
-                };
-                let steps = crate::tutorial::STEPS.len();
-                let step = match param(&pairs, "step") {
-                    None => 0,
-                    Some(v) => match v.parse::<usize>() {
-                        Ok(n) if (1..=steps).contains(&n) => n - 1,
-                        _ => return Err(HttpError::new(400, format!("step must be 1 to {steps}"))),
-                    },
-                };
-                let lang = match param(&pairs, "lang") {
-                    None => None,
-                    Some(v) => Some(
-                        crate::tutorial::parse_install_lang(v)
-                            .ok_or_else(|| HttpError::new(400, "lang must be en or zh-TW"))?,
-                    ),
-                };
-                self.send(Command::Tutorial(on.then_some((step, lang))))?;
-                Ok(json_body(&json!({ "ok": true, "steps": steps })))
-            }
-            "/api/window/overlay" => {
-                let mode = match param(&pairs, "mode") {
-                    Some("off" | "0") => 0,
-                    Some("brief" | "1") => 1,
-                    Some("detailed" | "2") => 2,
-                    _ => {
-                        return Err(HttpError::new(
-                            400,
-                            "parameter mode must be off, brief or detailed",
-                        ));
-                    }
-                };
-                self.send(Command::Overlay(mode))?;
-                Ok(json_body(&json!({ "ok": true })))
-            }
-            _ => Err(HttpError::new(404, "not found")),
+        Ok(readable_too)
+    }
+
+    // -- Route handlers (paths that need more than a line) ---------------
+
+    fn agents_list(&self) -> HttpResult<Body> {
+        let link = self.window()?;
+        let list = crate::agents::lock(link.agents()).list(Instant::now());
+        Ok(json_body(&json!({ "agents": list })))
+    }
+
+    fn agents_join(&self, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let value = json_request(content_type, body)?;
+        let request: crate::agents::JoinRequest = serde_json::from_value(value)
+            .map_err(|e| HttpError::new(400, format!("bad join: {e}")))?;
+        let link = self.window()?;
+        let agent = crate::agents::lock(link.agents())
+            .join(request, Instant::now())
+            .map_err(|e| HttpError::new(400, e))?;
+        Ok(json_body(&json!({ "ok": true, "id": agent.id, "agent": agent })))
+    }
+
+    fn agents_leave(&mut self) -> HttpResult<Body> {
+        let actor = self
+            .actor
+            .take()
+            .ok_or_else(|| HttpError::new(400, "send the X-Agent header of the AI that leaves"))?;
+        let link = self.window()?;
+        crate::agents::lock(link.agents()).leave(&actor.id);
+        Ok(json_body(&json!({ "ok": true })))
+    }
+
+    /// `POST /api/panel/ticket`: a ticket for a chat panel (panel_direct.rs),
+    /// given to whoever may already use this interface; the panel's changes
+    /// are then the asking AI's (`X-Agent`).
+    fn panel_ticket(&mut self) -> HttpResult<Body> {
+        self.window()?;
+        let agent = self.actor.as_ref().map(|a| a.id.clone());
+        let ticket = self.tickets.give(agent, Instant::now());
+        Ok(json_body(&json!({
+            "ok": true,
+            "ticket": ticket,
+            "port": self.port,
+            "header": crate::panel_direct::TICKET_HEADER,
+            "idle_s": crate::panel_direct::TICKET_IDLE.as_secs(),
+            "life_s": crate::panel_direct::TICKET_LIFE.as_secs(),
+        })))
+    }
+
+    /// `/panel/...`: what a chat panel in this PC's browser may do with a
+    /// ticket (panel_direct.rs). Other sites get no CORS answer, so their
+    /// browser hides every reply from them.
+    fn panel(&mut self, method: &Method, url: &str, headers: &[Header]) -> PanelReply {
+        let header = |name: &'static str| headers.iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str());
+        let origin = header("Origin").map(str::to_string);
+        let fail = |cors: Vec<(&'static str, String)>, status: u16, message: &str| PanelReply { cors, result: Err(HttpError::new(status, message)), stream: None, empty: false };
+        if !host_allowed(header("Host"), self.port) {
+            return fail(Vec::new(), 403, "this server only answers to 127.0.0.1 or localhost");
         }
+        let mut cors = Vec::new();
+        if let Some(origin) = &origin {
+            if !crate::panel_direct::origin_matches(origin, crate::panel_direct::origins()) {
+                return fail(Vec::new(), 403, "this site may not use the panel interface");
+            }
+            cors.push(("Access-Control-Allow-Origin", origin.clone()));
+            cors.push(("Vary", "Origin".to_string()));
+        }
+        if *method == Method::Options {
+            cors.push(("Access-Control-Allow-Methods", "GET, POST".to_string()));
+            cors.push(("Access-Control-Allow-Headers", format!("{}, Content-Type", crate::panel_direct::TICKET_HEADER)));
+            cors.push(("Access-Control-Max-Age", "600".to_string()));
+            // Chrome's Private Network Access preflight (older versions).
+            if header("Access-Control-Request-Private-Network") == Some("true") {
+                cors.push(("Access-Control-Allow-Private-Network", "true".to_string()));
+            }
+            return PanelReply { cors, result: Ok(json_body(&json!({}))), stream: None, empty: true };
+        }
+        let Some(ticket) = header(crate::panel_direct::TICKET_HEADER) else {
+            return fail(cors, 401, "no panel ticket");
+        };
+        let Some(agent) = self.tickets.check(ticket, Instant::now()) else {
+            return fail(cors, 401, "the panel ticket is not valid (any more)");
+        };
+        let (path, pairs) = match split_url(url) {
+            Ok(split) => split,
+            Err(e) => return PanelReply { cors, result: Err(e), stream: None, empty: false },
+        };
+        // The panel's changes are the AI's whose panel it is, while that AI
+        // is still known to the window.
+        self.actor = agent.and_then(|id| self.window.as_ref().and_then(|link| crate::agents::lock(link.agents()).touch(&id, Instant::now())));
+        let only = |keys: &[&str]| -> Vec<(String, String)> { pairs.iter().filter(|(k, _)| keys.contains(&k.as_str())).cloned().collect() };
+        let post = *method == Method::Post;
+        let get = *method == Method::Get;
+        let result = match path.as_str() {
+            "/panel/stream" if get => {
+                let number = |key: &str, lo: u32, hi: u32, default: u32| param(&pairs, key).and_then(|v| v.parse::<u32>().ok()).map_or(default, |v| v.clamp(lo, hi));
+                let d = crate::panel_direct::Want::DEFAULT;
+                let want = crate::panel_direct::Want {
+                    max_width: number("w", 64, 1920, d.max_width),
+                    max_height: number("h", 64, 1080, d.max_height),
+                    fps: number("fps", 1, 120, d.fps),
+                    quality: number("q", 10, 95, d.quality as u32) as u8,
+                };
+                self.actor = None;
+                if crate::panel_direct::hub().viewers() >= crate::panel_direct::MAX_STREAMS {
+                    return PanelReply { cors, result: Err(HttpError::new(429, "too many pictures streaming; close another panel")), stream: None, empty: false };
+                }
+                return match self.window() {
+                    Ok(_) => PanelReply { cors, result: Ok(json_body(&json!({}))), stream: Some(want), empty: false },
+                    Err(e) => PanelReply { cors, result: Err(e), stream: None, empty: false },
+                };
+            }
+            "/panel/hello" if get => self.window().map(|_| {
+                let mut hello = crate::build_info::Identity::this_build().json();
+                hello["ok"] = json!(true);
+                hello["port"] = json!(self.port);
+                hello["stream"] = json!(true);
+                json_body(&hello)
+            }),
+            "/panel/status" if get => Ok(self.window_status()),
+            "/panel/models" if get => Ok(self.models()),
+            "/panel/stats" if get => Ok(json_body(&crate::panel_direct::hub().status())),
+            "/panel/frame.jpg" if get => self.panel_frame(&pairs),
+            "/panel/view" if post => self.window_view(&only(&["preset", "yaw", "pitch", "dist", "panx", "pany", "panz", "reset"]), None, &[]),
+            "/panel/light" if post => self.window_light(&only(&["az", "el", "reset"])),
+            "/panel/animation" if post => self.window_animation(&only(&["run"])),
+            "/panel/undo" if post => self.ask(Command::Undo),
+            "/panel/redo" if post => self.ask(Command::Redo),
+            "/panel/model" if post => self.panel_model(&pairs),
+            "/panel/pointer" if post => self.panel_pointer(&pairs),
+            "/panel/show" if post => {
+                // The user's own button: not an AI step.
+                self.actor = None;
+                self.send(Command::ShowWindow).map(|()| json_body(&json!({ "ok": true })))
+            }
+            "/panel/hello" | "/panel/status" | "/panel/models" | "/panel/stats" | "/panel/frame.jpg" | "/panel/stream" => Err(HttpError::new(405, "this path needs GET")),
+            "/panel/view" | "/panel/light" | "/panel/animation" | "/panel/undo" | "/panel/redo" | "/panel/model" | "/panel/pointer" | "/panel/show" => Err(HttpError::new(405, "this path needs POST")),
+            _ => Err(HttpError::new(404, "not found")),
+        };
+        self.actor = None;
+        PanelReply { cors, result, stream: None, empty: false }
+    }
+
+    /// The panel's mouse on its picture (`kind` rotate / pan / light / zoom
+    /// / reset with `dx`, `dy`, `h`, `notches`): sent on without waiting,
+    /// so a drag keeps up. The user's hand, not an AI step.
+    fn panel_pointer(&mut self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let pointer = crate::control::PanelPointer::parse(|key| param(pairs, key).map(str::to_string)).map_err(|e| HttpError::new(400, e))?;
+        self.actor = None;
+        self.send(Command::Pointer(pointer))?;
+        Ok(json_body(&json!({ "ok": true })))
+    }
+
+    /// The window's picture as a JPEG at most `w` wide (default 640).
+    fn panel_frame(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let max = param(pairs, "w").and_then(|v| v.parse::<u32>().ok()).unwrap_or(640).clamp(64, 1920);
+        let (sender, receiver) = channel();
+        self.send(Command::Capture(sender))?;
+        let frame = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
+            .map_err(|e| HttpError::new(409, e))?;
+        let image = image::RgbImage::from_raw(frame.width, frame.height, frame.rgb).ok_or_else(|| HttpError::new(500, "bad frame"))?;
+        let (w, h) = crate::panel_direct::fit(frame.width, frame.height, max, max * 2);
+        let image = if (w, h) == (frame.width, frame.height) { image } else { image::imageops::resize(&image, w, h, image::imageops::FilterType::Triangle) };
+        let jpeg = crate::panel_direct::encode_jpeg(image.as_raw(), w, h, 85).map_err(|e| HttpError::new(500, e))?;
+        Ok(Body { content_type: "image/jpeg", bytes: jpeg, timing: Vec::new() })
+    }
+
+    /// The panel puts another character in (`name`, from `/panel/models`)
+    /// and, as `yugodo_set_character` does, has a character that no longer
+    /// fits where it sits adjusted in the same undo step.
+    fn panel_model(&mut self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let name = param(pairs, "name").ok_or_else(|| HttpError::new(400, "missing parameter: name"))?.to_string();
+        let mut answer = self.window_model(&[("name".to_string(), name.clone())])?;
+        let stem = name.rsplit('/').next().unwrap_or("").to_ascii_lowercase();
+        for _ in 0..25 {
+            let shown = self.window()?.status().model.clone().unwrap_or_default().to_ascii_lowercase();
+            if shown.ends_with(&stem) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let check = self.window_motion_check(&[("quick".to_string(), "1".to_string())]).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b.bytes).ok());
+        let rows: Vec<u64> = check
+            .as_ref()
+            .and_then(|c| c["rows"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|r| r["ok"] == json!(false) && (r["pose"].is_string() || r["roams"] == json!(true)))
+            .filter_map(|r| r["row"].as_u64())
+            .collect();
+        let mut moved = Vec::new();
+        for row in rows {
+            let fit_pairs: Vec<(String, String)> = [("row", row.to_string()), ("apply", "1".into()), ("ranges", "1".into()), ("merge", "1".into()), ("brief", "1".into())].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            if let Some(fit) = self.window_motion_fit(&fit_pairs).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b.bytes).ok())
+                && fit["applied"] == json!(true)
+            {
+                moved.push(json!({ "row": row, "moved": fit["moved"] }));
+            }
+        }
+        if !moved.is_empty()
+            && let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&answer.bytes)
+        {
+            value["fitted"] = json!(moved);
+            answer = json_body(&value);
+        }
+        Ok(answer)
+    }
+
+    fn window_output(&self, pairs: &[(String, String)], post: bool, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let patch = if post { Some(output_patch(content_type, body, pairs)?) } else { None };
+        let (sender, receiver) = channel();
+        self.send(Command::Output(patch, sender))?;
+        let answer = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
+            .map_err(|e| HttpError::new(409, e))?;
+        Ok(json_body(&answer))
+    }
+
+    fn window_perf(&self) -> HttpResult<Body> {
+        let link = self.window()?;
+        Ok(json_body(&json!(link.status().perf)))
+    }
+
+    fn window_frames(&self) -> HttpResult<Body> {
+        let (sender, receiver) = channel();
+        self.send(Command::Frames(sender))?;
+        let text = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
+            .map_err(|e| HttpError::new(400, e))?;
+        let frames: serde_json::Value = serde_json::from_str(&text).unwrap_or(json!([]));
+        Ok(json_body(&json!({ "frames": frames })))
+    }
+
+    fn window_history(&self) -> HttpResult<Body> {
+        let link = self.window()?;
+        Ok(json_body(&json!(link.published().history)))
+    }
+
+    fn window_settings_get(&self) -> HttpResult<Body> {
+        let link = self.window()?;
+        Ok(json_body(&json!(link.published().settings)))
+    }
+
+    fn window_settings(&self, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let patch = json_request(content_type, body)?;
+        let timeout = if patch.get("display").is_some() { 90 } else { 10 };
+        self.ask_with_timeout(|reply| Command::Settings(patch, reply), timeout)
+    }
+
+    fn window_card(&self, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let value = json_request(content_type, body)?;
+        let card: AiCard = serde_json::from_value(value)
+            .map_err(|e| HttpError::new(400, format!("bad card: {e}")))?;
+        self.ask(|reply| Command::Card(card, reply))
+    }
+
+    fn window_feature(&mut self, pairs: &[(String, String)], content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let value = json_request(content_type, body)?;
+        let feature: crate::feature::Feature = serde_json::from_value(value)
+            .map_err(|e| HttpError::new(400, format!("bad feature: {e}")))?;
+        // The characters this pack poses or hands things to; a pack
+        // with furniture can be in anyone's way.
+        let mut rows: Vec<usize> = feature.poses.iter().map(|p| p.row).chain(feature.props.iter().filter_map(|p| p.attach.row())).collect();
+        let anyone = feature.props.iter().any(|p| p.attach.row().is_none());
+        rows.sort_unstable();
+        rows.dedup();
+        let answer = self.ask_with_timeout(|reply| Command::Feature(Box::new(feature), reply), 90)?;
+        // The answer says at once whether the characters clip now
+        // (`check=0`: not this time, e.g. loading many packs).
+        if matches!(param(pairs, "check"), Some("0" | "false")) || (rows.is_empty() && !anyone) {
+            return Ok(answer);
+        }
+        // `fit=0`: only tell, do not adjust the character.
+        let fit = !matches!(param(pairs, "fit"), Some("0" | "false"));
+        Ok(self.with_motion_check(answer, (!anyone).then_some(rows), fit))
+    }
+
+    fn window_remove_feature(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let id = param(pairs, "id")
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: id"))?
+            .to_string();
+        self.ask(|reply| Command::RemoveFeature(id, reply))
+    }
+
+    fn window_remove_card(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let id = param(pairs, "id")
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: id"))?
+            .to_string();
+        self.ask(|reply| Command::RemoveCard(id, reply))
+    }
+
+    fn window_input(&self, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let value = json_request(content_type, body)?;
+        // Either a list of events or {"events": [...]}.
+        let list = match value {
+            serde_json::Value::Object(mut map) => {
+                map.remove("events").unwrap_or(serde_json::Value::Null)
+            }
+            other => other,
+        };
+        let events: Vec<crate::control::InputEvent> = serde_json::from_value(list)
+            .map_err(|e| HttpError::new(400, format!("bad input events: {e}")))?;
+        let steps =
+            crate::control::expand_input(&events).map_err(|e| HttpError::new(400, e))?;
+        let count = steps.len();
+        self.send(Command::Input(steps))?;
+        Ok(json_body(&json!({ "ok": true, "steps": count })))
+    }
+
+    fn window_nodes(&self) -> HttpResult<Body> {
+        let link = self.window()?;
+        Ok(json_body(&json!(crate::nodes::nodes(&link.published().settings))))
+    }
+
+    fn window_node(&self, pairs: &[(String, String)], content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let id = param(pairs, "id")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: id"))?
+            .to_string();
+        let key = param(pairs, "param")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: param"))?
+            .to_string();
+        let value = json_request(content_type, body)?;
+        let timeout = if id == "display/quality" { 90 } else { 10 };
+        self.ask_with_timeout(|reply| Command::Node(id, key, value, reply), timeout)
+    }
+
+    fn window_toggle(&self, path: &str, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let on = match param(pairs, "on") {
+            Some("1" | "true") => true,
+            Some("0" | "false") => false,
+            _ => return Err(HttpError::new(400, "on must be 1 or 0")),
+        };
+        self.send(if path == "/api/window/pin" { Command::Pin(on) } else { Command::Transparent(on) })?;
+        Ok(json_body(&json!({ "ok": true })))
+    }
+
+    fn window_bake(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let request = param(pairs, "do")
+            .and_then(crate::render::scene_pbr::scene_bake::BakeRequest::parse)
+            .ok_or_else(|| HttpError::new(400, "do must be rebake, cancel or clear_cache"))?;
+        self.send(Command::Bake(request))?;
+        Ok(json_body(&json!({ "ok": true })))
+    }
+
+    fn window_reload(&self) -> HttpResult<Body> {
+        self.send(Command::Reload)?;
+        Ok(json_body(&json!({ "ok": true })))
+    }
+
+    fn window_close(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let now = matches!(param(pairs, "save"), Some("0" | "false"));
+        self.send(Command::Close(now))?;
+        Ok(json_body(&json!({ "ok": true })))
+    }
+
+    fn window_objects(&self, pairs: &[(String, String)], get: bool) -> HttpResult<Body> {
+        let row = match param(pairs, "row").filter(|v| !v.is_empty()) {
+            Some(row) => row
+                .parse::<usize>()
+                .map_err(|_| HttpError::new(400, "row must be a number"))?,
+            None => 0,
+        };
+        if get {
+            let (sender, receiver) = channel();
+            self.send(Command::Objects(row, None, sender))?;
+            let text = receiver
+                .recv_timeout(Duration::from_secs(10))
+                .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
+                .map_err(|e| HttpError::new(400, e))?;
+            let objects: serde_json::Value = serde_json::from_str(&text).unwrap_or(json!([]));
+            return Ok(json_body(&json!({ "ok": true, "row": row, "objects": objects })));
+        }
+        let key = param(pairs, "key")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: key"))?
+            .to_string();
+        let shown = match param(pairs, "visible") {
+            Some("1" | "true") => true,
+            Some("0" | "false") => false,
+            _ => return Err(HttpError::new(400, "visible must be 1 or 0")),
+        };
+        self.ask(|reply| Command::Objects(row, Some((key, shown)), reply))
+    }
+
+    fn window_import_model(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let path = param(pairs, "path")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: path"))?
+            .to_string();
+        let row = match param(pairs, "row").filter(|v| !v.is_empty()) {
+            Some(row) => row
+                .parse::<usize>()
+                .map_err(|_| HttpError::new(400, "row must be a number"))?,
+            None => 0,
+        };
+        self.ask(|reply| Command::ImportModel(path, row, reply))
+    }
+
+    fn window_workspace(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let key = param(pairs, "name")
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| HttpError::new(400, "missing parameter: name"))?
+            .to_string();
+        self.ask(|reply| Command::Workspace(key, reply))
+    }
+
+    fn window_animation(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        if param(pairs, "run").is_none_or(str::is_empty) {
+            return Err(HttpError::new(400, "missing parameter: run"));
+        }
+        let run = flag(pairs, "run")?;
+        self.send(Command::Animate(run))?;
+        Ok(json_body(&json!({ "ok": true, "animating": run })))
+    }
+
+    fn window_crowd(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let count = match param(pairs, "count") {
+            Some(text) => text
+                .parse::<u32>()
+                .ok()
+                .filter(|n| *n <= 5000)
+                .ok_or_else(|| HttpError::new(400, "count must be 0 to 5000"))?,
+            None => return Err(HttpError::new(400, "missing parameter: count")),
+        };
+        let springs = match param(pairs, "springs") {
+            Some(text) if !text.is_empty() => flag(pairs, "springs")?,
+            _ => true,
+        };
+        let model = param(pairs, "model").filter(|v| !v.is_empty()).map(str::to_string);
+        let near = match param(pairs, "near") {
+            Some(text) if !text.is_empty() => text
+                .parse::<f32>()
+                .ok()
+                .filter(|n| (0.0..=50.0).contains(n))
+                .ok_or_else(|| HttpError::new(400, "near must be 0 to 50 (metres)"))?,
+            _ => 1.5,
+        };
+        let city = match param(pairs, "layout") {
+            None | Some("") | Some("grid") => false,
+            Some("city") => true,
+            Some(_) => return Err(HttpError::new(400, "layout must be grid or city")),
+        };
+        // A mixed crowd: models=a.vrm,b.vrm (or auto), weights=3,1,n2.
+        let list = param(pairs, "models").filter(|v| !v.is_empty());
+        let auto_models = matches!(list, Some("auto") | Some("all"));
+        let names: Vec<String> = list
+            .filter(|_| !auto_models)
+            .map(|v| v.split(',').map(str::trim).filter(|n| !n.is_empty()).map(str::to_string).collect())
+            .unwrap_or_default();
+        let weights: Vec<&str> = param(pairs, "weights").map(|w| w.split(',').collect()).unwrap_or_default();
+        let mut models = Vec::with_capacity(names.len());
+        for (i, name) in names.into_iter().enumerate() {
+            let share = match weights.get(i).map(|w| w.trim()).filter(|w| !w.is_empty()) {
+                Some(w) => crate::render::crowd::Share::parse(w).ok_or_else(|| {
+                    HttpError::new(400, "weights: a number per model, or n2 for exactly two people")
+                })?,
+                None => crate::render::crowd::Share::Weight(1.0),
+            };
+            models.push((name, share));
+        }
+        let style = match param(pairs, "style") {
+            Some(text) if !text.is_empty() => flag(pairs, "style")?,
+            _ => false,
+        };
+        let request =
+            crate::control::CrowdRequest { count, model, springs, near, city, models, auto_models, style };
+        self.ask(|reply| Command::Crowd(request, reply))
+    }
+
+    fn window_traffic(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let on = match param(pairs, "on") {
+            Some(text) if !text.is_empty() => flag(pairs, "on")?,
+            _ => true,
+        };
+        let density = match param(pairs, "density") {
+            Some(text) if !text.is_empty() => text
+                .parse::<f32>()
+                .ok()
+                .filter(|d| (0.0..=3.0).contains(d))
+                .ok_or_else(|| HttpError::new(400, "density must be 0 to 3 (1: about 61 vehicles)"))?,
+            _ => 1.0,
+        };
+        let riders = match param(pairs, "riders") {
+            Some(text) if !text.is_empty() => flag(pairs, "riders")?,
+            _ => true,
+        };
+        let model = param(pairs, "model").filter(|v| !v.is_empty()).map(str::to_string);
+        let request = crate::control::TrafficRequest { on, density, riders, model };
+        self.ask(|reply| Command::Traffic(request, reply))
+    }
+
+    fn window_pet(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let on = match param(pairs, "on") {
+            Some(text) if !text.is_empty() => flag(pairs, "on")?,
+            _ => true,
+        };
+        let kind = match param(pairs, "kind") {
+            None | Some("") | Some("cat") => "cat".to_string(),
+            Some(_) => return Err(HttpError::new(400, "kind must be cat")),
+        };
+        let seed = match param(pairs, "seed") {
+            Some(text) if !text.is_empty() => {
+                text.parse::<u64>().map_err(|_| HttpError::new(400, "seed must be a whole number"))?
+            }
+            _ => 1,
+        };
+        let request = crate::control::PetRequest { on, kind, seed };
+        self.ask(|reply| Command::Pet(request, reply))
+    }
+
+    fn window_tutorial(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let on = match param(pairs, "on") {
+            Some("1" | "true") | None => true,
+            Some("0" | "false") => false,
+            _ => return Err(HttpError::new(400, "on must be 1 or 0")),
+        };
+        let steps = crate::tutorial::STEPS.len();
+        let step = match param(pairs, "step") {
+            None => 0,
+            Some(v) => match v.parse::<usize>() {
+                Ok(n) if (1..=steps).contains(&n) => n - 1,
+                _ => return Err(HttpError::new(400, format!("step must be 1 to {steps}"))),
+            },
+        };
+        let lang = match param(pairs, "lang") {
+            None => None,
+            Some(v) => Some(
+                crate::tutorial::parse_install_lang(v)
+                    .ok_or_else(|| HttpError::new(400, "lang must be en or zh-TW"))?,
+            ),
+        };
+        self.send(Command::Tutorial(on.then_some((step, lang))))?;
+        Ok(json_body(&json!({ "ok": true, "steps": steps })))
+    }
+
+    fn window_overlay(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let mode = match param(pairs, "mode") {
+            Some("off" | "0") => 0,
+            Some("brief" | "1") => 1,
+            Some("detailed" | "2") => 2,
+            _ => {
+                return Err(HttpError::new(
+                    400,
+                    "parameter mode must be off, brief or detailed",
+                ));
+            }
+        };
+        self.send(Command::Overlay(mode))?;
+        Ok(json_body(&json!({ "ok": true })))
     }
 
     // -- Window control ----------------------------------------------------
@@ -1189,6 +1475,10 @@ impl App {
                 // Which copy this is, when several are open (see `listen`).
                 if let Some(map) = value.as_object_mut() {
                     map.insert("port".to_string(), json!(self.port));
+                    // Which build this is (version, channel, commit, label).
+                    if let Some(id) = crate::build_info::Identity::this_build().json().as_object() {
+                        map.extend(id.clone());
+                    }
                     let agents = crate::agents::lock(link.agents()).list(Instant::now());
                     map.insert("agents".to_string(), json!(agents));
                     // What the camera metered last (also in the ungraded
@@ -1198,7 +1488,11 @@ impl App {
                 }
                 value
             }
-            None => json!({ "open": false }),
+            None => {
+                let mut value = crate::build_info::Identity::this_build().json();
+                value["open"] = json!(false);
+                value
+            }
         };
         json_body(&value)
     }
@@ -1222,6 +1516,98 @@ impl App {
             }
         }
         Err(HttpError::new(409, last))
+    }
+
+    /// One scene from the window for the measurement table
+    /// (src/measure.rs), asking again while the last change is not on
+    /// screen in full; after two seconds it is taken as it is (the table
+    /// then says so).
+    fn measure_scene(&self) -> HttpResult<Box<crate::measure::Scene>> {
+        const TRIES: usize = 40;
+        let mut last = String::new();
+        for attempt in 0..TRIES {
+            let (sender, receiver) = channel();
+            self.send(Command::Measure(attempt + 1 == TRIES, sender))?;
+            match receiver
+                .recv_timeout(Duration::from_secs(20))
+                .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
+            {
+                Ok(scene) => return Ok(scene),
+                Err(e) => {
+                    last = e;
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+        Err(HttpError::new(409, last))
+    }
+
+    /// The measurement table (src/measure.rs): what is on the stage as
+    /// numbers, with `table`, the same in a few lines of words (problems
+    /// last, each starting with `!`). `things=all` (the default) gives
+    /// every feature prop a line, `things=<feature id>` only that
+    /// feature's, `things=names` none (the others are only named);
+    /// `brief=1` answers with the table alone; `check=1` adds what the
+    /// quick motion check finds (clipping and support in every state of
+    /// each character's motion) as problems. "Changed since your last
+    /// measurement" compares with the same asker's previous call (by
+    /// `X-Agent`).
+    fn window_measure(&mut self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        use crate::measure::Focus;
+        let started = Instant::now();
+        let scene = self.measure_scene()?;
+        let copied = started.elapsed();
+        let who = self.actor.as_ref().map(|a| a.id.clone()).unwrap_or_default();
+        let focus = match param(pairs, "things").filter(|v| !v.is_empty()) {
+            None | Some("all") => Focus::All,
+            Some("names") => Focus::Names,
+            Some(id) => Focus::Feature(id),
+        };
+        let (mut value, mut baseline) = crate::measure::report(&scene, self.measured.get(&who), focus);
+        if flag(pairs, "check")? {
+            // What one frame cannot show: clipping and support in every
+            // state of each character's motion (src/motion_check.rs, the
+            // quick pass). A problem that was there at this asker's last
+            // measurement says so: it is not from the change in between.
+            let found = self.motion_scene().ok().and_then(|mut scene| crate::motion_check::Checker::new(&mut scene, &mut self.motion).check(None, true).ok());
+            if let Some(report) = found {
+                let key = |line: &str| line.chars().filter(|c| !c.is_ascii_digit() && *c != '.').collect::<String>();
+                let was: Vec<String> = self.measured.get(&who).map(|b| b.problems.clone()).unwrap_or_default();
+                let lines: Vec<String> = report
+                    .summary
+                    .iter()
+                    .take(6)
+                    .map(|line| if was.contains(&key(line)) { format!("{line} (it was so before this change)") } else { line.clone() })
+                    .collect();
+                if let Some(b) = baseline.as_mut() {
+                    b.problems = report.summary.iter().map(|line| key(line)).collect();
+                }
+                value["motion_check"] = json!({ "ok": report.ok, "problems": lines });
+                if !lines.is_empty() {
+                    let more = report.summary.len().saturating_sub(lines.len());
+                    let fit = "to fix: POST /api/window/motion-fit?row=N&apply=1&brief=1 adjusts the character (no prop moves); what it leaves needs another pose or seat".to_string();
+                    let tail = (more > 0).then(|| format!("and {more} more: GET /api/window/motion-check"));
+                    for line in lines.into_iter().chain(tail).chain([fit]) {
+                        if let Some(flags) = value["flags"].as_array_mut() {
+                            flags.push(json!(line));
+                        }
+                        if let Some(table) = value["table"].as_array_mut() {
+                            table.push(json!(format!("! {line}")));
+                        }
+                    }
+                }
+            }
+        }
+        match baseline {
+            Some(baseline) => self.measured.insert(who, baseline),
+            None => self.measured.remove(&who),
+        };
+        let ms = |d: Duration| (d.as_secs_f64() * 10_000.0).round() / 10.0;
+        value["ms"] = json!({ "window": ms(copied), "measure": ms(started.elapsed() - copied) });
+        if flag(pairs, "brief")? {
+            value = json!({ "ok": true, "table": value["table"] });
+        }
+        Ok(json_body(&value))
     }
 
     /// Clipping in the frame on screen (src/clip_check.rs): which body part
@@ -1340,28 +1726,92 @@ impl App {
         }
     }
 
-    /// A feature pack's answer with the quick motion check of the
-    /// characters it touches (`rows`; none: everyone): the AI that sent the
-    /// pack is told at once, without having to ask.
-    fn with_motion_check(&mut self, answer: Body, rows: Option<Vec<usize>>) -> Body {
+    /// The full motion check of some characters (`rows`; none: everyone).
+    fn motion_report(&mut self, rows: Option<&[usize]>) -> HttpResult<crate::motion_check::Report> {
+        let mut scene = self.motion_scene()?;
+        crate::motion_check::Checker::new(&mut scene, &mut self.motion).check(rows, false).map_err(|e| HttpError::new(500, e))
+    }
+
+    /// A feature pack's answer with the motion check of the characters it
+    /// touches (`rows`; none: everyone), so the AI that sent the pack is
+    /// told at once. With `fit`, a character that fails is adjusted first
+    /// (src/motion_check.rs `fit`: only the character moves, and the knobs
+    /// that move its pose keep the range in which it passes), in the same
+    /// undo step as the pack; the answer says what was adjusted and what
+    /// is left. `summary` is what has to be fixed; `soft` (hair, skirts,
+    /// the slide onto a seat) is told and holds nothing up.
+    fn with_motion_check(&mut self, answer: Body, rows: Option<Vec<usize>>, fit: bool) -> Body {
         let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&answer.bytes) else { return answer };
-        let checked = self.motion_scene().and_then(|mut scene| {
-            crate::motion_check::Checker::new(&mut scene, &mut self.motion).check(rows.as_deref(), true).map_err(|e| HttpError::new(500, e))
-        });
+        let mut checked = self.motion_report(rows.as_deref());
+        let (mut fitted, mut notes): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+        if fit
+            && let Ok(report) = &checked
+            && !report.ok
+        {
+            let failing: Vec<usize> = report.rows.iter().filter(|r| !r.ok && (r.pose.is_some() || r.roams)).map(|r| r.row).collect();
+            for row in failing {
+                let mut scene = match self.motion_scene() {
+                    Ok(scene) => scene,
+                    Err(e) => {
+                        notes.push(format!("row {row}: not adjusted, the window gave no scene to fit in: {}", e.message));
+                        continue;
+                    }
+                };
+                let found = match crate::motion_check::fit(&mut scene, &mut self.motion, row, Duration::from_secs(8)) {
+                    Ok(found) => found,
+                    Err(e) => {
+                        notes.push(format!("row {row}: not adjusted, the fit stopped: {e}"));
+                        continue;
+                    }
+                };
+                notes.extend(found.report.notes.iter().map(|n| format!("row {row}: {n}")));
+                let mut edits = found.edits;
+                edits.extend(found.ranges);
+                if edits.is_empty() {
+                    continue;
+                }
+                let (sender, receiver) = channel();
+                if self.send(Command::MotionEdits(edits, true, sender)).is_err() {
+                    continue;
+                }
+                if matches!(receiver.recv_timeout(Duration::from_secs(10)), Ok(Ok(_))) {
+                    fitted.extend(found.report.moved.iter().map(|m| format!("row {row}: {m}")));
+                    fitted.extend(found.report.stops.iter().map(|s| format!("row {row}: stop {} moved {} mm", s.stop, s.moved_mm)));
+                    fitted.extend(found.report.knob_ranges.iter().map(|(key, k)| format!("row {row}: knob {key} range {:.3}–{:.3} → {:.3}–{:.3}", k.was[0], k.was[1], k.min, k.max)));
+                }
+            }
+            if !fitted.is_empty() {
+                checked = self.motion_report(rows.as_deref());
+            }
+        }
         value["motion_check"] = match checked {
             Ok(report) => {
-                let more = report.summary.len().saturating_sub(8);
-                json!({
-                    "ok": report.ok,
-                    "what": "quick: each character's seated pose and its loop, posed off screen and measured against the props",
-                    "summary": report.summary.iter().take(8).collect::<Vec<_>>(),
-                    "more": more,
-                    "next": if report.ok {
-                        "before telling the customer: GET /api/window/motion-check (knob ranges, routine stops) must answer ok: true"
+                let mut check = json!({ "ok": report.ok, "covers": "clipping and support of the characters, in every state of their motion" });
+                if !fitted.is_empty() {
+                    check["fitted"] = json!(fitted);
+                    check["fitted_how"] = json!("the character was adjusted to fit, no prop moved; one undo step with the pack");
+                }
+                if !report.ok {
+                    check["summary"] = json!(report.summary.iter().take(8).collect::<Vec<_>>());
+                    check["more"] = json!(report.summary.len().saturating_sub(8));
+                    if !notes.is_empty() {
+                        check["notes"] = json!(notes);
+                    }
+                    check["next"] = json!(if fit {
+                        "the character could not be fitted to this design: change the design (where the seat is, its height, the pose) and send the pack again"
                     } else {
-                        "not done: fix the pose (POST /api/window/motion-fit?row=N adjusts the skeleton for you), then GET /api/window/motion-check until ok: true"
-                    },
-                })
+                        "POST /api/window/motion-fit?row=N&apply=1 adjusts the character; then GET /api/window/motion-check until ok: true"
+                    });
+                }
+                if !report.advisory.is_empty() {
+                    // Without the advice on colliders and the way out: a line each.
+                    let brief = |line: &String| {
+                        let line = line.replace(" (no pose of the skeleton moves them: a collider, a node pose, or another seat)", "");
+                        line.split("; it gets out").next().unwrap_or_default().to_string()
+                    };
+                    check["soft"] = json!(report.advisory.iter().take(2).map(brief).collect::<Vec<_>>());
+                }
+                check
             }
             Err(e) => json!({ "error": e.message }),
         };
@@ -1377,6 +1827,9 @@ impl App {
     /// result is only returned; with `ranges=1` it also narrows the knobs
     /// to the ranges that pass (that changes what the customer can turn:
     /// only when meant); `budget_s` (1–60, default 12) bounds the search.
+    /// `merge=1` puts what it applies into the same undo step as this
+    /// AI's last change (the fit belongs to it: a new character, a pack);
+    /// `brief=1` answers with what moved and what is left, a line each.
     fn window_motion_fit(&mut self, pairs: &[(String, String)]) -> HttpResult<Body> {
         let row = param(pairs, "row")
             .ok_or_else(|| HttpError::new(400, "missing parameter: row"))?
@@ -1397,13 +1850,25 @@ impl App {
         }
         if apply && !edits.is_empty() {
             let (sender, receiver) = channel();
-            self.send(Command::MotionEdits(edits, sender))?;
+            self.send(Command::MotionEdits(edits, flag(pairs, "merge")?, sender))?;
             let message = receiver
                 .recv_timeout(Duration::from_secs(10))
                 .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
                 .map_err(|e| HttpError::new(400, e))?;
             value["applied"] = json!(true);
             value["message"] = json!(message);
+        }
+        if flag(pairs, "brief")? {
+            let left: Vec<String> = fit.report.after.iter().filter(|s| !s.ok).flat_map(|s| s.lines.iter().cloned().chain((!s.support.starts_with("rests on")).then(|| s.support.clone()))).take(4).collect();
+            let mut brief = json!({ "ok": value["ok"], "applied": value["applied"], "moved": value["moved"] });
+            if !fit.report.knob_ranges.is_empty() {
+                brief["knob_ranges"] = value["knob_ranges"].clone();
+            }
+            if !left.is_empty() {
+                brief["left"] = json!(left);
+                brief["next"] = json!("the character alone cannot be made to fit here: change the pose or the seat (its height, its depth), or pick another way to sit");
+            }
+            value = brief;
         }
         Ok(json_body(&value))
     }
@@ -1753,6 +2218,23 @@ fn respond(request: Request, result: HttpResult<Body>) {
     let _ = request.respond(response);
 }
 
+/// A `/panel/...` answer: no page CSP (nothing here is a page), readable
+/// from the allowed origin only.
+fn respond_panel(request: Request, reply: PanelReply) {
+    let (status, content_type, bytes) = match reply.result {
+        Ok(_) if reply.empty => (204, "text/plain", Vec::new()),
+        Ok(body) => (200, body.content_type, body.bytes),
+        Err(error) => (error.status, "application/json; charset=utf-8", json!({ "error": error.message }).to_string().into_bytes()),
+    };
+    let mut response = Response::from_data(bytes).with_status_code(status);
+    let mut headers = vec![header("Content-Type", content_type), header("Cache-Control", "no-store"), header("X-Content-Type-Options", "nosniff")];
+    headers.extend(reply.cors.iter().map(|(name, value)| header(name, value)));
+    for header in headers.into_iter().flatten() {
+        response.add_header(header);
+    }
+    let _ = request.respond(response);
+}
+
 /// Find the models folder: an explicit path, `./models`, or `models` next to
 /// the executable or next to the crate root (`target/release/../../models`).
 pub fn find_models_dir(explicit: Option<&str>) -> Res<PathBuf> {
@@ -1822,11 +2304,8 @@ pub fn listen() -> Res<Server> {
     }
     Err(match candidates.as_slice() {
         [_] => last_error,
-        _ => format!(
-            "no free port from {} to {} ({last_error})",
-            PORT,
-            PORT + PORT_TRIES - 1
-        ),
+        [first, .., last] => format!("no free port from {first} to {last} ({last_error})"),
+        [] => last_error,
     })
 }
 
@@ -1856,7 +2335,12 @@ pub fn run(server: Server, models_dir: PathBuf, gpu: Res<SharedGpu>, window: Opt
     eprintln!("models: {}", shown.strip_prefix(r"\\?\").unwrap_or(&shown));
     eprintln!("listening on http://127.0.0.1:{}/", port());
 
+    let web_prefix = crate::install_scope::home()
+        .and_then(|home| home.join("models").canonicalize().ok())
+        .filter(|models| *models == models_dir && window.is_some())
+        .and_then(|_| crate::install_scope::prefix());
     let mut app = App {
+        web_prefix,
         models_dir,
         port: port(),
         gpu,
@@ -1864,6 +2348,8 @@ pub fn run(server: Server, models_dir: PathBuf, gpu: Res<SharedGpu>, window: Opt
         window,
         actor: None,
         motion: Default::default(),
+        measured: Default::default(),
+        tickets: Default::default(),
     };
     for mut request in server.incoming_requests() {
         let method = request.method().clone();
@@ -1877,6 +2363,25 @@ pub fn run(server: Server, models_dir: PathBuf, gpu: Res<SharedGpu>, window: Opt
             .read_to_end(&mut body);
         if read.is_err() {
             respond(request, Err(HttpError::new(400, "cannot read the request body")));
+            continue;
+        }
+        if url.starts_with("/panel/") {
+            let reply = catch_unwind(AssertUnwindSafe(|| app.panel(&method, &url, request.headers())))
+                .unwrap_or_else(|_| PanelReply { cors: Vec::new(), result: Err(HttpError::new(500, "internal error")), stream: None, empty: false });
+            match reply.stream {
+                // The stream goes on its own thread: this one keeps
+                // answering the other requests.
+                Some(want) => {
+                    let mut head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n".to_string();
+                    for (name, value) in &reply.cors {
+                        head.push_str(&format!("{name}: {value}\r\n"));
+                    }
+                    head.push_str("\r\n");
+                    let out = request.into_writer();
+                    let _ = std::thread::Builder::new().name("panel stream".into()).spawn(move || crate::panel_direct::stream(out, head, want));
+                }
+                None => respond_panel(request, reply),
+            }
             continue;
         }
         // A bug in one request must not take the server down.
@@ -1987,11 +2492,13 @@ mod tests {
 
     #[test]
     fn port_candidates_follow_the_request() {
-        // No request: the default port and the ones after it, one per copy.
+        // No request: this channel's 16 ports, one per copy.
         let auto = port_candidates(None);
-        assert_eq!(auto.len(), PORT_TRIES as usize);
-        assert_eq!(auto.first(), Some(&PORT));
-        assert_eq!(auto.last(), Some(&(PORT + PORT_TRIES - 1)));
+        let channel = crate::build_info::channel().ports();
+        assert_eq!(auto.len(), 16);
+        assert_eq!(auto.first(), Some(channel.start()));
+        assert_eq!(auto.last(), Some(channel.end()));
+        assert_eq!(first_port(), *channel.start());
         // A named port is the only one tried.
         assert_eq!(port_candidates(Some(4300)), vec![4300]);
     }
@@ -2195,12 +2702,15 @@ mod tests {
     fn test_app(window: Option<WindowLink>) -> App {
         App {
             models_dir: PathBuf::from("no-such-folder"),
-            port: PORT,
+            web_prefix: None,
+            port: 4191,
             gpu: Err("no GPU in this test".to_string()),
             loaded: Vec::new(),
             window,
             actor: None,
             motion: Default::default(),
+            measured: Default::default(),
+            tickets: Default::default(),
         }
     }
 
@@ -2212,13 +2722,28 @@ mod tests {
     }
 
     #[test]
+    fn paired_routes_require_an_exact_installation_match_before_dispatch() {
+        let mut app = test_app(None);
+        let url = "/paired/install-a/api/window";
+        assert_eq!(request(&mut app, Method::Get, url), Err(404));
+        app.web_prefix = Some("/paired/install-a");
+        assert_eq!(request(&mut app, Method::Get, url), request(&mut app, Method::Get, "/api/window"));
+        for prefix in ["install-b", "install-a2"] {
+            for (method, suffix) in [(Method::Get, "models"), (Method::Post, "agents/join"), (Method::Post, "window/light?az=20")] {
+                assert_eq!(request(&mut app, method, &format!("/paired/{prefix}/api/{suffix}")), Err(404));
+            }
+        }
+    }
+
+    #[test]
     fn window_paths_need_post_to_change_and_a_window_to_exist() {
         // Without a window (the "serve" command).
         let mut app = test_app(None);
-        assert_eq!(
-            request(&mut app, Method::Get, "/api/window"),
-            Ok(r#"{"open":false}"#.to_string())
-        );
+        let status: serde_json::Value = serde_json::from_str(&request(&mut app, Method::Get, "/api/window").expect("status")).expect("json");
+        assert_eq!(status["open"], json!(false));
+        // Says which build it is even without a window.
+        assert_eq!(status["channel"], json!(crate::build_info::channel().name()));
+        assert_eq!(status["label"], json!(crate::build_info::Identity::this_build().label()));
         assert_eq!(request(&mut app, Method::Post, "/api/window/view?yaw=10"), Err(409));
         assert_eq!(request(&mut app, Method::Post, "/api/window/light?az=90"), Err(409));
         assert_eq!(request(&mut app, Method::Post, "/api/window/vsync?on=0"), Err(409));
@@ -2418,6 +2943,55 @@ mod tests {
         assert_eq!(request(&mut app, Method::Get, "/api/window/undo"), Err(405));
         assert_eq!(request(&mut app, Method::Post, "/api/window/perf"), Err(405));
         assert_eq!(request(&mut app, Method::Post, "/api/window/overlay?mode=loud"), Err(400));
+    }
+
+    /// The chat panel's mouse and its show-window button go to the window
+    /// only with a ticket, from a chat app's panel origin, addressed to
+    /// 127.0.0.1; they are the user's hand (never under an AI's name), and
+    /// the pointer is sent on without waiting for the window.
+    #[test]
+    fn panel_pointer_and_show_need_the_ticket_and_reach_the_window() {
+        use crate::control::PanelPointer;
+        let (link, end) = crate::control::link(|| {});
+        let mut app = test_app(Some(link));
+        let ticket = app.tickets.give(Some("ai-1".into()), Instant::now());
+        let host = header("Host", "127.0.0.1:4191").expect("header");
+        let origin = header("Origin", "https://abc.claudemcpcontent.com").expect("header");
+        let pass = header(crate::panel_direct::TICKET_HEADER, &ticket).expect("header");
+        let status = |reply: PanelReply| reply.result.map(|_| 200).unwrap_or_else(|e| e.status);
+        let ok = [host.clone(), origin.clone(), pass.clone()];
+
+        assert_eq!(status(app.panel(&Method::Post, "/panel/pointer?kind=rotate&dx=12.5&dy=-4", &ok)), 200);
+        assert!(matches!(end.commands.try_recv(), Ok(Command::Pointer(PanelPointer::Rotate { dx, dy })) if dx == 12.5 && dy == -4.0));
+        assert_eq!(status(app.panel(&Method::Post, "/panel/pointer?kind=pan&dx=3&dy=4&h=360", &ok)), 200);
+        assert!(matches!(end.commands.try_recv(), Ok(Command::Pointer(PanelPointer::Pan { height, .. })) if height == 360.0));
+        assert_eq!(status(app.panel(&Method::Post, "/panel/pointer?kind=zoom&notches=-1.5", &ok)), 200);
+        assert!(matches!(end.commands.try_recv(), Ok(Command::Pointer(PanelPointer::Zoom { notches })) if notches == -1.5));
+        assert_eq!(status(app.panel(&Method::Post, "/panel/pointer?kind=reset", &ok)), 200);
+        assert!(matches!(end.commands.try_recv(), Ok(Command::Pointer(PanelPointer::Reset))));
+        assert_eq!(status(app.panel(&Method::Post, "/panel/show", &ok)), 200);
+        assert!(matches!(end.commands.try_recv(), Ok(Command::ShowWindow)));
+
+        // Bad numbers, unknown kinds, GET: refused, nothing sent.
+        for bad in ["/panel/pointer?kind=rotate&dx=NaN&dy=0", "/panel/pointer?kind=rotate&dx=1", "/panel/pointer?kind=spin&dx=1&dy=1", "/panel/pointer?kind=pan&dx=1&dy=1&h=0", "/panel/pointer?kind=zoom&notches=1e9"] {
+            assert_eq!(status(app.panel(&Method::Post, bad, &ok)), 400, "{bad}");
+        }
+        assert_eq!(status(app.panel(&Method::Get, "/panel/show", &ok)), 405);
+        assert_eq!(status(app.panel(&Method::Get, "/panel/pointer?kind=reset", &ok)), 405);
+        // No ticket, a wrong one, another site, another Host name.
+        assert_eq!(status(app.panel(&Method::Post, "/panel/show", &[host.clone(), origin.clone()])), 401);
+        let wrong = header(crate::panel_direct::TICKET_HEADER, "nope").expect("header");
+        assert_eq!(status(app.panel(&Method::Post, "/panel/show", &[host.clone(), origin.clone(), wrong])), 401);
+        let other = header("Origin", "https://evil.example.com").expect("header");
+        assert_eq!(status(app.panel(&Method::Post, "/panel/show", &[host.clone(), other, pass.clone()])), 403);
+        let rebound = header("Host", "evil.example.com:4191").expect("header");
+        assert_eq!(status(app.panel(&Method::Post, "/panel/show", &[rebound, origin.clone(), pass.clone()])), 403);
+        assert!(end.commands.try_recv().is_err(), "nothing refused reached the window");
+
+        // The AI's own control interface can show the window too.
+        assert!(request(&mut app, Method::Post, "/api/window/show").is_ok());
+        assert!(matches!(end.commands.try_recv(), Ok(Command::ShowWindow)));
+        assert_eq!(request(&mut app, Method::Get, "/api/window/show"), Err(405));
     }
 
     #[test]

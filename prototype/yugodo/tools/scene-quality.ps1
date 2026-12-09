@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File tools\scene-quality.ps1 -Port 4193 -Compare
 #
 # Takes the open window's settings (the first window found on ports
-# 4191..4206, or -Port), bakes its props' light the way the window does and
+# dev 4250..4265, test 4270..4285, release 4191..4206, or -Port), bakes its props' light the way the window does and
 # checks that the baked GI volume lights the surfaces smoothly: measured
 # against the bake's own lightmap, no patches, crosses or diamonds (see
 # tests/gi_volume_quality.rs). Prints PASS or FAIL, and the parts with the
@@ -18,7 +18,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $crate = Split-Path -Parent $PSScriptRoot
-$ports = if ($Port) { @($Port) } else { 4191..4206 }
+$ports = if ($Port) { @($Port) } else { @(4250..4265) + @(4270..4285) + @(4191..4206) }
 $found = $null
 foreach ($p in $ports) {
     try {
@@ -28,7 +28,7 @@ foreach ($p in $ports) {
     } catch {}
 }
 if (-not $found) {
-    Write-Host "No yugodo window is open (ports 4191-4206). Open the scene in a window first."
+    Write-Host "No yugodo window is open (ports 4250-4265, 4270-4285, 4191-4206). Open the scene in a window first."
     exit 2
 }
 $out = Join-Path $crate 'target\out'

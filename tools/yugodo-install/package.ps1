@@ -49,8 +49,10 @@ $viewer = Join-Path $repo 'prototype\yugodo'
 if (-not $OutDir) { $OutDir = Join-Path $viewer 'target\package' }
 $stage = Join-Path $OutDir 'Yugodo'
 $zip = Join-Path $OutDir 'Yugodo-windows-x64.zip'
-$exe = Join-Path $viewer 'target\release\yugodo.exe'
-$mcpExe = Join-Path $viewer 'target\release\yugodo-mcp.exe'
+# The dist profile (Cargo.toml): whole-program optimised and stripped, about 6% smaller
+# yugodo.exe and 20% smaller yugodo-mcp.exe than release; takes about 4 minutes.
+$exe = Join-Path $viewer 'target\dist\yugodo.exe'
+$mcpExe = Join-Path $viewer 'target\dist\yugodo-mcp.exe'
 # Relay agent for web chats (web-chat.ps1); see tools\yugodo-relay\README.md
 $agentExe = Join-Path $repo 'tools\yugodo-relay\agent\target\release\yugodo-relay-agent.exe'
 
@@ -84,13 +86,18 @@ function Find-SigningCert([string]$thumb) {
 }
 
 # 1. Build
+# This is the release package: build.rs stamps the channel into both exes
+# (src/build_info.rs). release = the label "Yugodo vX.Y.Z" + release word and
+# ports 4191-4206; without it a build is the development version (4250-4265).
 if (-not $NoBuild) {
-    Write-Step 'cargo build --release (prototype\yugodo)'
+    Write-Step 'cargo build --profile dist (prototype\yugodo), YUGODO_CHANNEL=release'
     Push-Location $viewer
+    $oldChannel = $env:YUGODO_CHANNEL
     try {
-        & cargo build --release
+        $env:YUGODO_CHANNEL = 'release'
+        & cargo build --profile dist --bin yugodo --bin yugodo-mcp
         if ($LASTEXITCODE -ne 0) { throw "cargo build failed (exit $LASTEXITCODE); fix the build or rerun with -NoBuild to package the existing exe" }
-    } finally { Pop-Location }
+    } finally { $env:YUGODO_CHANNEL = $oldChannel; Pop-Location }
     Write-Step 'cargo build --release (tools\yugodo-relay\agent)'
     # The crate folder itself: its target\ does not exist yet on a fresh clone.
     Push-Location (Join-Path $repo 'tools\yugodo-relay\agent')
@@ -100,8 +107,12 @@ if (-not $NoBuild) {
     } finally { Pop-Location }
 }
 if (-not (Test-Path $exe)) { throw "missing $exe; build it first" }
-if (-not (Test-Path $mcpExe)) { throw "missing $mcpExe; build it first (cargo build --release builds both)" }
+if (-not (Test-Path $mcpExe)) { throw "missing $mcpExe; build it first (cargo build --profile dist --bin yugodo --bin yugodo-mcp)" }
 if (-not (Test-Path $agentExe)) { throw "missing $agentExe; build it first (cargo build --release in tools\yugodo-relay\agent)" }
+# Never ship a development or test build (also with -NoBuild).
+$identity = (& $mcpExe --identity | Out-String) | ConvertFrom-Json
+if ($identity.channel -ne 'release') { throw "$mcpExe is a '$($identity.channel)' build (commit $($identity.commit)); rebuild with YUGODO_CHANNEL=release (run without -NoBuild)" }
+Write-Step "build: version $($identity.version), channel $($identity.channel), commit $($identity.commit)"
 
 # 2. Fresh staging folder
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -118,9 +129,10 @@ $map = @(
     @{ From = 'prototype/motion-assets/chatvrm-idle-loop/'; To = 'motion-assets/chatvrm-idle-loop/' },
     @{ From = 'prototype/motion-assets/SOURCES.md';     To = 'motion-assets/SOURCES.md' }
 )
-# Scenes whose licence does not allow redistribution (see prototype/yugodo/scenes/SOURCES.md):
-# shapespark-example-room has Unsplash / IKEA textures, ipoly3d-concert-stage has no licence file.
-$unlicensedScenes = '^prototype/yugodo/scenes/(shapespark-example-room|ipoly3d-concert-stage)/'
+# Scenes left out of the package (they stay in the dev repo for tests):
+# shapespark-example-room has Unsplash / IKEA textures and ipoly3d-concert-stage has no licence file,
+# so neither may be redistributed; hubs-surrounded-lake (7.5 MB) is left out to keep the download small.
+$unlicensedScenes = '^prototype/yugodo/scenes/(shapespark-example-room|ipoly3d-concert-stage|hubs-surrounded-lake)/'
 $count = 0
 foreach ($m in $map) {
     $listed = & git -C $repo -c core.quotepath=off ls-files -- $m.From
@@ -218,23 +230,35 @@ $cargoVersion = ((Get-Content (Join-Path $repo 'prototype\yugodo\Cargo.toml') | 
 ) | Set-Content -Encoding ASCII (Join-Path $stage 'README.txt')
 
 # 5. Zip (forward-slash entry names, no base folder)
+# Built with Windows' own bsdtar, not .NET ZipFile: winget's archive check
+# (pure_zip, run by `winget install --manifest`) rejects the zips .NET writes
+# ("Archive scan detected malware"), and accepts bsdtar's. See
+# docs/LOG/2026-12-08_winget-pr.md.
 if (Test-Path $zip) { Remove-Item -Force $zip }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+$bsdtar = Join-Path $env:SystemRoot 'System32\tar.exe'
+if (-not (Test-Path $bsdtar)) { throw "Windows tar.exe not found at $bsdtar" }
+$top = @(Get-ChildItem -LiteralPath $stage -Force | ForEach-Object { $_.Name })
+$zipFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($zip)
+Push-Location $stage
+try {
+    & $bsdtar -a -c -f $zipFull @top
+    if ($LASTEXITCODE -ne 0) { throw "tar.exe failed with exit code $LASTEXITCODE" }
+} finally { Pop-Location }
 
 # 6. Check: no private files, the required entries are there
 Add-Type -AssemblyName System.IO.Compression
-$archive = [System.IO.Compression.ZipFile]::OpenRead($zip)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [System.IO.Compression.ZipFile]::OpenRead($zipFull)
 try {
     $names = @($archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
 } finally { $archive.Dispose() }
 $bad = @($names | Where-Object { $_ -match '(^|/)private(/|$)' })
 if ($bad.Count -gt 0) { Remove-Item -Force $zip; throw "private files ended up in the zip: $($bad -join ', ')" }
-foreach ($need in @('yugodo.exe', 'yugodo-mcp.exe', 'yugodo-relay-agent.exe', 'web-chat.ps1', 'start.ps1', 'skill/SKILL.md', 'features/README.md', 'features/gaming-chair.json', 'workspaces/default/workspace.json', 'motion-assets/chatvrm-idle-loop/idle_loop.vrma')) {
+foreach ($need in @('yugodo.exe', 'yugodo-mcp.exe', 'yugodo-relay-agent.exe', 'web-chat.ps1', 'start.ps1', 'skill/SKILL.md', 'features/README.md', 'features/QUICK.md', 'features/gaming-chair.json', 'workspaces/default/workspace.json', 'motion-assets/chatvrm-idle-loop/idle_loop.vrma')) {
     if ($names -notcontains $need) { throw "zip is missing $need" }
 }
-$scenesBad = @($names | Where-Object { $_ -match '^scenes/(shapespark-example-room|ipoly3d-concert-stage)/' })
-if ($scenesBad.Count -gt 0) { Remove-Item -Force $zip; throw "unlicensed scenes ended up in the zip: $($scenesBad -join ', ')" }
+$scenesBad = @($names | Where-Object { $_ -match '^scenes/(shapespark-example-room|ipoly3d-concert-stage|hubs-surrounded-lake)/' })
+if ($scenesBad.Count -gt 0) { Remove-Item -Force $zip; throw "left-out scenes ended up in the zip: $($scenesBad -join ', ')" }
 $vrms = @($names | Where-Object { $_ -like 'models/*.vrm' })
 if ($vrms.Count -ne 1 -or $vrms[0] -ne 'models/vroid-hairsample-female/HairSample_Female.vrm') { throw "zip must hold only HairSample_Female.vrm, got: $($vrms -join ', ')" }
 

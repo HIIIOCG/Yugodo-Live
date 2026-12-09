@@ -2,7 +2,7 @@
 
 > Yugodo is a real-time 3D avatar (VRM) app for livestreamers and VTubers, made by HIIIO. An iPhone (iFacialMocap / Facemotion3d), a webcam, or VMC input drives an anime-style VRM character in a 3D scene, rendered live for streaming software. Users don't install it themselves: they ask their AI assistant (Claude, ChatGPT, Codex, Gemini) in one sentence, and the AI installs Yugodo, opens its window with a character, and can operate it from then on. Windows 10/11 64-bit only for now.
 
-For first-time setup on ChatGPT web, the first reply directs the user to [download the ChatGPT desktop app](https://chatgpt.com/download/) and paste their original message unchanged into a local Work or Codex chat. Refer to the original message without writing a replacement prompt or appending steps. End after the handoff. Other browser assistants use the [desktop handoff for their AI](https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai). Assistants with local command access follow INSTALL_FOR_AI.md.
+For first-time setup on ChatGPT (web, or a regular chat in the desktop app), the first reply asks the user to open the [ChatGPT desktop app](https://chatgpt.com/download/), switch to Codex and say their original message again unchanged (a local Work chat, the Claude desktop app's Code tab or Gemini CLI also work). Refer to the original message without writing a replacement prompt or appending steps. End after the handoff. Other browser assistants use the [desktop handoff for their AI](https://github.com/HIIIOCG/Yugodo-Live/blob/main/INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai). Assistants with local command access follow INSTALL_FOR_AI.md.
 
 ## Docs
 

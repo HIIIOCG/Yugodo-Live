@@ -80,7 +80,7 @@ impl RtGi {
                 buffer_entry(7, wgpu::BufferBindingType::Uniform),
             ],
         });
-        let source = format!("enable wgpu_ray_query;\n{}\n{}", pbr::SHADING_WGSL, include_str!("rt_gi.wgsl"));
+        let source = format!("enable wgpu_ray_query;\n{}\n{}", pbr::SHADING_WGSL, concat!(include_str!("rt_gi.wgsl"), "\n", include_str!("rt_info_read.wgsl")));
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("rt gi"), source: wgpu::ShaderSource::Wgsl(source.into()) });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("rt gi"),

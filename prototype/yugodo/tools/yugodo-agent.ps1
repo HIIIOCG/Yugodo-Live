@@ -22,7 +22,9 @@
 # POST; -Body is JSON text, or -BodyFile a UTF-8 file holding it. (When
 # this script is started with "powershell -File" from another shell, the
 # double quotes inside -Body can be lost on the way; -BodyFile avoids that.) -Port picks a window when several are open
-# (default: YUGODO_PORT, else the first of 4191..4206 that answers).
+# (default: YUGODO_PORT, else the first window that answers: development
+# builds 4250..4265 first, then test 4270..4285, then the release 4191..4206;
+# see src/build_info.rs).
 # The id is kept in %TEMP%\yugodo-agent\ per port and conversation.
 
 param(
@@ -43,13 +45,13 @@ $ErrorActionPreference = 'Stop'
 function Find-Port {
     if ($Port -gt 0) { return $Port }
     if ($env:YUGODO_PORT) { return [int]$env:YUGODO_PORT }
-    foreach ($p in 4191..4206) {
+    foreach ($p in @(4250..4265) + @(4270..4285) + @(4191..4206)) {
         try {
             $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 1 -Uri "http://127.0.0.1:$p/api/window"
             if ($r.StatusCode -eq 200) { return $p }
         } catch { }
     }
-    throw 'no yugodo window answers on 127.0.0.1:4191..4206 (open one with OPEN_VIEWER_WINDOWS.bat)'
+    throw 'no yugodo window answers on 127.0.0.1 (dev 4250..4265, test 4270..4285, release 4191..4206; open one with OPEN_VIEWER_WINDOWS.bat)'
 }
 
 function Get-Identity {

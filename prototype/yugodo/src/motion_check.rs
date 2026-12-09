@@ -278,7 +278,9 @@ impl Scene {
         if let Some(f) = pose {
             let o = f.feature.pose_for(row.row, &f.values);
             let mut seat = State::new("seat", Kind::Seat, row.home);
-            seat.seated = true;
+            // A pose that leaves the body on its feet (it only moves the
+            // arms, say) has no seat to rest on.
+            seat.seated = o.as_ref().is_none_or(off_its_feet);
             seat.layer = seat_layer.clone();
             out.push(seat.clone());
             if o.as_ref().is_some_and(|o| o.pose_loop.is_some()) {
@@ -512,6 +514,25 @@ fn rests<'a>(skin: &Skin, points: &[Vec3], solids: &[&'a Solid], reach: f32, str
 }
 
 /// Whether the posed body rests on something (see the module text).
+/// Whether a feature pose takes the weight off the feet (sitting,
+/// kneeling, lying): then the pelvis has to rest on something. Read from
+/// the angles the pose sets, with the limits the measurement table tells
+/// postures by (src/measure.rs): the thighs raised, the shins folded back
+/// or the trunk laid down. A pose that sets none of these stands.
+pub fn off_its_feet(o: &crate::feature::PoseOverride) -> bool {
+    use crate::measure::{KNEELING_SHIN_DEG, LYING_TRUNK_DEG, SITTING_THIGH_DEG};
+    use rig::HumanoidBone as B;
+    let turn = |bone: B| o.bones.iter().find(|(b, _)| *b == bone).map_or(glam::Quat::IDENTITY, |(_, q)| *q);
+    let hips = turn(B::Hips);
+    let trunk = (hips * Vec3::Y).angle_between(Vec3::Y).to_degrees();
+    let leg = |upper: B, lower: B| {
+        let thigh = hips * turn(upper);
+        ((thigh * Vec3::NEG_Y).angle_between(Vec3::NEG_Y).to_degrees(), (thigh * turn(lower) * Vec3::NEG_Y).angle_between(Vec3::NEG_Y).to_degrees())
+    };
+    let (left, right) = (leg(B::LeftUpperLeg, B::LeftLowerLeg), leg(B::RightUpperLeg, B::RightLowerLeg));
+    trunk >= LYING_TRUNK_DEG || (left.0 + right.0) * 0.5 >= SITTING_THIGH_DEG || (left.1 + right.1) * 0.5 >= KNEELING_SHIN_DEG
+}
+
 /// Surfaces farther than `reach` metres below are not looked for (the gap
 /// then reads as `reach`); every `stride`-th point is looked at.
 pub fn support(skin: &Skin, points: &[Vec3], solids: &[&Solid], seated: bool, reach: f32, stride: usize) -> Support {
@@ -1193,8 +1214,10 @@ fn summarise(rows: &[RowReport]) -> (Vec<String>, Vec<String>) {
 //   may hang (it costs little), while the pelvis itself has to stay on the
 //   seat (thighs sloping down onto the cushion do not count as sitting).
 
-/// The search keeps this much inside the limits (millimetres), so rounding
-/// the result to a knob's step does not put it back over.
+/// The search keeps this much inside the limits (millimetres), and so do
+/// the ends of a knob's range: the idle sway moves the same pose up to
+/// 2 mm between one check and the next, and the result is rounded to the
+/// millimetre (a knob's coarser step is taken only when it keeps this).
 const MARGIN_MM: f32 = 3.0;
 /// What moving the hips a metre costs, and turning a bone a degree
 /// (millimetre-equivalents of clipping). All provisional, from the one
@@ -1342,7 +1365,10 @@ fn controls(spec: &PoseSpec, values: &Params, range: impl Fn(&str) -> Option<(f3
     use rig::HumanoidBone as B;
     let mut out: Vec<Control> = Vec::new();
     // Where the hips are (at most `HIPS_REACH` from where the pose has
-    // them; a knob stays in its range): placed in the list further down.
+    // them, a knob like a plain number: how high a body sits is set by the
+    // body and the seat, so a knob's range that was right for one
+    // character is not for the next; the range goes with the value,
+    // `range_with`): placed in the list further down.
     let mut hips: Vec<Control> = Vec::new();
     for (axis, n) in spec.hips.iter().flatten().enumerate() {
         match n {
@@ -1350,10 +1376,10 @@ fn controls(spec: &PoseSpec, values: &Params, range: impl Fn(&str) -> Option<(f3
             Num::Param(key) => {
                 let key = key.trim_start_matches('$');
                 let slot = Slot::Knob(key.to_string());
-                if let (Some(v), Some((lo, hi))) = (values.get(key), range(key))
+                if let (Some(v), Some(_)) = (values.get(key), range(key))
                     && !hips.iter().any(|c| c.slot == slot)
                 {
-                    hips.push(Control { slot, axis: Some(axis), bone: None, twin: None, start: *v, lo: lo.max(v - HIPS_REACH), hi: hi.min(v + HIPS_REACH), step: 0.02, min_step: 0.002, unit_cost: HIPS_COST });
+                    hips.push(Control { slot, axis: Some(axis), bone: None, twin: None, start: *v, lo: v - HIPS_REACH, hi: v + HIPS_REACH, step: 0.02, min_step: 0.002, unit_cost: HIPS_COST });
                 }
             }
         }
@@ -1513,9 +1539,13 @@ fn cost_of(checker: &mut Checker, i: usize, states: &[State], trial: &Trial, pla
             }
         };
         for f in m.findings.iter().filter(|f| !f.secondary && !held.iter().any(|h| h.0 == f.feature && h.1 == f.prop)) {
-            let over = f.depth_mm - (f.allowed_mm - margin).max(0.0);
+            // By the way back out: nearest-surface depth gets smaller as a
+            // part sinks through a thin cushion or board, and the search
+            // would follow it down.
+            let depth = f.depth_mm.max(f.exit_mm);
+            let over = depth - (f.allowed_mm - margin).max(0.0);
             if over > 0.0 {
-                term(&mut out, over, &|| format!("{} is {} mm inside {}/{} {} (the search keeps it under {} mm)", f.region, f.depth_mm, f.feature, f.prop, f.part_label, f.allowed_mm - margin));
+                term(&mut out, over, &|| format!("{} is {} mm inside {}/{} {} (the search keeps it under {} mm)", f.region, depth, f.feature, f.prop, f.part_label, f.allowed_mm - margin));
                 out.regions.insert(f.region);
                 if TRUNK.contains(&f.region) && out.push.is_none_or(|p| over > p.0) {
                     out.push = Some((over, Vec3::from_array(f.out)));
@@ -1639,6 +1669,18 @@ pub enum MotionEdit {
     KnobRange { feature: String, key: String, min: f32, max: f32 },
     /// Move a stop of row `row`'s routine in feature `feature`.
     Stop { feature: String, row: usize, index: usize, at: [f32; 2], seat_dy: f32 },
+}
+
+/// A knob's range moved, as wide as it was, to hold `value` (the fit took
+/// the knob past it: the range was for another body or another seat).
+pub fn range_with(min: f32, max: f32, value: f32) -> (f32, f32) {
+    if value > max {
+        (min + (value - max), value)
+    } else if value < min {
+        (value, max - (min - value))
+    } else {
+        (min, max)
+    }
 }
 
 /// The values of a knob at which the pose still passes.
@@ -1900,7 +1942,31 @@ fn fit_pose(checker: &mut Checker, i: usize, states: &[State], authored: &PoseSp
             Slot::Hips(_) => round_to(now, 0.001),
             Slot::Knob(key) => {
                 let step = ranges.get(key).map_or(0.0, |r| r.2);
-                round_to(now, if step > 0.0 && step <= 0.01 { step } else { 0.001 }).clamp(c.lo, c.hi)
+                let fine = round_to(now, 0.001).clamp(c.lo, c.hi);
+                if step > 0.001 && step <= 0.01 {
+                    // A knob's step can be coarser than the margin the
+                    // search kept (10 mm against 3): of the two values on
+                    // its grid either side, the nearer one that still keeps
+                    // the margin; when neither does, the millimetre the
+                    // search found (a knob may sit between its steps).
+                    let near = round_to(now, step).clamp(c.lo, c.hi);
+                    let far = (if near > now { near - step } else { near + step }).clamp(c.lo, c.hi);
+                    let mut pick = (fine, f32::INFINITY);
+                    for v in [near, far, fine] {
+                        let (mut s2, mut v2) = (spec.clone(), values.clone());
+                        slot_set(&c.slot, &mut s2, &mut v2, v);
+                        let over = cost(checker, i, states, &Trial { spec: Some(s2), values: v2 }, &planted, 0.0)?.violation;
+                        if over < pick.1 - 1e-3 {
+                            pick = (v, over);
+                        }
+                        if over <= 1e-3 {
+                            break;
+                        }
+                    }
+                    pick.0
+                } else {
+                    fine
+                }
             }
             Slot::Bone(..) | Slot::LoopBone(..) | Slot::Group(_) => round_to(now, 0.1),
         };
@@ -1923,8 +1989,9 @@ fn fit_pose(checker: &mut Checker, i: usize, states: &[State], authored: &PoseSp
             Slot::Knob(key) => {
                 knobs.insert(key.clone(), rounded);
                 moved.push(format!("knob {key} (hips): {:.3} → {:.3} ({:+} mm)", c.start, rounded, ((rounded - c.start) * 1000.0).round()));
-                if ranges.get(key).is_some_and(|r| (rounded - r.0).abs() < 1e-4 || (rounded - r.1).abs() < 1e-4) {
-                    notes.push(format!("knob {key} is at the end of its range ({rounded}): widen the knob if the pose still fails"));
+                if let Some(r) = ranges.get(key).filter(|r| rounded < r.0 - 1e-5 || rounded > r.1 + 1e-5) {
+                    let (lo, hi) = range_with(r.0, r.1, rounded);
+                    notes.push(format!("knob {key} left its range {:.3}–{:.3}: the range goes with it, {lo:.3}–{hi:.3}", r.0, r.1));
                 }
             }
             Slot::Bone(name, axis) => moved.push(format!("{name} {}: {:.1}° → {:.1}°", axis_name[*axis], c.start, rounded)),
@@ -1946,7 +2013,7 @@ fn fit_pose(checker: &mut Checker, i: usize, states: &[State], authored: &PoseSp
         notes.push("the pose search stopped at its time budget: ask again (with apply=1 it goes on from the pose it applied)".to_string());
     }
     if !ok && !out_of_time && !list.is_empty() {
-        notes.push("the pose search found nothing better within what it may change (hips ±15 cm, the angles the pose already sets, a knob's range): look at what is left and change the pose's design (another way to sit, another seat)".to_string());
+        notes.push("the pose search found nothing better within what it may change (hips ±15 cm, the angles the pose already sets): look at what is left and change the pose's design (another way to sit, another seat)".to_string());
     }
     if !ok {
         let left = cost_of(checker, i, states, &trial, &planted, 0.0, true, MARGIN_MM)?;
@@ -1981,13 +2048,17 @@ fn fit_knob_ranges(checker: &mut Checker, i: usize, states: &[State], spec: &Pos
             if swaying && let Some(seat) = &seat {
                 let ends: Vec<State> = [-1.0f32, 1.0].iter().map(|side| State { sway: side * v.to_radians(), ..seat.clone() }).collect();
                 let plants = vec![planted.first().copied().unwrap_or([false; 4]); 2];
-                return Ok(cost_of(checker, i, &ends, &trial, &plants, 0.0, false, 0.0)?.violation);
+                return Ok(cost_of(checker, i, &ends, &trial, &plants, 0.0, false, MARGIN_MM)?.violation);
             }
-            Ok(cost_of(checker, i, states, &trial, planted, 0.0, false, 0.0)?.violation)
+            Ok(cost_of(checker, i, states, &trial, planted, 0.0, false, MARGIN_MM)?.violation)
         };
-        // A value passes when the check's own limits hold at it (no margin
-        // here: the knob is the customer's to turn as far as it passes),
-        // give or take what measuring roughly can be off by.
+        // A value passes when it keeps the search's margin inside the
+        // check's limits, give or take what measuring roughly can be off
+        // by: the check poses the ends of the range at whatever moment of
+        // the idle sway it is asked, and the same pose reads up to 2 mm
+        // deeper at one moment than at another (measured on a hard seat:
+        // 12.4-14.3 mm over ten seconds). An end right on the limit passes
+        // one time and fails the next.
         let limit = violation(now, checker)?.max(0.05) + 1.0;
         let mut passes = |v: f32, checker: &mut Checker| -> Result<bool, String> { Ok(violation(v, checker)? <= limit) };
         // The farthest passing value from `now` towards `end`.
@@ -2182,8 +2253,24 @@ pub fn fit(scene: &mut Scene, cache: &mut Cache, row: usize, budget: std::time::
             edits.push(MotionEdit::Pose { feature: feature.clone(), spec: Box::new(fitted.spec.clone()) });
             edits.extend(fitted.knobs.iter().map(|(key, value)| MotionEdit::Knob { feature: feature.clone(), key: key.clone(), value: *value }));
         }
+        // A knob the search took past its range: the range went with it.
+        let mut moved_ranges = ranges.clone();
+        for (key, value) in &fitted.knobs {
+            if let Some(r) = moved_ranges.get_mut(key) {
+                (r.0, r.1) = range_with(r.0, r.1, *value);
+            }
+        }
         if report.ok {
-            report.knob_ranges = fit_knob_ranges(&mut checker, i, &states, &fitted.spec, &fitted.values, &ranges, &fitted.planted, &mut evaluations)?;
+            report.knob_ranges = fit_knob_ranges(&mut checker, i, &states, &fitted.spec, &fitted.values, &moved_ranges, &fitted.planted, &mut evaluations)?;
+            for (key, moved) in &moved_ranges {
+                let Some(was) = ranges.get(key).filter(|was| (was.0, was.1) != (moved.0, moved.1)) else { continue };
+                match report.knob_ranges.get_mut(key) {
+                    Some(k) => k.was = [was.0, was.1],
+                    None => {
+                        report.knob_ranges.insert(key.clone(), KnobFit { min: moved.0, max: moved.1, was: [was.0, was.1], note: None });
+                    }
+                }
+            }
             range_edits.extend(report.knob_ranges.iter().map(|(key, k)| MotionEdit::KnobRange { feature: feature.clone(), key: key.clone(), min: k.min, max: k.max }));
         } else {
             report.notes.push("the knob ranges were left alone: the pose itself does not pass yet".to_string());
@@ -2279,6 +2366,21 @@ mod tests {
         let high = support(&skin, &points, &[&s], true, 0.3, 1);
         assert!(high.ok, "{high:?}");
         assert!((high.gap_mm - 0.0).abs() < 0.5 && high.on.contains("chair/seat"), "{high:?}");
+    }
+
+    #[test]
+    fn a_pose_that_only_moves_the_arms_stands_on_its_feet() {
+        let pose = |bones: serde_json::Value| {
+            let f: crate::feature::Feature = serde_json::from_value(serde_json::json!({ "id": "t", "title": "t", "poses": [{ "row": 0, "bones": bones }] })).unwrap();
+            f.pose_for(0, &Default::default()).unwrap()
+        };
+        // Holding something up, one leg raised: on its feet.
+        assert!(!off_its_feet(&pose(serde_json::json!({ "rightUpperArm": [0, 0, 60], "rightLowerArm": [0, -90, 0] }))));
+        assert!(!off_its_feet(&pose(serde_json::json!({ "leftUpperLeg": [-80, 0, 0] }))));
+        // Sitting (thighs level), kneeling (shins folded back), lying.
+        assert!(off_its_feet(&pose(serde_json::json!({ "leftUpperLeg": [-85, 0, 4], "rightUpperLeg": [-85, 0, -4], "leftLowerLeg": [85, 0, 0], "rightLowerLeg": [85, 0, 0] }))));
+        assert!(off_its_feet(&pose(serde_json::json!({ "leftLowerLeg": [100, 0, 0], "rightLowerLeg": [100, 0, 0] }))));
+        assert!(off_its_feet(&pose(serde_json::json!({ "hips": [-90, 0, 0] }))));
     }
 
     #[test]
@@ -2434,6 +2536,23 @@ mod tests {
         // ... and less than spreading one thigh 20 degrees.
         let spread_one = list.iter().find(|c| matches!(&c.slot, Slot::Bone(name, 2) if name == "leftUpperLeg")).unwrap();
         assert!(away_cost(hips, 0.044) < away_cost(spread_one, 20.0));
+    }
+
+    #[test]
+    fn a_hips_knob_goes_past_its_range_and_takes_the_range_along() {
+        let spec: PoseSpec = serde_json::from_value(serde_json::json!({ "row": 0, "hips": [0, "$seat", 0] })).unwrap();
+        let mut values = Params::new();
+        values.insert("seat".to_string(), 0.65);
+        // The range an earlier fit left for a smaller body: one value.
+        let list = controls(&spec, &values, |_| Some((0.65, 0.65)));
+        let knob = list.iter().find(|c| c.slot == Slot::Knob("seat".into())).expect("the knob that sets the hips height is searched");
+        assert!((knob.lo - (0.65 - HIPS_REACH)).abs() < 1e-6 && (knob.hi - (0.65 + HIPS_REACH)).abs() < 1e-6, "{} {}", knob.lo, knob.hi);
+        // The range goes with the value, as wide as it was.
+        let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6;
+        assert!(near(range_with(0.64, 0.70, 0.75), (0.69, 0.75)));
+        assert!(near(range_with(0.64, 0.70, 0.60), (0.60, 0.66)));
+        assert!(near(range_with(0.65, 0.65, 0.75), (0.75, 0.75)));
+        assert!(near(range_with(0.64, 0.70, 0.66), (0.64, 0.70)), "a value inside leaves it alone");
     }
 
     #[test]

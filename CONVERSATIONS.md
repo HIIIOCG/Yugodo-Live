@@ -67,15 +67,15 @@ Your commands may not reach `127.0.0.1`, and a window you start may close with t
 
 ---
 
-## 2. First time, ChatGPT on the web
+## 2. First time, ChatGPT on the web (or a regular chat in the ChatGPT desktop app)
 
 > **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
 >
-> **AI:** 請在 Windows 開啟 [ChatGPT 桌面版](https://chatgpt.com/download/)，還沒安裝就先從官方頁下載。到能在這台電腦執行指令的 Work 或 Codex 對話貼上同一句，讓 AI 接手安裝 Yugodo。
+> **AI:** 這個對話沒辦法在你的電腦上安裝 Yugodo。請打開 [ChatGPT 桌面版](https://chatgpt.com/download/)（還沒裝就先下載），把對話模式切到 **Codex**，再把剛才那句話原樣說一次，Codex 會替你裝好 Yugodo 並操作。不想用 Codex 的話，也可以用能在這台電腦工作的 Work，或 Claude 桌面版的 Code、Gemini CLI。
 
 > **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
 >
-> **AI:** Open the [ChatGPT desktop app for Windows](https://chatgpt.com/download/), or download it if you don't have it yet. Paste the same request in a local Work or Codex conversation so the AI can install Yugodo for you.
+> **AI:** This chat can't install Yugodo on your computer. Open the [ChatGPT desktop app](https://chatgpt.com/download/) (download it first if you don't have it), switch to **Codex**, and say the same request again, unchanged. Codex will install Yugodo and operate it for you. If you'd rather not use Codex, a local Work chat, the Claude desktop app's Code tab, or Gemini CLI also work.
 
 Continue in the desktop conversation with the workflow in section 1 or 1b. If the user chooses to install Yugodo themselves, use the PowerShell fallback in the [installation guide](INSTALL_FOR_AI.md#if-you-cannot-run-commands).
 

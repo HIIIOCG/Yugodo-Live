@@ -85,20 +85,6 @@ fn unit(v: u32) -> f32 {
     return f32(v >> 8u) / 16777216.0;
 }
 
-fn octahedral(packed: u32) -> vec3<f32> {
-    let e = unpack2x16snorm(packed);
-    var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
-    if n.z < 0.0 {
-        let s = select(vec2<f32>(-1.0), vec2<f32>(1.0), n.xy >= vec2<f32>(0.0));
-        n = vec3<f32>((1.0 - abs(n.yx)) * s, n.z);
-    }
-    return normalize(n);
-}
-
-fn f32x3(at: u32) -> vec3<f32> {
-    return vec3<f32>(bitcast<f32>(rt_info[at]), bitcast<f32>(rt_info[at + 1u]), bitcast<f32>(rt_info[at + 2u]));
-}
-
 fn blocked(origin: vec3<f32>, dir: vec3<f32>, mask: u32) -> bool {
     var rq: ray_query;
     rayQueryInitialize(&rq, scene_accel, RayDesc(RAY_FLAG_TERMINATE_ON_FIRST_HIT | RAY_FLAG_FORCE_OPAQUE, mask, 0.0, 2000.0, origin, dir));
@@ -163,11 +149,11 @@ fn cast_ray(origin: vec3<f32>, dir: vec3<f32>) -> Hit {
     let block = hit.instance_custom_data;
     let record = block + hit.geometry_index * 8u;
     if rtgi.b.z > 0.5 && block > 0u && record + 7u < words {
-        out.albedo = min(f32x3(record), vec3<f32>(1.0));
-        out.emission = f32x3(record + 4u);
+        out.albedo = min(rt_f32x3(record), vec3<f32>(1.0));
+        out.emission = rt_f32x3(record + 4u);
         let normal_at = block + rt_info[record + 3u] + hit.primitive_index;
         if normal_at < words {
-            out.n = normalize((hit.object_to_world * vec4<f32>(octahedral(rt_info[normal_at]), 0.0)).xyz);
+            out.n = normalize((hit.object_to_world * vec4<f32>(rt_octahedral(rt_info[normal_at]), 0.0)).xyz);
         }
     }
     if dot(out.n, dir) > 0.0 {

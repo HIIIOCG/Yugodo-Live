@@ -118,10 +118,16 @@ pub enum Command {
     /// (`GET /api/window/clipping`, `/api/window/motion-check`;
     /// src/motion_check.rs). The measuring runs on the asking thread.
     MotionScene(Sender<Res<Box<crate::motion_check::Scene>>>),
+    /// Everything the measurement table reads, copied out of the window in
+    /// one go (`GET /api/window/measure`; src/measure.rs). Refused until the
+    /// last change is on screen in full, unless the flag is set.
+    Measure(bool, Sender<Res<Box<crate::measure::Scene>>>),
     /// What the pose search found, written into the feature packs as one
     /// undo step (`POST /api/window/motion-fit?apply=1`): poses, knob
     /// values and ranges, where routine stops are.
-    MotionEdits(Vec<crate::motion_check::MotionEdit>, Reply),
+    /// With the flag, into the step before it when that is the same AI's
+    /// (the pack it just sent): the pack and its fitted pose undo together.
+    MotionEdits(Vec<crate::motion_check::MotionEdit>, bool, Reply),
     /// Put a crowd behind the characters (a stress test), or remove it
     /// (count 0).
     Crowd(CrowdRequest, Reply),
@@ -133,6 +139,16 @@ pub enum Command {
     /// itself, and connect (`POST /api/window/tracking/iphone/pair`); with
     /// `false` (`stop=1`), disconnect that row's face source.
     IphonePair(usize, bool, Reply),
+    /// The mouse in the chat panel (`POST /panel/pointer`): one drag step,
+    /// wheel turn or double click on the panel's picture, applied as the
+    /// same mouse move would be in the window.
+    Pointer(PanelPointer),
+    /// Bring the window back from the tray, or show and focus it
+    /// (`POST /panel/show`, the tray menu).
+    ShowWindow,
+    /// The tray menu's quit: as the close button (asks when there are
+    /// unsaved changes, showing the window to ask).
+    TrayQuit,
     /// A command sent by a registered AI (`X-Agent`): the undo steps it
     /// makes, and its injected mouse, are attributed to that AI.
     As(crate::agents::Author, Box<Command>),
@@ -173,11 +189,15 @@ impl Command {
             Command::Bake(_) => "bake",
             Command::Frames(_) => "frames",
             Command::MotionScene(_) => "motion-check",
+            Command::Measure(..) => "measure",
             Command::MotionEdits(..) => "motion-fit",
             Command::Crowd(..) => "crowd",
             Command::Traffic(..) => "traffic",
             Command::Pet(..) => "pet",
             Command::IphonePair(..) => "tracking/iphone/pair",
+            Command::Pointer(_) => "pointer",
+            Command::ShowWindow => "show",
+            Command::TrayQuit => "quit",
             Command::As(_, inner) => inner.kind(),
         }
     }
@@ -346,6 +366,56 @@ pub enum InputEvent {
     /// test input only reports the move (`window_drag`), so a test never
     /// moves a window someone is using. For test windows of one's own.
     WindowMoves { allow: bool },
+}
+
+/// What the chat panel's mouse does to the view, as the window's own
+/// mouse does it (src/orbit.rs): left drag turns, right / middle / Shift +
+/// left drag slides, Ctrl + left drag moves the light, the wheel zooms, a
+/// double click goes back to the default view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PanelPointer {
+    /// Drag in the panel's CSS pixels (right and down positive).
+    Rotate { dx: f32, dy: f32 },
+    /// Drag in pixels of a picture `height` pixels tall (the panel's
+    /// picture), so the point under the pointer stays under it.
+    Pan { dx: f32, dy: f32, height: f32 },
+    Light { dx: f32, dy: f32 },
+    /// Wheel notches, positive away from the user (closer).
+    Zoom { notches: f32 },
+    Reset,
+}
+
+/// Largest move one `/panel/pointer` request may carry (pixels or notches).
+pub const MAX_POINTER_STEP: f32 = 4000.0;
+
+impl PanelPointer {
+    /// From the query of `POST /panel/pointer`: `kind` (rotate, pan,
+    /// light, zoom, reset) with `dx`, `dy`, `h` or `notches`.
+    pub fn parse(get: impl Fn(&str) -> Option<String>) -> Res<PanelPointer> {
+        let number = |key: &str| -> Res<f32> {
+            let text = get(key).ok_or_else(|| format!("missing parameter: {key}"))?;
+            let value: f32 = text.trim().parse().map_err(|_| format!("{key} must be a number"))?;
+            if !value.is_finite() || value.abs() > MAX_POINTER_STEP {
+                return Err(format!("{key} must be a number between -{MAX_POINTER_STEP} and {MAX_POINTER_STEP}"));
+            }
+            Ok(value)
+        };
+        let kind = get("kind").ok_or_else(|| "missing parameter: kind".to_string())?;
+        Ok(match kind.as_str() {
+            "rotate" => PanelPointer::Rotate { dx: number("dx")?, dy: number("dy")? },
+            "light" => PanelPointer::Light { dx: number("dx")?, dy: number("dy")? },
+            "pan" => {
+                let height = number("h")?;
+                if height < 16.0 {
+                    return Err("h (the picture's height) must be at least 16".to_string());
+                }
+                PanelPointer::Pan { dx: number("dx")?, dy: number("dy")?, height }
+            }
+            "zoom" => PanelPointer::Zoom { notches: number("notches")?.clamp(-50.0, 50.0) },
+            "reset" => PanelPointer::Reset,
+            other => return Err(format!("kind must be rotate, pan, light, zoom or reset (got \"{other}\")")),
+        })
+    }
 }
 
 /// The basic steps the window carries out.
@@ -712,6 +782,10 @@ pub struct WindowStatus {
     /// False while the window is minimised or completely covered; no frames
     /// are drawn then.
     pub visible: bool,
+    /// Started for an AI (`--hidden`): the window is out of sight, kept
+    /// drawing for the chat panel, with an icon in the notification area
+    /// (system tray). False once it is shown.
+    pub hidden: bool,
     pub vsync: bool,
     pub surface_format: String,
     pub adapter: String,
@@ -882,6 +956,7 @@ impl Default for WindowStatus {
             scale_factor: 1.0,
             fullscreen: false,
             visible: false,
+            hidden: false,
             vsync: true,
             surface_format: String::new(),
             adapter: String::new(),
@@ -1231,6 +1306,30 @@ mod tests {
         // Once the window is gone, sending reports it instead of piling up.
         drop(end);
         assert!(link.send(Command::Vsync(true)).is_err());
+    }
+    #[test]
+    fn panel_pointer_steps_are_checked() {
+        let parse = |q: &[(&str, &str)]| {
+            let q: Vec<(String, String)> = q.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            PanelPointer::parse(|key| q.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))
+        };
+        assert_eq!(parse(&[("kind", "rotate"), ("dx", "10"), ("dy", "-2.5")]), Ok(PanelPointer::Rotate { dx: 10.0, dy: -2.5 }));
+        assert_eq!(parse(&[("kind", "light"), ("dx", "1"), ("dy", "2")]), Ok(PanelPointer::Light { dx: 1.0, dy: 2.0 }));
+        assert_eq!(parse(&[("kind", "pan"), ("dx", "1"), ("dy", "2"), ("h", "300")]), Ok(PanelPointer::Pan { dx: 1.0, dy: 2.0, height: 300.0 }));
+        assert_eq!(parse(&[("kind", "zoom"), ("notches", "45")]), Ok(PanelPointer::Zoom { notches: 45.0 }));
+        assert_eq!(parse(&[("kind", "reset")]), Ok(PanelPointer::Reset));
+        for bad in [
+            vec![],
+            vec![("kind", "rotate"), ("dx", "1")],
+            vec![("kind", "rotate"), ("dx", "inf"), ("dy", "0")],
+            vec![("kind", "rotate"), ("dx", "5000"), ("dy", "0")],
+            vec![("kind", "pan"), ("dx", "1"), ("dy", "1")],
+            vec![("kind", "pan"), ("dx", "1"), ("dy", "1"), ("h", "2")],
+            vec![("kind", "zoom"), ("notches", "x")],
+            vec![("kind", "drag"), ("dx", "1"), ("dy", "1")],
+        ] {
+            assert!(parse(&bad).is_err(), "{bad:?}");
+        }
     }
 }
 

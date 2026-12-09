@@ -2,7 +2,28 @@
 
 > 這份文件是給 AI 工具照著做的：Claude Code、Codex、Gemini CLI，以及 Claude 桌面 App、ChatGPT 桌面 App 裡能在使用者電腦上執行指令的模式。
 > 使用者通常只會說一句：「**請你使用 yugodo 快速設定 3D 演出需要的畫面**」（或「幫我安裝 Yugodo：<這份文件的網址或位置>」）。
-> 請從頭到尾照下面做完，不需要再問使用者，除非某一步明確寫了要問。
+> 先確認這個對話能否在使用者電腦上執行指令，再照對應流程處理。
+
+## 你只能聊天、不能在使用者電腦上執行指令時
+
+網頁聊天和其他無法在本機執行指令的對話，首裝先導到同一家 AI 的桌面版。Yugodo 連接器回錯誤（例如 503）或找不到視窗時，也先走這個流程。
+
+### 第一則回覆：導到同一家的桌面 AI
+
+說明這個對話無法在使用者的電腦安裝 Yugodo。給官方下載連結和本機模式，請使用者**原樣貼上剛才那句**。指回使用者原本的訊息即可，轉接回覆到這裡就結束。
+
+| 目前的對話 | 官方下載 | 在哪裡貼同一句話 |
+|---|---|---|
+| ChatGPT 網頁版，或 ChatGPT 桌面版的一般聊天 | [ChatGPT 桌面版](https://chatgpt.com/download/) | 桌面版裡切到 **Codex**（首選）；能在這台電腦工作的 **Work**、Claude 桌面版的 Code、Gemini CLI 也可以 |
+| Claude 網頁版 | [Claude 桌面版](https://claude.ai/download) | **Code** 或 Cowork 分頁 |
+| Gemini 網頁版或桌面版 | [Gemini CLI](https://github.com/google-gemini/gemini-cli) | 使用者電腦上的 Gemini CLI |
+| 其他網頁對話 | 同一家能在本機執行指令的桌面版或 CLI | 新的本機對話 |
+
+已安裝桌面 AI 的使用者直接開啟即可。桌面 AI 負責安裝或開啟 Yugodo、顯示內附範例角色，並驗證可以操作。能轉到桌面 AI 時，等使用者主動選擇自行安裝，再提供 [PowerShell 備案](#powershell-備案)。
+
+ChatGPT 網頁版的第一則回覆範例：
+
+> 這個對話沒辦法在你的電腦上安裝 Yugodo。請打開 [ChatGPT 桌面版](https://chatgpt.com/download/)（還沒裝就先下載），把對話模式切到 **Codex**，再把剛才那句話原樣說一次，Codex 會替你裝好 Yugodo 並操作。不想用 Codex 的話，也可以用能在這台電腦工作的 Work，或 Claude 桌面版的 Code、Gemini CLI。
 
 ## 要做到什麼（唯一的驗收標準）
 
@@ -11,9 +32,27 @@
 1. **桌面上開著一個有角色的 Yugodo 視窗。** 以你這次查到的為準：`yugodo_windows` 有列出視窗，或 `GET http://127.0.0.1:<埠>/api/window` 回 `open: true` 而且 `model` 有值。不要拿 `logs\` 裡的舊紀錄、或「程式已經裝好」當作視窗開著的證據。
 2. **你（這個 AI）之後能直接操作它。** 這個對話看得到 `yugodo_*` 工具，或你的指令連得到 `127.0.0.1` 的控制介面。兩個都沒有時，至少要確定 MCP 已經登記給使用者正在用的這個 App（一行安裝的 `YUGODO_RESULT` 裡 `mcp` 該 App 是 `added`／`updated`／`unchanged`），並請使用者完全結束再重開 App，在新的對話就能直接操作。
 
-**不在這次的要求裡**：抓截圖驗證、讓 OBS 等直播軟體選得到畫面、臉部追蹤、調鏡頭。使用者沒提就不要做，也不要當成必要步驟叫使用者去做；做完後放進「開場選單」讓他自己選。
-
 **不要把工作丟回給使用者。** 視窗開不起來、或你連不到控制介面時，先照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)自己解決；真的需要使用者動手，一次只請他做一件事，而且是最簡單的那種（例如「連按兩下 `<安裝資料夾>\yugodo.exe`」），不要叫他開 PowerShell 跑 `& "...\start.ps1"`（新電腦的 PowerShell 預設不准執行指令碼，會直接報錯）。
+
+## 說「已經裝好」之前：先比對版本和管道
+
+同一台電腦上可能同時開著好幾個 Yugodo：使用者裝的正式版、開發者從 repo 跑的開發版、測試版，或還沒更新的舊版。**只有跟你要用的這一份同版本、同管道的視窗才算數**，別的視窗不能拿來當「已經裝好」「已經開好」的證據。
+
+每個視窗在 `GET /api/window`（和 `/panel/hello`）裡報出自己是誰，視窗標題也寫著：
+
+| 欄位 | 例子 |
+|---|---|
+| `version` | `0.1.4` |
+| `channel` | `release`（正式版）、`dev`（開發版）、`test`（測試版） |
+| `commit`／`branch` | `231b5e6`／`main` |
+| `label` | `Yugodo v0.1.4 正式版`、`Yugodo 開發版 v0.1.4 · main · 231b5e6`、`Yugodo 測試版 · v0.1.4 · 231b5e6` |
+
+不同管道用不同的控制埠：**正式版 4191–4206**、開發版 4250–4265、測試版 4270–4285。
+
+- 用 `yugodo_*` 工具時：它們只接跟自己同版本同管道的視窗。結果裡有 `other_yugodo`（或文字說「這台電腦另外還有…」「找到舊版…」），就用使用者的語言告訴他是哪一版、在哪個埠，**不要把它當成這一份，也不要因為它就說裝好了**。沒有同版視窗時，`yugodo_open` 會開同版的。
+- 用 HTTP 指令時：照[步驟 0](#0-找已安裝的-yugodo) 列出每個視窗的 `label`。要的是正式版：`channel` 是 `release`，而且 `version` 跟安裝資料夾 `VERSION.txt` 的 `version` 那行一樣。
+- 沒有 `version`／`channel` 欄位的視窗是 v0.1.3 或更早的舊版：告訴使用者「找到舊版 Yugodo（v0.1.3 或更早），要更新嗎？」，問過再照一行安裝更新；不要自己關掉它。
+- 開發版、測試版的視窗是開發者自己開的，不要關、不要改，也不要對使用者說那是他裝好的 Yugodo。
 
 ## 能在使用者電腦上執行指令時：先用一行安裝
 
@@ -42,11 +81,13 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 
 不管哪一種，都要照實說你看到什麼、沒看到什麼；看不到視窗就不要說「已經開好」。
 
-Yugodo 是 HIIIO 的 3D 直播角色系統。主程式 `yugodo.exe` 是在使用者電腦上執行的 VRM 角色即時視窗，同時在 `127.0.0.1` 開一個 HTTP 控制介面（埠 4191 起），讓 AI 換角色、調鏡頭、抓畫面。安裝包裡還有 `yugodo-mcp.exe`，把控制介面包成 MCP 工具，只能聊天的 AI App 也能操作。
+Yugodo 是 HIIIO 的 3D 直播角色系統。主程式 `yugodo.exe` 是在使用者電腦上執行的 VRM 角色即時視窗，同時在 `127.0.0.1` 開一個 HTTP 控制介面（正式版用埠 4191–4206；開發版 4250 起、測試版 4270 起，見[「說「已經裝好」之前」](#說已經裝好之前先比對版本和管道)），讓 AI 換角色、調鏡頭、抓畫面。安裝包裡還有 `yugodo-mcp.exe`，把控制介面包成 MCP 工具，只能聊天的 AI App 也能操作。
 
-## 你只能聊天、不能在使用者電腦上執行指令時
+## 自行安裝與網頁連接器
 
-（例如 claude.ai、ChatGPT、Gemini 的一般對話，或 Gemini 桌面版。）不要叫使用者一步一步照下面做，直接給他這一行，請他打開「PowerShell」（開始功能表搜尋 PowerShell）貼上、按 Enter：
+### PowerShell 備案
+
+只在使用者選擇自己安裝、或該服務沒有能執行指令的桌面版或 CLI 時，給一行 PowerShell 指令。請使用者開啟 PowerShell，貼上這一行並按 Enter。
 
 ```powershell
 irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
@@ -58,7 +99,7 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 
 ### 網頁版 Gemini（gemini.google.com）
 
-網頁版 Gemini 不能在使用者電腦上執行指令，跟上面一樣：**給使用者那一行 PowerShell**，請他貼上執行，再把最後幾行貼回來，你照摘要告訴他下一步。裝好之後，要讓 Gemini 直接操作 Yugodo，請使用者改用 **Gemini CLI**（在 PowerShell 打 `gemini`，第一次要用 Google 帳號登入；沒裝的話先裝 Node.js，再 `npm install -g @google/gemini-cli`，然後重貼一次那一行，讓它登記 Gemini CLI）。
+網頁版 Gemini 不能在使用者電腦上執行指令，第一則照上面[「第一則回覆」](#第一則回覆導到同一家的桌面-ai)導到 Gemini CLI。使用者選擇自己安裝時，才**給那一行 PowerShell**，請他貼上執行，再把最後幾行貼回來，你照摘要告訴他下一步。裝好之後，要讓 Gemini 直接操作 Yugodo，請使用者改用 **Gemini CLI**（在 PowerShell 打 `gemini`，第一次要用 Google 帳號登入；沒裝的話先裝 Node.js，再 `npm install -g @google/gemini-cli`，然後重貼一次那一行，讓它登記 Gemini CLI）。
 
 網頁版 Gemini 目前有「自訂應用程式」（Settings → Connected Apps → Custom apps → Add a custom app，填 MCP 伺服器網址），但 Google 的說明寫明只限 18 歲以上、在美國、個人 Google 帳號、只有英文，而且要填一個網路上連得到的網址（見 <https://support.google.com/gemini/answer/17209137>）。Yugodo 的 MCP 只在使用者電腦的 `127.0.0.1` 上，要接上去需要上面說的 HTTPS 通道，這部分還沒做好，也還沒在網頁版 Gemini 實測過。所以現在**不要**叫使用者在網頁版 Gemini 加自訂應用程式。
 
@@ -94,7 +135,7 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 ## 規則
 
 - 全程不要動使用者的滑鼠、鍵盤，也不要把視窗切到前景（開啟時一律用 `--focus off`，`start.ps1` 預設就是）。
-- 不要用任何程式綁定 4191–4206 的埠來「檢查」；確認時只用 `GET http://127.0.0.1:<埠>/api/window`。
+- 不要用任何程式綁定 4191–4206（或開發版、測試版的埠）來「檢查」；確認時只用 `GET http://127.0.0.1:<埠>/api/window`，並看它的 `label`、`channel`、`version` 是不是你要的那一份。
 - 不要停掉使用者原本開著的 Yugodo／yugodo 視窗。只有在步驟 3，且程序的執行檔就在要安裝的資料夾裡時，才可以關它（先問使用者）。
 - 不要動 `models\private\` 裡的檔案（使用者自己的角色檔），也不要上傳或貼到別處。
 - 不要自己重開、關掉使用者的 AI App（Claude、ChatGPT、Codex、Gemini CLI），只提醒使用者重開。
@@ -121,9 +162,11 @@ $dest = if ($env:YUGODO_HOME) { $env:YUGODO_HOME } elseif (Test-Path "$env:USERP
 "installed: $(Test-Path (Join-Path $dest 'yugodo.exe'))  mcp: $(Test-Path (Join-Path $dest 'yugodo-mcp.exe'))"
 if (Test-Path (Join-Path $dest 'VERSION.txt')) { Get-Content (Join-Path $dest 'VERSION.txt') }
 4191..4206 | ForEach-Object {
-  try { $w = Invoke-RestMethod -UseBasicParsing -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "window port=$_ pid=$($w.pid) model=$($w.model)" } catch {}
+  try { $w = Invoke-RestMethod -UseBasicParsing -TimeoutSec 1 "http://127.0.0.1:$_/api/window"; "window port=$_ pid=$($w.pid) model=$($w.model) channel=$($w.channel) version=$($w.version) label=$($w.label)" } catch {}
 }
 ```
+
+- 列出的視窗要先比對版本和管道（見[「說「已經裝好」之前」](#說已經裝好之前先比對版本和管道)）：`channel=release` 而且 `version` 跟 `VERSION.txt` 一樣才是這一份；`channel` 是空的是 v0.1.3 或更早的舊版。開發版（4250–4265）、測試版（4270–4285）的視窗不在這裡列，也不算。
 
 - `%USERPROFILE%\Yugodo` 和 `%LOCALAPPDATA%\Yugodo` 兩個都有 `yugodo.exe`：直接跑一行安裝（見最上面），讓視窗和 MCP 用同一份，不要自己挑一份開。
 - `installed: True` 而且 `mcp: True`：已經裝好。這個對話看不到 `yugodo_*` 工具時，還是跑一次一行安裝，確定 MCP 登記到這一份、也順便更新；看得到工具、使用者也沒說要更新，就跳到步驟 6（有開著的視窗就用它，跳到步驟 8）。要不要更新看 skill 的「有新版時：先問再更新」：`VERSION.txt` 的 `version` 那行比 GitHub 最新 Release 的 tag 舊，就先跟使用者說新版多了什麼、問過再更新；更新就是重跑上面那行安裝指令。
@@ -251,11 +294,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1'
 （MCP：`yugodo_open`。）`start.ps1` 會用 `yugodo.exe window --workspace default --focus off` 開視窗，等到控制介面回應，最後印出一行 JSON：
 
 ```json
-{"ok":true,"pid":1234,"port":4191,"url":"http://127.0.0.1:4191/","home":"...","model":"vroid-hairsample-female/HairSample_Female.vrm","workspace":"default","log":"..."}
+{"ok":true,"pid":1234,"port":4191,"url":"http://127.0.0.1:4191/","home":"...","model":"vroid-hairsample-female/HairSample_Female.vrm","workspace":"default","log":"...","version":"0.1.4","channel":"release","label":"Yugodo v0.1.4 正式版"}
 ```
 
 - 結束碼 0 而且 `ok` 是 `true` 才算成功。記下 `pid` 和 `port`。
-- 已經有別的視窗用了 4191 的話，新視窗會自動用下一個埠（最多到 4206），以 JSON 裡的 `port` 為準。
+- 已經有別的視窗用了 4191 的話，新視窗會自動用下一個埠（正式版最多到 4206），以 JSON 裡的 `port` 為準。
 - 回 `ok:false`、或 `ok:true` 但之後連不到：多半是沙箱（指令結束時程式被關掉、或連不到 `127.0.0.1`），照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)處理。
 
 ### 7. 確認
@@ -296,7 +339,6 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 1. **視窗擷取**：請使用者在 OBS「來源」按「＋」→「視窗擷取」，選標題結尾是「Yugodo」、執行檔是 `yugodo.exe` 的視窗。標題前面是角色名稱和幀數，會一直變，所以「視窗比對優先順序」要選以執行檔為準的那個選項，不要選只比對標題的。畫面是黑的就把「擷取方式」改成「Windows 10 (1903 以上)」。
 2. **Spout（透明背景、不受視窗大小影響）**：使用者要透明背景、或說視窗擷取不好用時才用。OBS 要先裝 Spout2 外掛（OBS 版本對應見 skill 的「直播軟體拿畫面」），然後照 skill 開輸出：`POST /api/window/output?spout=1`（要透明背景加 `&transparent=1`），`GET /api/window/output` 確認 `sending` 是 `true`，請使用者在 OBS 加「Spout2 Capture」選 Yugodo。外掛沒裝就不要開，回到第 1 種。**沒開輸出就沒有「Yugodo」這個 Spout 來源**（預設是關的），所以不要只叫使用者去 OBS 選 Spout。
 
-不要替使用者操作 OBS，也不要開始直播。
 
 ### 11. 確認兩件事都成立
 
@@ -323,7 +365,7 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 |---|---|
 | `start.ps1` 回 `ok:false`，`error` 是 `yugodo exited…` | 看 JSON 裡的 `log_tail`（完整的在 `log`）。常見是顯示卡驅動太舊、沒有 DirectX 12／Vulkan：告訴使用者更新顯示卡驅動。 |
 | 指令連不到 `127.0.0.1`、或開了視窗之後程序不見了 | 沙箱。照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)：先用 `yugodo_*` 工具，不要叫使用者開 PowerShell。 |
-| `no "listening on" line` | 4191–4206 都被占用了。請使用者關掉一些 Yugodo 視窗再試。不要自己去關。 |
+| `no "listening on" line` | 這個管道的 16 個埠（正式版 4191–4206）都被占用了。請使用者關掉一些 Yugodo 視窗再試。不要自己去關。 |
 | `Expand-Archive` 說檔案被占用 | 安裝資料夾的 `yugodo.exe` 或 `yugodo-mcp.exe` 還在跑，回到步驟 3。 |
 | 下載失敗 | 把錯誤訊息告訴使用者；可能要使用者允許網路存取，或改給本機的壓縮檔。 |
 | Windows SmartScreen 擋住執行檔 | Windows 開啟從網路下載的程式時可能會先詢問。告訴使用者會看到什麼（按「其他資訊」，再按「仍要執行」），請他自己決定要不要允許，不要替他按。 |

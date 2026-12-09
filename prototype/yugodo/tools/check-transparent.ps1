@@ -38,7 +38,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\check-transparent.ps1 [-BaseUrl http://127.0.0.1:4192]
 param(
-    [string]$BaseUrl = "http://127.0.0.1:4191",
+    [string]$BaseUrl = "http://127.0.0.1:4250",
     [int]$Samples = 20,
     [string]$Picture = "",
     # Optional: save where the transparent part differs (red marks only).

@@ -588,9 +588,15 @@ fn fail(status: &Mutex<SourceStatus>, error: impl Into<String>) {
 
 // ---- body ------------------------------------------------------------------
 
-/// Where `prototype/body` is (models, ONNX Runtime library).
+/// Where the body tracker's files are (`models\`, `runtime\` with the ONNX
+/// Runtime library): `body\` next to the exe in a package (the Store
+/// package ships it), else `prototype/body` in the source tree.
 pub fn body_crate_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../body")
+    let packaged = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join("body")));
+    match packaged {
+        Some(dir) if dir.join("models").is_dir() => dir,
+        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("../body"),
+    }
 }
 
 enum Frames {

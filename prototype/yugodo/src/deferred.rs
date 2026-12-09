@@ -205,7 +205,9 @@ pub(super) struct Deferred {
     /// By `pipeline_index` / 2 * 2 + double-sided: opaque, cut-out.
     gb_pipelines: Vec<wgpu::RenderPipeline>,
     frame_layout: wgpu::BindGroupLayout,
-    rt_layout: wgpu::BindGroupLayout,
+    /// Ray query devices only: its binding 0 is an acceleration structure,
+    /// which a device without ray query rejects as an invalid entry.
+    rt_layout: Option<wgpu::BindGroupLayout>,
     trace_layout: wgpu::BindGroupLayout,
     temporal_layout: wgpu::BindGroupLayout,
     atrous_layout: wgpu::BindGroupLayout,
@@ -286,7 +288,9 @@ fn still_off(part: &str) -> bool {
 }
 
 fn rt_wgsl() -> String {
-    let source = include_str!("deferred.wgsl").to_string();
+    // With the box-projected probe lookup and the hit table reads it shares
+    // with the PBR shader and rt_gi.wgsl.
+    let source = concat!(include_str!("deferred.wgsl"), "\n", include_str!("probe_direction.wgsl"), "\n", include_str!("rt_info_read.wgsl")).to_string();
     if !still_off("rt") {
         return source;
     }
@@ -401,7 +405,7 @@ impl Deferred {
             ],
         });
         let read_only = wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None };
-        let rt_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let rt_layout = ray_query.then(|| device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("deferred rt"),
             entries: &[
                 layout_entry(0, compute, wgpu::BindingType::AccelerationStructure { vertex_return: false }),
@@ -443,7 +447,7 @@ impl Deferred {
                 layout_entry(11, compute, tex_ty(true)),
                 layout_entry(12, compute, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
             ],
-        });
+        }));
         let trace_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("deferred trace"),
             entries: &[
@@ -482,11 +486,11 @@ impl Deferred {
                 layout_entry(19, compute, storage_ty()),
             ],
         });
-        let rt_pipelines = ray_query.then(|| {
+        let rt_pipelines = rt_layout.as_ref().map(|rt_layout| {
             let source = format!("enable wgpu_ray_query;\n{}\n{}\n{}", pbr::SHADING_WGSL, gi_volume_wgsl(), rt_wgsl());
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("deferred rt"), source: wgpu::ShaderSource::Wgsl(source.into()) });
             let make = |layout: &wgpu::BindGroupLayout, entry: &str| {
-                let groups: Vec<Option<&wgpu::BindGroupLayout>> = vec![Some(&frame_layout), Some(&rt_layout), Some(layout)];
+                let groups: Vec<Option<&wgpu::BindGroupLayout>> = vec![Some(&frame_layout), Some(rt_layout), Some(layout)];
                 let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("deferred rt"),
                     bind_group_layouts: &groups,
@@ -1044,6 +1048,7 @@ impl Deferred {
     ) {
         let Some(index) = Self::slot_index(slot) else { return };
         let Some(pipelines) = self.rt_pipelines.as_ref() else { return };
+        let Some(rt_layout) = self.rt_layout.as_ref() else { return };
         let Some(state) = self.slots[index].as_mut() else { return };
         let Some(inputs) = inputs else {
             state.rt_history = false;
@@ -1122,7 +1127,7 @@ impl Deferred {
         };
         let rt_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("deferred rt"),
-            layout: &self.rt_layout,
+            layout: rt_layout,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: inputs.tlas.as_binding() },
                 buffer(1, &inputs.info),
