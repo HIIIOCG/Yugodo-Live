@@ -11,7 +11,7 @@
   </picture>
 </h1>
 
-Yugodo is a Rust-based 3D VTuber engine.
+**VTubing through your AI.** Tell ChatGPT, Claude or Gemini what you want. It installs Yugodo, puts your 3D character on screen, and from then on changes the character, camera, lighting and scene whenever you ask.
 
 ## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
 
@@ -28,11 +28,11 @@ Please follow the official Yugodo guide to set up my 3D avatar performance: http
 <p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
 
 <table>
+  <tr><td><b>Run it by talking</b></td><td>Install, character, camera, light, scene, new features — all from your AI chat</td></tr>
   <tr><td><b>Motion capture</b></td><td>iPhone · webcam · VMC</td></tr>
-  <tr><td><b>AI control</b></td><td>Install, set up, add new features</td></tr>
-  <tr><td><b>Extreme performance</b></td><td>1,000 characters · 27M triangles · 60 FPS (RTX 5080)</td></tr>
   <tr><td><b>VRM characters</b></td><td>VRM 0.x / 1.0</td></tr>
   <tr><td><b>Transparent mode</b></td><td>Your character over a clear background (Spout)</td></tr>
+  <tr><td><b>Extreme performance</b></td><td>1,000 characters · 27M triangles · 60 FPS (RTX 5080)</td></tr>
 </table>
 
 ## What your AI will do
@@ -127,7 +127,7 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-on.svg"></a>
 </p>
 
-Yugodo 是用 Rust 打造的 3D VTuber 引擎。
+**透過 AI 平台當 VTuber。** 跟 ChatGPT、Claude 或 Gemini 說一句話，AI 就幫你裝好 Yugodo、把 3D 角色放上畫面；之後換角色、調鏡頭、打光、換場景，都用說的。
 
 ## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
 
@@ -144,11 +144,11 @@ Yugodo 是用 Rust 打造的 3D VTuber 引擎。
 <p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
 
 <table>
+  <tr><td><b>用說的操作</b></td><td>安裝、換角色、鏡頭、打光、場景、新功能，都在 AI 對話裡完成</td></tr>
   <tr><td><b>捕捉動作</b></td><td>iPhone · webcam · VMC</td></tr>
-  <tr><td><b>AI 操作</b></td><td>安裝、設定、新增功能</td></tr>
-  <tr><td><b>超高效能</b></td><td>1,000 個角色 · 2,700 萬三角形 · 60 FPS（RTX 5080）</td></tr>
   <tr><td><b>VRM 角色</b></td><td>VRM 0.x／1.0</td></tr>
   <tr><td><b>透明模式</b></td><td>角色浮在透明背景上（Spout）</td></tr>
+  <tr><td><b>超高效能</b></td><td>1,000 個角色 · 2,700 萬三角形 · 60 FPS（RTX 5080）</td></tr>
 </table>
 
 ## AI 會幫你做的事

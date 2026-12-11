@@ -1,7 +1,7 @@
 {
   "name": "yugodo",
   "version": "0.1.4",
-  "description": "Drive the Yugodo Live 3D VRM character window on your PC: character, camera, light, screenshots.",
+  "description": "VTube through Gemini: install and run your Yugodo Live 3D character by talking: character, camera, light, scene.",
   "mcpServers": {
     "yugodo": {
       "command": "${extensionPath}${/}yugodo-mcp.exe"
