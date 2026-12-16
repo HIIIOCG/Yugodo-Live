@@ -4,7 +4,7 @@
 
 This file is for AI assistants that can run commands on the user's PC (Claude Code, the Claude desktop app in Code / Cowork, Codex, the ChatGPT desktop app, Gemini CLI, and similar). Web chats and the Gemini desktop app: see "If you cannot run commands".
 
-The user usually says one sentence, such as "Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live". First check whether this conversation can run commands on the user's computer. Follow the matching path in the user's language.
+The setup prompt in the README is "Please follow the official Yugodo guide to set up my 3D avatar performance, then use the MCP App to open the Yugodo live preview panel in this chat. https://github.com/HIIIOCG/Yugodo-Live". First check whether this conversation can run commands on the user's computer. Follow the matching path in the user's language.
 
 Yugodo is HIIIO's real-time 3D avatar app. The main program is `yugodo.exe`: a window on the user's PC that renders a VRM character live and opens an HTTP control API on `127.0.0.1` (ports 4191-4206) so an AI can change the character, camera and lighting and grab frames.
 
@@ -31,11 +31,11 @@ If the app is already installed, ask the user to open it. The desktop AI install
 
 > 這個對話沒辦法在你的電腦上安裝 Yugodo。請打開 [ChatGPT 桌面版](https://chatgpt.com/download/)（還沒裝就先下載），把對話模式切到 **Codex**，再把剛才那句話原樣說一次，Codex 會替你裝好 Yugodo 並操作。不想用 Codex 的話，也可以用能在這台電腦工作的 Work，或 Claude 桌面版的 Code、Gemini CLI。
 
-## What "done" means (the only requirement)
+## What to verify
 
-From the user's one sentence, you must get to both of these. Only then are you done:
+Check both setup requirements below. If the user also requested an in-chat preview, follow step 11 and report the preview separately.
 
-1. **A Yugodo window with a character is open on the user's desktop.** Use what you see now: `yugodo_windows` lists a window, or `GET http://127.0.0.1:<port>/api/window` returns `open: true` with a `model`. An old file in `logs\`, or "it is installed", is not proof that a window is open.
+1. **Yugodo is running with a character.** On Windows, the app may be in the notification area with its window hidden. Use what you see now: `yugodo_windows` lists a window, or `GET http://127.0.0.1:<port>/api/window` returns `open: true` with a `model`. An old file in `logs\`, or "it is installed", is not proof that a window is open.
 2. **You (this AI) can operate it from now on.** Either this conversation has the `yugodo_*` tools, or your commands can reach the control API on `127.0.0.1`. If neither, at least make sure Yugodo's MCP server is registered with the app the user is talking to you in (`mcp` in the installer's `YUGODO_RESULT` shows `added`, `updated` or `unchanged` for it), and ask the user to fully quit and reopen that app; a new chat can then operate Yugodo directly.
 
 **Don't hand the work back to the user.** If the window won't open or you can't reach the control API, first follow "If you can't reach the control API (sandbox)". If the user really has to do something, ask for one simple thing at a time (for example "double-click `<install folder>\yugodo.exe`"). Never ask them to run `& "...\start.ps1"` in PowerShell: on a new PC PowerShell refuses to run scripts by default.
@@ -43,7 +43,7 @@ From the user's one sentence, you must get to both of these. Only then are you d
 ## The whole flow
 
 1. **Install, or update and re-register** with the one-line install below. It also opens the window.
-2. **Check both requirements** (step 11). If the one-line install can't run, do steps 1-7 by hand.
+2. **Verify setup and request the preview if asked** (step 11). If the one-line install can't run, do steps 1-7 by hand.
 3. **Report** (step 12) with a short status, followed by all five bullets and the closing question in step 12.
 
 Steps 8 (your own character), 9 (face tracking) and 10 (streaming software) are only for when the user asks.
@@ -156,7 +156,7 @@ if (Test-Path (Join-Path $dest 'VERSION.txt')) { "installed: $dest"; Get-Content
 $PSVersionTable.PSVersion.ToString()
 ```
 
-- It must be 64-bit Windows 10 or 11. Otherwise stop and tell the user: only Windows is available for now; macOS is planned.
+- This installer requires 64-bit Windows 10 or 11. On other systems, stop here. For Apple Silicon Macs, point to the [manual macOS download](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3).
 - A GPU with DirectX 12 or Vulkan is required (almost every recent PC has one).
 
 ### 3. Download and verify the package
@@ -279,19 +279,26 @@ It is installed when `open` is `True` and `pid` matches step 6. Clean up: `Remov
 1. **Window open, with a character:** `yugodo_windows`, or `GET http://127.0.0.1:<port>/api/window` returns `open: true` and a `model`. It must be a result from now, not an old log.
 2. **You can operate it:** this conversation has the `yugodo_*` tools, or you reached that `GET` yourself. If neither, check that `mcp` in `YUGODO_RESULT` shows `added`, `updated` or `unchanged` for the app the user is using, and in step 12 ask them to fully quit and reopen it.
 
-No screenshot is needed. If either check fails, follow "If you can't reach the control API (sandbox)"; don't report success.
+No screenshot is needed for these checks. If either fails, follow "If you can't reach the control API (sandbox)" and explain what's pending.
+
+**When the user asks for an in-chat preview**, once the character and control connection are verified, call `yugodo_panel` for that window in this conversation. `yugodo_open` starts Yugodo and does not open the MCP App. Leave OBS, streaming accounts and the broadcast controls alone.
+
+- If the app needs a restart to load the newly registered tools, ask the user to fully quit and reopen it, then repeat their original request. Recheck the running instance before calling `yugodo_panel`.
+- Live video requires a chat that supports MCP Apps on the same Windows PC and permission for local network access. Let the user decide whether to allow it. A successful tool call or a still image alone cannot confirm live video.
+- If the tool is still unavailable or the chat cannot display the panel, say the panel did not open. If only a still image appears, say so. Offer **Show window** from the Yugodo icon in the Windows notification area. If you cannot see the panel, ask the user to check whether the image moves.
 
 ### 12. Tell the user
 
 Briefly, in the user's language (no ports, paths or JSON unless they ask):
 
-- The Yugodo window is open on their screen, and which character it shows.
+- Which character is loaded. For a requested preview, report the verified outcome or the next step from step 11. Only say the desktop window is visible if you verified it.
 - Whether you can operate it: if yes, confirm the connection in the opening sentence; if the app has to be restarted first, ask them to **fully quit and reopen** it (Claude desktop: right-click the tray icon, then Quit) and continue in a new chat.
 - Anything that did not succeed, stated honestly.
 - Don't explain tracking or OBS setup unasked; do steps 9 and 10 when they ask.
+
 Once the current window, character and control connection are verified, copy the five Markdown bullets and closing question below in the user's language, in the same order. Keep each bold label and its description on a separate bullet. Adapt the opening sentence to what you actually verified. If setup is incomplete, report the pending step and save the menu for successful setup.
 
-  > Done. The Yugodo window is open on your screen, with the bundled sample character.
+  > Yugodo is running with the bundled sample character. I can adjust it from this chat.
   >
   > Here's what you can try next:
   > - **Change character** – give me the path to your character file, or drag it into this chat
@@ -304,7 +311,7 @@ Once the current window, character and control connection are verified, copy the
 
   Traditional Chinese template:
 
-  > 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
+  > Yugodo 已啟動，載入了內附的範例角色。我可以在這個對話裡幫你調整畫面。
   >
   > 接下來你可以試試：
   > - **更換角色** － 給我你的角色檔路徑，或直接拖進對話裡

@@ -16,13 +16,13 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ## 1. First time, AI that can run commands (Claude desktop / Claude Code / Codex / Gemini CLI)
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance, then use the MCP App to open the Yugodo live preview panel in this chat. https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** Sure. I'll install Yugodo on this PC. It takes about a minute and you don't need to do anything yet.
 >
-> *(checks Windows, downloads, verifies, installs, opens the window)*
+> *(checks Windows, downloads, verifies and installs Yugodo, confirms the character and control connection, then calls `yugodo_panel` in a compatible chat)*
 >
-> Done. The Yugodo window is open on your screen, with the bundled sample character.
+> Yugodo is running with the bundled sample character. I can adjust it from this chat. I requested the preview here. Check that the picture moves when you drag the character.
 >
 > Here's what you can try next:
 > - **Change character** – give me the path to your character file, or drag it into this chat
@@ -47,33 +47,36 @@ The procedure itself is in [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md). Some examples
 
 ---
 
+If the chat only returns a still image, adapt the opening line before showing the same menu.
+
+> **AI:** Yugodo is running with the sample character. This chat returned a still image. To see the live view, choose **Show window** from the Yugodo icon in the Windows notification area.
+
 ## 1b. Desktop app whose commands run in a sandbox (for example "Work with ChatGPT")
 
 Your commands may not reach `127.0.0.1`, and a window you start may close with the command. Don't hand the setup back to the user, and don't claim a window is open because an old log says so.
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南準備我的 3D 演出畫面，完成後請用 MCP App 在這個對話裡開啟 Yugodo 即時預覽面板。 https://github.com/HIIIOCG/Yugodo-Live
 
 > **AI:** 好，我來裝。
 >
 > *(runs the one-line install; `ok:true`, `mcp` shows the ChatGPT desktop app `updated`, but its own `GET /api/window` can't connect and it has no `yugodo_*` tools yet)*
 >
-> Yugodo 已經裝好，安裝程式說視窗打開了，但我這個對話被限制，看不到也連不到它。請你把 ChatGPT 完全關掉再打開，開一個新的對話跟我說「打開 Yugodo」，之後就能直接叫我調鏡頭、換角色。
-> 如果螢幕上沒看到 Yugodo 的視窗，跟我說一聲。
+> Yugodo 已經裝好，但這個對話還連不上，預覽面板也還沒開啟。請完全結束 ChatGPT 再重開，切到 Codex，把剛才那句話原樣貼上。
 
-> **User:** *(new chat after reopening)* 打開 Yugodo
+> **User:** *(reopens the app and repeats the original request in Codex)*
 
-> **AI:** *(`yugodo_open`, then `yugodo_windows` lists the window)*
-> 開好了，螢幕上是內附的範例角色。之後直接跟我說要調什麼就好。接下來你可以試試：……*(the opening menu)*
+> **AI:** *(`yugodo_windows` confirms the character, `yugodo_panel` opens in the sidebar, but the panel cannot reach the PC)*
+> Yugodo 已啟動，載入了內附的範例角色。我可以在這個對話裡幫你調整畫面。右側欄目前只有靜態圖。要看即時畫面，可以在提示時允許區域網路存取，或從 Windows 通知區的 Yugodo 圖示選「顯示視窗」。接下來你可以試試：……*(the opening menu)*
 
 ---
 
 ## 2. First time, ChatGPT on the web (or a regular chat in the ChatGPT desktop app)
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南準備我的 3D 演出畫面，完成後請用 MCP App 在這個對話裡開啟 Yugodo 即時預覽面板。 https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** 這個對話沒辦法在你的電腦上安裝 Yugodo。請打開 [ChatGPT 桌面版](https://chatgpt.com/download/)（還沒裝就先下載），把對話模式切到 **Codex**，再把剛才那句話原樣說一次，Codex 會替你裝好 Yugodo 並操作。不想用 Codex 的話，也可以用能在這台電腦工作的 Work，或 Claude 桌面版的 Code、Gemini CLI。
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance, then use the MCP App to open the Yugodo live preview panel in this chat. https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** This chat can't install Yugodo on your computer. Open the [ChatGPT desktop app](https://chatgpt.com/download/) (download it first if you don't have it), switch to **Codex**, and say the same request again, unchanged. Codex will install Yugodo and operate it for you. If you'd rather not use Codex, a local Work chat, the Claude desktop app's Code tab, or Gemini CLI also work.
 
@@ -83,7 +86,7 @@ Continue in the desktop conversation with the workflow in section 1 or 1b. If th
 
 Same rule as ChatGPT: the first reply only sends the user to the desktop app of the same AI. This holds even when a Yugodo connector is added but fails (for example 503): treat that as "not installed yet". For Gemini, point to Gemini CLI instead (see the [installation guide](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)).
 
-> **User:** 請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+> **User:** 請依照 Yugodo 官方指南準備我的 3D 演出畫面，完成後請用 MCP App 在這個對話裡開啟 Yugodo 即時預覽面板。 https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** 這個網頁對話沒辦法在你的電腦上安裝程式。最簡單的做法：
 > 1. 下載 [Claude 桌面版](https://claude.ai/download)（已經有就直接打開）。
@@ -91,7 +94,7 @@ Same rule as ChatGPT: the first reply only sends the user to the desktop app of 
 >
 > 如果你想自己裝，跟我說，我給你一行 PowerShell 指令。
 
-> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
+> **User:** Please follow the official Yugodo guide to set up my 3D avatar performance, then use the MCP App to open the Yugodo live preview panel in this chat. https://github.com/HIIIOCG/Yugodo-Live
 >
 > **AI:** This chat can't install programs on your PC. The easiest way:
 > 1. Download the [Claude desktop app](https://claude.ai/download) (or open it if you have it).
@@ -113,8 +116,8 @@ Only if the user chooses to install it themselves:
 
 > **User:** *(pastes the summary)*
 
-> **AI:** 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
-> 如果你也有 Claude 或 ChatGPT 的**桌面 App**，把它完全關掉再打開，之後在桌面 App 裡直接說「把鏡頭拉近」就能操作 Yugodo。
+> **AI:** 安裝程式回報已載入範例角色，但目前的網頁對話還沒開啟預覽面板。你可以從 Windows 通知區的 Yugodo 圖示選「顯示視窗」。
+> 如果你也有 Claude 或 ChatGPT 的**桌面 App**，把它完全關掉再打開，切到 Code 或 Codex，再貼一次剛才的原話。
 > 用 Gemini 的話：裝 Gemini CLI（在 PowerShell 打 `gemini`），或在 Gemini 桌面版的「連接器 → ＋ 自訂」加上 Yugodo，我可以一步一步帶你做。
 
 ---
@@ -166,7 +169,7 @@ Only if the user chooses to install it themselves:
 
 > **User:** What can you do with Yugodo?
 
-> **AI:** Yugodo is open on your screen. Here's what you can try:
+> **AI:** Yugodo is running. Here's what you can try:
 > - **Change character** – give me the path to your character file, or drag it into this chat
 > - **Capture more motion** – track your face and movement with your iPhone or webcam
 > - **Transparent mode** – clear the background so your character floats over your stream

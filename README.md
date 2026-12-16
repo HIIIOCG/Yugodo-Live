@@ -11,7 +11,7 @@
   </picture>
 </h1>
 
-**VTubing through your AI.** Tell ChatGPT, Claude or Gemini what you want. It installs Yugodo, puts your 3D character on screen, and from then on changes the character, camera, lighting and scene whenever you ask.
+**VTubing through your AI.** Ask your AI to set up your 3D avatar and open a preview in this chat. In a compatible chat, you can watch the scene change as you ask for a closer shot or softer lighting.
 
 ## Install: paste this into your AI chat (ChatGPT, Claude or Gemini)
 
@@ -22,10 +22,12 @@ Using Claude? [Download Claude Desktop](https://claude.ai/download) and use **Co
 > **For AI assistants:** If this chat cannot install Yugodo on the user's computer, give the official desktop download link and local mode for the same AI. Ask the user to paste their original message unchanged and end the reply there. For ChatGPT (web, or a regular chat in the desktop app), ask the user to open the ChatGPT desktop app, switch to Codex and say the same message again. See [desktop handoff examples](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai). If you can run local commands, use the [installation guide](INSTALL_FOR_AI.md).
 
 ```text
-Please follow the official Yugodo guide to set up my 3D avatar performance: https://github.com/HIIIOCG/Yugodo-Live
+Please follow the official Yugodo guide to set up my 3D avatar performance, then use the MCP App to open the Yugodo live preview panel in this chat. https://github.com/HIIIOCG/Yugodo-Live
 ```
 
-<p align="center"><img src=".github/assets/start.gif" alt="Paste the sentence to your AI; it installs Yugodo and opens it with the sample character" width="760"></p>
+**Live preview on Windows.** Use a chat that supports MCP Apps on the same PC as Yugodo and allow local network access when prompted. In the Codex desktop app, look in the right sidebar. If you see only a still image or no panel, choose **Show window** from the Yugodo icon in the Windows notification area.
+
+<p align="center"><img src=".github/assets/start.gif" alt="AI sets up Yugodo and loads the sample character on Windows" width="760"></p>
 
 <table>
   <tr><td><b>Run it by talking</b></td><td>Install, character, camera, light, scene, new features — all from your AI chat</td></tr>
@@ -38,16 +40,16 @@ Please follow the official Yugodo guide to set up my 3D avatar performance: http
 ## What your AI will do
 
 1. Download and install Yugodo (or find the copy you already have).
-2. Open the Yugodo window on your screen, with a character in it.
-3. Make sure it can keep operating Yugodo for you from then on.
+2. Load a character and check that your AI can control Yugodo.
+3. Call `yugodo_panel` to open the live preview in this chat. `yugodo_open` only starts Yugodo and may leave it in the notification area.
 
-That's it. Changing your character, capturing more motion, transparent mode or a tutorial: just ask afterwards.
+Try asking “Frame me from the waist up.” You can check the shot before you go live. Set up OBS and your streaming platform separately and start the broadcast yourself.
 
 ## After setup: just ask
 
-Once the current window, character and control connection are verified, copy the five Markdown bullets and closing question below in the user's language, in the same order. Keep each bold label and its description on a separate bullet. Adapt the opening sentence to what you actually verified. If setup is incomplete, report the pending step and save the menu for successful setup.
+Once the current window, character and control connection are verified, copy the five Markdown bullets and closing question below in the user's language, in the same order. Keep each bold label and its description on a separate bullet. If a preview was requested, report what you could verify in the opening line. A still image alone does not confirm a live feed. If setup is incomplete, report the pending step and save the menu for successful setup.
 
-> **AI:** Done. The Yugodo window is open on your screen, with the bundled sample character.
+> **AI:** Yugodo is running with the bundled sample character. I can adjust it from this chat.
 >
 > Here's what you can try next:
 > - **Change character** – give me the path to your character file, or drag it into this chat
@@ -66,7 +68,7 @@ Download v0.1.4 for [Windows x64](https://github.com/HIIIOCG/Yugodo-Live/release
 
 Works now:
 
-- One-sentence install and opening the window on Windows
+- One-prompt setup on Windows and live preview in chats that support MCP Apps
 - VRM characters (VRM 0.x and 1.0) in a 3D scene
 - Face tracking: iPhone (iFacialMocap / Facemotion3d, found automatically on your Wi-Fi), webcam, VMC input
 - Camera, lighting and character changes by talking to your AI
@@ -127,7 +129,7 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
   <a href="#中文版"><img alt="中文" src=".github/assets/lang-zh-on.svg"></a>
 </p>
 
-**透過 AI 平台當 VTuber。** 跟 ChatGPT、Claude 或 Gemini 說一句話，AI 就幫你裝好 Yugodo、把 3D 角色放上畫面；之後換角色、調鏡頭、打光、換場景，都用說的。
+**透過 AI 平台當 VTuber。** 一句話請 AI 準備 3D 演出畫面。用支援 MCP App 的聊天介面，開播前就能一邊說「鏡頭拉近一點」「燈光柔和一點」，一邊在對話裡看效果。
 
 ## 安裝：把這段文字貼到你的 AI 對話（ChatGPT、Claude 或 Gemini）
 
@@ -138,10 +140,12 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
 > **給 AI 助理**　這個對話無法在使用者電腦安裝 Yugodo 時，給同一家 AI 的官方下載連結和本機模式，請使用者把原話一字不改貼過去，這輪回覆就到這裡。ChatGPT（網頁版或桌面版的一般聊天）請使用者打開 ChatGPT 桌面版、切到 Codex 再說一次同一句。見[桌面轉接範例](INSTALL_FOR_AI.md#first-reply-send-the-user-to-their-desktop-ai)。能在本機執行指令時，照[安裝指南](INSTALL_FOR_AI.md)處理。
 
 ```text
-請依照 Yugodo 官方指南，幫我快速設定 3D 演出需要的畫面：https://github.com/HIIIOCG/Yugodo-Live
+請依照 Yugodo 官方指南準備我的 3D 演出畫面，完成後請用 MCP App 在這個對話裡開啟 Yugodo 即時預覽面板。 https://github.com/HIIIOCG/Yugodo-Live
 ```
 
-<p align="center"><img src=".github/assets/start.gif" alt="把那句話貼給你的 AI，它會裝好 Yugodo 並開出範例角色" width="760"></p>
+**在 Windows 上即時預覽。** 請在執行 Yugodo 的同一台電腦上，使用支援 MCP App 的聊天介面，並在提示時允許「區域網路存取」。在 Codex 桌面版，面板會開在右側欄。若只看到靜態圖或沒有面板，可從 Windows 通知區的 Yugodo 圖示選「顯示視窗」。
+
+<p align="center"><img src=".github/assets/start.gif" alt="AI 在 Windows 上安裝 Yugodo 並載入範例角色" width="760"></p>
 
 <table>
   <tr><td><b>用說的操作</b></td><td>安裝、換角色、鏡頭、打光、場景、新功能，都在 AI 對話裡完成</td></tr>
@@ -154,16 +158,16 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
 ## AI 會幫你做的事
 
 1. 下載並安裝 Yugodo（已經裝過就直接用）。
-2. 在你的螢幕上打開 Yugodo 視窗，裡面有角色。
-3. 確定它之後能直接幫你操作 Yugodo。
+2. 載入角色，確認 AI 能操作 Yugodo。
+3. 用 `yugodo_panel` 在這個對話裡開啟即時預覽面板。`yugodo_open` 只負責啟動 Yugodo，程式可能在通知區執行。
 
-就這樣。換角色、捕捉更多動作、透明模式、教學，之後直接跟它說就好。
+試著說「幫我把鏡頭拉到半身」，開播前就能先看構圖。OBS 和直播平台要另外設定，正式開播由你自己按。
 
 ## 裝好之後：直接跟 AI 說
 
-確認當前視窗、角色與控制連線後，照下方範本依序貼出五項 Markdown 清單和最後的提問，每項各占一行，保留粗體名稱與說明。開頭依實際驗證結果調整；尚未完成時只說目前進度和下一步。
+確認當前視窗、角色與控制連線後，照下方範本依序貼出五項 Markdown 清單和最後的提問，每項各占一行，保留粗體名稱與說明。要求預覽時，開頭也要說明實際確認的結果。只有靜態圖時，不能說已看到即時畫面。設定尚未完成時只說目前進度和下一步。
 
-> **AI：** 裝好了，Yugodo 的視窗已經開在你的螢幕上，現在是內附的範例角色。
+> **AI：** Yugodo 已啟動，載入了內附的範例角色。我可以在這個對話裡幫你調整畫面。
 >
 > 接下來你可以試試：
 > - **更換角色** － 給我你的角色檔路徑，或直接拖進對話裡
@@ -182,7 +186,7 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
 
 現在可以用：
 
-- 在 Windows 上一句話安裝、開啟視窗
+- 在 Windows 上一句話安裝，並在支援 MCP App 的聊天介面裡預覽角色
 - VRM 角色（VRM 0.x 和 1.0）放在 3D 場景裡
 - 臉部追蹤：iPhone（iFacialMocap／Facemotion3d，在同一個 Wi-Fi 自動找到手機）、webcam、VMC 輸入
 - 用講的叫 AI 調鏡頭、燈光、換角色
