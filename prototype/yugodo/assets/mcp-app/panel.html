@@ -18,21 +18,21 @@ body{margin:0;background:transparent;font:14px/1.4 var(--font);overflow:hidden}
 .app{background:#141413;border-radius:var(--rl);overflow:hidden}
 /* The picture sets the box: its aspect ratio comes from the frames, so the panel is as tall as the view needs. */
 .pv{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden}
-.pv img,.pv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-select:none;user-select:none}
+.pv>img,.pv>canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-select:none;user-select:none}
 .ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#a9a79e;font-size:13px;padding:16px;text-align:center}
 .ph small{font-size:12px;color:#84837a;max-width:34em;overflow-wrap:anywhere}
-.spin{width:20px;height:20px;border-radius:50%;border:2.5px solid rgba(255,255,255,.22);border-top-color:#1FE686;animation:sp .8s linear infinite}
+.spin{width:20px;height:20px;border-radius:50%;border:2.5px solid rgba(255,255,255,.22);border-top-color:#FE4913;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 /* No live picture: the one still from the tool result stays visible; what to do sits over its lower part. */
 .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;padding:12px calc(16px + var(--sar)) calc(12px + var(--sab)) calc(16px + var(--sal));text-align:center;background:linear-gradient(to top,rgba(20,20,19,.9) 0,rgba(20,20,19,.72) 38%,rgba(20,20,19,0) 72%);color:#f0eee6;font-size:12.5px;line-height:1.45;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 .ov b{font-size:14px;font-weight:600}
 .ov span{color:#c9c7bd;max-width:32em;overflow-wrap:anywhere}
-.ov button{margin-top:4px;font:inherit;font-size:13px;font-weight:600;padding:5px 18px;border-radius:999px;border:0;background:#1FE686;color:#0b1d13;cursor:pointer}
+.ov button{margin-top:4px;font:inherit;font-size:13px;font-weight:600;padding:5px 18px;border-radius:999px;border:0;background:#FE4913;color:#1a0702;cursor:pointer}
 .ov button:disabled{opacity:.6;cursor:default}
 .ov button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 /* Measured rate of the live picture; small and out of the way. */
 .hud{position:absolute;left:calc(6px + var(--sal));bottom:calc(6px + var(--sab));padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.42);color:rgba(255,255,255,.78);font-size:10.5px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none;-webkit-user-select:none;user-select:none}
-.hud::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#1FE686;margin-right:5px;vertical-align:1px}
+.hud::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#FE4913;margin-right:5px;vertical-align:1px}
 /* Which Yugodo build this is, in words (正式版 / 開發版 / 測試版); from the tool result or the window's own hello. */
 .ver{position:absolute;right:calc(6px + var(--sar));top:calc(6px + var(--sat));max-width:70%;padding:2px 8px;border-radius:999px;background:rgba(0,0,0,.42);color:rgba(255,255,255,.82);font-size:10.5px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;-webkit-user-select:none;user-select:none}
 /* With the direct line the picture is the window's view: drag to turn, right / middle / Shift drag to slide, wheel to zoom. */
@@ -43,8 +43,158 @@ body{margin:0;background:transparent;font:14px/1.4 var(--font);overflow:hidden}
 .show span{overflow:hidden;text-overflow:ellipsis}
 .show svg{flex:none;width:14px;height:14px}
 .show:hover{background:rgba(0,0,0,.72)}
-.show:focus-visible{outline:2px solid #1FE686;outline-offset:2px}
+.show:focus-visible{outline:2px solid #FE4913;outline-offset:2px}
 .show:disabled{opacity:.65;cursor:default}
+/* The ball anchors the surrounding actions. Transparent space still belongs to the stage. */
+.sg{position:absolute;inset:0;pointer-events:none}
+.sgGroup{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:max-content;max-width:var(--room-width);--handle:42px}
+.sgHeader{display:flex;align-items:flex-start;gap:5px;max-width:100%}
+.sgHeader::before{content:"";flex:none;width:var(--handle);height:var(--handle)}
+.sgColumn{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:max-content;max-width:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;pointer-events:auto}
+.sgB{display:flex;flex-direction:column;align-items:flex-start;gap:5px;max-width:100%}
+.sg{z-index:1;transition:opacity .6s ease;--chip-width:clamp(135px,27vw,210px)}
+.sg.idle{opacity:.5}
+.sgF{position:absolute}
+.sgB>.bw{max-width:min(225px,100%);width:max-content}
+.sg.home .sgB>.bw{width:var(--chip-width);height:clamp(32px,9vh,46px);border-radius:999px}
+.sg.home .bb{width:100%;padding:0 clamp(6px,1.4vw,14px);gap:clamp(4px,1vw,9px);font-size:clamp(12px,2.4vw,14px)}
+.sg.home .bb svg{width:clamp(13px,2.5vw,18px);height:clamp(13px,2.5vw,18px);color:white}
+.sg.home .bb .bubbleText{flex-wrap:nowrap;gap:0}
+.sg.home .secondary{font-size:clamp(9px,1.5vw,11px);color:#bbb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sg .sgF{touch-action:none;cursor:grab;user-select:none}.sg.dragBall .sgF{cursor:grabbing;transition:none}
+.sgL{pointer-events:auto;cursor:pointer;background:none;border:0;color:#bcbcbc;font:inherit;font-size:12px;padding:3px 5px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#777;white-space:nowrap}
+.sgL:hover,.sgL:focus-visible{color:white;text-decoration-color:currentColor}
+.sgN{max-width:230px;overflow:auto}
+.sg.fold .sgColumn{visibility:hidden;pointer-events:none}
+.sg.fold .sgB,.sg.fold .sgL,.sg[data-phase=welcome] .sgB,.sg[data-phase=welcome] .sgL{visibility:hidden}
+.sg[data-phase=welcome] .sgColumn,.sg.fold .sgN{display:none}
+.sgIntro{display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:100%}
+.sgIntro .speech,.sgIntro button,.sgFeatureTip{border:1px solid #666;border-radius:15px;padding:7px 12px;background:rgba(48,48,48,.72);color:#eee;font:inherit;font-size:13px}
+.sgIntro button{pointer-events:auto;cursor:pointer;border-radius:999px}
+.sgIntro button:focus-visible{outline:2px solid white;outline-offset:1px}
+.sgIntro[data-phase=welcome] .speech{animation:greetingIn .22s ease-out both}
+.sgIntro[data-phase=welcome] button{animation:greetingIn .18s .10s ease-out both}
+@keyframes greetingIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.sgFeatureTip{position:absolute;z-index:5;top:calc(12px + var(--sat));left:50%;transform:translateX(-50%);pointer-events:none;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.sgIntro[data-phase] .speech,.sgIntro[data-phase] button{animation:none}}
+.sgB.out{opacity:0;transition:opacity .12s ease}
+.sgB.in>.bw{animation:bbIn .19s ease-out both}
+@keyframes bbIn{from{opacity:0;transform:translateY(-5px) scale(.96)}}
+.bw,.sgF,.sgN{pointer-events:auto;border:1px solid rgba(255,255,255,.24);background:rgba(45,45,45,.72);color:#f4f4f4;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 7px rgba(0,0,0,.3)}
+@supports ((backdrop-filter:blur(10px)) or (-webkit-backdrop-filter:blur(10px))){
+  .bw,.sgF,.sgN{background:rgba(42,42,42,.62);-webkit-backdrop-filter:blur(10px) grayscale(1);backdrop-filter:blur(10px) grayscale(1)}}
+.bw{display:inline-flex;align-items:stretch;min-height:30px;max-width:100%;border-radius:16px;font-size:12.5px;line-height:1.3;overflow:hidden}
+.bw:hover,.sgF:hover,.sgIntro button:hover{background:rgba(61,61,61,.80)}
+.sg:not(.dragBall) .sgF:active,.bw:has(> .bb:active),.sgIntro button:active,.sgN button:active{
+  background:rgba(75,75,75,.85);box-shadow:inset 0 2px 4px rgba(0,0,0,.50),0 1px 2px rgba(0,0,0,.25)}
+.sg .bw :is(.bx,.mini,.pick):enabled:active{background:rgba(112,112,112,.5);box-shadow:inset 0 2px 4px rgba(0,0,0,.5)}
+@media(prefers-reduced-motion:no-preference){
+  .sg:not(.dragBall) .sgF:active svg,.bb:active>:is(svg,.bubbleText),.sg .bw :is(.bx,.mini,.pick):enabled:active>*{translate:0 1.5px}
+  .sgIntro button:active{padding-block:8.5px 5.5px}.sgL:active{padding-block:4.5px 1.5px}
+}
+.bw button,.sgF{font:inherit;color:inherit;margin:0;cursor:pointer}
+.bw button{background:none;border:0}
+.bb{display:inline-flex;align-items:center;gap:7px;min-width:0;padding:0 12px 0 10px;font-weight:600;text-align:left}
+.bb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bb .secondary{color:#c4c4c4;font-size:.86em;font-weight:400;white-space:normal}
+.bb .bubbleText{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45em;min-width:0}
+.bw svg,.sgF svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.bb svg{color:#eee}
+.bw[data-kind=back] .bb{font-weight:500;color:#ddd}
+.bx{display:inline-flex;align-items:center;padding:0 9px 0 2px;color:rgba(255,255,255,.7)}
+.bx svg{width:12px;height:12px}
+.bx:hover{color:#fff}
+.sgF{flex:none;display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;padding:0;border-radius:12px}
+.sg.movingHandle:not(.dragBall) .sgF{transition:left .22s ease-in-out,top .22s ease-in-out}
+.sgF svg{width:18px;height:18px;stroke-width:1.6;color:#ddd}
+.sgShortcuts{display:flex;gap:4px;max-width:100%;flex-wrap:wrap;pointer-events:none}
+.sgShortcut{position:relative;display:grid;place-items:center;pointer-events:auto;cursor:pointer;width:32px;height:32px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.24);background:rgba(42,42,42,.62);color:#ddd;opacity:.62}
+.sgShortcut svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.sgShortcut::after{content:"";position:absolute;top:3px;right:3px;width:5px;height:5px;border-radius:50%;background:#999;box-shadow:0 0 0 1px #444}
+.sgShortcut[data-active=true]{border-radius:8px;opacity:1}
+.sgShortcut[data-active=true]::after{background:white;animation:shortcutLight 1.6s ease-in-out infinite alternate}
+@keyframes shortcutLight{to{opacity:.4}}
+.sgShortcut:hover,.sgShortcut:focus-visible{opacity:1;background:#444}
+.sgShortcut:focus-visible{outline:2px solid white;outline-offset:-2px}
+.sgShortcut:active{box-shadow:inset 0 2px 4px #222}
+@media(prefers-reduced-motion:reduce){.sgShortcut[data-active=true]::after{animation:none}}
+.sgF .dot{fill:#eee;stroke:none}
+.sgN{display:flex;flex-direction:column;gap:3px;min-width:0;padding:4px 10px;border-radius:13px;font-size:12px;line-height:1.4;color:#eee;overflow-wrap:anywhere}
+.sgN .q{padding:3px 6px;border-radius:7px;background:rgba(0,0,0,.32);color:#fff;-webkit-user-select:text;user-select:text;cursor:text}
+.bw button:focus-visible,.bw textarea:focus-visible,.sgF:focus-visible,.sgN button:focus-visible{outline:2px solid white;outline-offset:-2px;border-radius:12px}
+.sgN button{font:inherit;color:inherit;background:#393939;border:1px solid #888;border-radius:10px;cursor:pointer}
+.sg .bw.prompt .bb span{white-space:normal;overflow-wrap:anywhere}
+.sg .composer,.sg .picker,.sg .pair{display:flex;align-items:center;gap:4px;padding:5px 7px}
+.sg .composer{width:100%;min-width:0;flex-wrap:wrap}
+.sg .composer textarea{min-width:min(72px,100%);flex:1;max-height:4.8em;resize:none;field-sizing:content;font:inherit;color:white;background:transparent;border:0;padding:5px;user-select:text}
+.sg .composer textarea::placeholder{color:#ccc}
+.sg .mini{padding:4px;min-width:24px;min-height:26px;line-height:1;display:inline-grid;place-items:center}
+.sg .picker{flex-wrap:wrap;border-radius:14px}
+.sg .picker .choices{display:flex;align-items:center;gap:3px;width:100%;min-width:0}
+.sg .pick{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;overflow-wrap:anywhere;padding:3px;line-height:1.2}
+.sg .thumb{width:54px;height:43px;object-fit:contain;display:block;border-radius:5px;background:#333}
+.sg .pickName{max-width:100%;text-align:center}
+.sg .pair{flex-wrap:wrap}.sg .qr{display:block;width:74px;height:74px;background:white;padding:3px;border-radius:4px}.sg .pair span{flex:1;min-width:52px;overflow-wrap:anywhere}
+.sg .bw[data-kind=chat]{width:min(220px,calc(100vw - 12px))}
+.sg .bw.captureCard{width:clamp(164px,28vw,222px);border-radius:16px;font-family:var(--font)}
+.sg .bw.captureCard:has(.layers[aria-expanded=true]){width:clamp(212px,44vw,300px);max-width:calc(100vw - 20px)}
+.sg .captureCard:has(.layers[aria-expanded=true]) .captureView canvas{height:clamp(62px,18vh,116px)}
+.sg .captureHeader{display:flex;justify-content:space-between;align-items:center;width:100%;font:inherit;font-size:12px;color:#dedede}
+.sg .captureHeader button{font:inherit;font-size:11px;border-radius:6px;background:#454545;padding:4px 6px}
+.sg .captureView{position:relative;width:100%;background:#1f2022;border-radius:8px;text-align:center}
+.sg .captureView canvas{display:block;width:100%;height:clamp(64px,28vh,148px);object-fit:contain}
+.sg .takeControls{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;width:100%}
+.sg .takeControls button{font:inherit;font-size:12px;padding:3px 7px;border-radius:6px;background:#48484a}
+.sg .takeControls button.recording{background:#982e35}
+.sg .takeNote{font:inherit;font-size:11px;overflow-wrap:anywhere;width:100%;text-align:center}
+.sg .captureView small{display:block;color:#ddd;padding:2px 0 4px;font:inherit;font-size:11px}
+.sg .captureHeader b{font-weight:600}.sg .captureHeader b em{font-style:normal;color:#aaa;font-weight:400}
+.sg .captureView{overflow:hidden}
+.sg .captureView small{min-height:22px;padding-inline:28px}
+.sg .captureView .layers{position:absolute;right:3px;bottom:2px;display:grid;place-items:center;width:28px;height:26px;border-radius:6px}
+.sg .layers svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sg .captureFields{width:100%;display:grid;gap:6px;padding:5px;font:inherit;font-size:12px}
+.sg .captureFields label{white-space:nowrap;display:flex;justify-content:space-between;align-items:center;gap:3px}
+.sg .captureFields select{max-width:100%;font:inherit;background:#343434;color:#eee}
+.sg .captureFields input[type=range]{min-width:30px;width:40%;flex:1 1 0;accent-color:#bbb}
+.sg .captureFields output{font-variant-numeric:tabular-nums}
+.sg .captureFields{max-height:clamp(124px,32vh,254px);overflow:auto;overscroll-behavior:contain}
+.sg .shapeChips{display:flex;overflow-x:auto;gap:4px;padding-bottom:3px;overscroll-behavior-x:contain;scrollbar-width:thin}
+.sg .shapeChips button{flex:none;font:inherit;font-size:11px;white-space:nowrap;padding:4px 8px;border-radius:12px;background:linear-gradient(to right,#397477 var(--level),#353537 var(--level))}
+.sg .shapeChips button[aria-pressed=true]{outline:1px solid #9fdfe1;outline-offset:-1px}
+.sg .levels{height:7px;border-radius:4px;background:#49494c;position:relative;overflow:hidden}
+.sg .levels i{position:absolute;inset:0 auto 0 0;background:#bbb}.sg .levels i+i{top:4px;background:#8bdde1}
+.sg .curvePlot{position:relative;width:100%;height:76px;border-radius:6px;background:repeating-linear-gradient(to right,transparent 0 24%,#ffffff18 24% 25%),#29292c;touch-action:none}
+.sg .curvePlot svg{position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);overflow:visible;pointer-events:none}
+.sg .curvePlot .handle{position:absolute;width:12px;height:12px;min-height:0;padding:0;border-radius:50%;transform:translate(-50%,-50%);background:#9fdfe1}
+.sg .curvePlot .handle:focus-visible{outline:2px solid white}
+.sg .bw.captureCard:has(.faceMap:not([hidden])){width:min(310px,calc(100vw - 20px));max-height:calc(100vh - 64px);overflow:auto;overscroll-behavior:contain}
+.sg .bw.captureCard:has(canvas[data-kind=phone]){width:min(310px,calc(100vw - 20px));max-width:calc(100vw - 20px)}
+.sg .captureView:has(canvas[data-kind=phone]){background:transparent}
+.sg .captureCard .captureView canvas[data-kind=phone],.sg .captureCard:has(.layers[aria-expanded=true]) .captureView canvas[data-kind=phone]{width:100%;height:var(--face-height,188px);object-fit:contain}
+.sg .faceMap{position:absolute;inset:0 0 auto;height:var(--face-height,188px);pointer-events:none}
+.sg .faceMap button{position:absolute;transform:translateY(-50%);pointer-events:auto;background:#262626;color:white;border-radius:99px;padding:4px 7px;font:inherit;font-size:11px;font-weight:600}
+.sg .faceMap button[aria-pressed=true],.sg .shapeChips button[aria-pressed=true]{color:#121212;background:#fff;outline:0}
+.sg .faceFields{background:#242424;border-radius:17px;padding:9px;gap:8px;max-height:none;overflow:visible}
+.sg .chipRow,.sg .meterRow{display:flex;align-items:center;gap:7px;min-width:0}
+.sg .chipRow .shapeChips{flex:1;min-width:0;scrollbar-width:none}
+.sg .chipRow .shapeChips button{font-size:12px;padding:6px 10px}
+.sg .faceFields .doneTune{border-radius:50%;width:27px;height:27px;flex:none;background:white;color:#111;font-weight:bold}
+.sg .meterRow .levels{flex:1}.sg .meterRow output{font-variant-numeric:tabular-nums}
+.sg .faceFields .smallTool{background:transparent;color:white;padding:3px 6px;font:inherit;font-weight:700}
+.sg .faceFields label:has(input[type=range]){display:grid;grid-template-columns:minmax(46px,auto) 1fr 42px;color:#bcbcbc}
+.sg .faceFields input[type=range]{width:100%;accent-color:#2395ee}
+.sg .faceFields label output{text-align:right;color:#eee}
+.sg .tuneMenu,.sg .curveBox{display:grid;gap:6px}
+.sg .takeNote:empty,.sg .fieldError:empty{display:none}
+.sg .levelNumbers{margin-left:auto;white-space:nowrap}
+.sg .picker .pick:disabled{opacity:.65}
+@media(pointer:coarse){.sg .bb,.sg .mini,.sg .bx{min-height:38px}.sgF{width:46px;height:46px}.sg .composer textarea{font-size:16px}}
+.bw button:disabled{opacity:.55;cursor:default}
+@media (max-height:300px){.bw{min-height:26px;font-size:12px}}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){.bw,.sgF,.sgN{background:#252525;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (forced-colors:active){.bw,.sgF,.sgN{border-color:ButtonText}}
+@media (prefers-reduced-motion:reduce){.sg,.sgB,.sg.fold .sgB,.sgB.out,.sgF{transition:none}.sgB.in>*{animation:none}}
 html.fs,html.fs body{height:100%}
 html.fs .app{height:100%;border-radius:0}
 html.fs .pv{height:100%;aspect-ratio:auto}
@@ -53,13 +203,22 @@ html.fs .pv{height:100%;aspect-ratio:auto}
 </head>
 <body>
 <div class="app" id="app">
-  <div class="pv" id="pv" role="img">
+  <div class="pv" id="pv" role="region">
     <img id="img" alt="" draggable="false" hidden>
     <canvas id="cv" hidden></canvas>
     <div class="ph" id="ph"><span class="spin" id="spin"></span><span id="phT"></span><small id="phD"></small></div>
     <div class="ov" id="ov" role="status" hidden><b id="ovT"></b><span id="ovD"></span><button type="button" id="retry"></button></div>
     <div class="hud" id="hud" role="status" hidden></div>
     <div class="ver" id="ver" hidden></div>
+    <div id="sgFeatureTip" class="sgFeatureTip" role="status" hidden></div>
+    <div class="sg" id="sg" hidden>
+      <button type="button" class="sgF" id="sgF" aria-controls="sgB" aria-expanded="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="dot" cx="12" cy="12" r="4"/></svg></button>
+      <div class="sgGroup" id="sgGroup">
+        <div class="sgHeader" id="sgHeader"><div class="sgN" id="sgN" role="status" aria-live="polite" hidden></div></div>
+        <div id="sgColumn" class="sgColumn"><div id="sgShortcuts" class="sgShortcuts" hidden></div><div class="sgB" id="sgB" role="group"></div><button type="button" id="sgL" class="sgL" data-id="talk_ai" data-kind="chat_link" hidden></button></div>
+        <div id="sgIntro" class="sgIntro" hidden><span id="sgSpeech" class="speech" role="status" aria-live="polite"></span><button id="sgNext" type="button"></button></div>
+      </div>
+    </div>
     <button type="button" class="show" id="show" hidden><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><path d="M1.75 5.75h12.5"/></svg><span id="showT"></span></button>
   </div>
 </div>
@@ -84,6 +243,9 @@ zh:{
  ticketT:"即時畫面的連線已失效",ticketD:"請 AI 再開一次 Yugodo 面板。",
  retry:"重新連線",retrying:"連線中…",mDirect:"直連本機",
  show:"顯示 Yugodo 視窗",shown:"已顯示視窗",showFail:"視窗沒有回應",
+ sgGroup:"Yugodo 的建議",sgCopy:"複製提示",sgCopyShort:"複製",sgCopied:"已複製，貼到聊天輸入框送出就可以",sgCopyFail:"這裡不能自動複製，請選取上面的文字自己複製",
+ sgDismiss:"不再顯示",sgOpened:"已在 Yugodo 視窗打開，請到視窗繼續",sgFail:"沒有完成，請再試一次",sgFold:"收起建議",sgUnfold:"展開建議",
+ sgWelcome:"歡迎使用yugodo",sgNextStep:"下一步",sgTip:"接下來您可以..",sgWelcomeFail:"未能儲存進度，請再試一次。",sgNoChat:"尚無可返回的 AI 對話",sgChatFailed:"無法開啟最近的 AI 對話",sgAsk:"跟 AI 說…",sgSend:"送到對話",sgCopyToChat:"複製到聊天",sgSent:"已送到對話",sgNoHost:"這裡還不能送到對話。可以複製這句話。",sgUnconfirmed:"無法確認是否送達。可回聊天查看。",sgCopyDone:"已複製",sgPrev:"上一個",sgNext:"下一個",sgChoose:"選用",sgDevices:"列出攝影機",sgNoDevices:"沒有找到攝影機",sgNoChoices:"目前沒有可選項目",sgPairing:"等待手機連線",sgCameraDone:"已選用攝影機",sgPicked:"已套用",sgPairDone:"手機已連線",
  hint:"拖曳旋轉；右鍵或 Shift 拖曳移動；Ctrl 拖曳移動燈光；滾輪縮放；雙擊回到預設視角"
 },
 en:{
@@ -97,6 +259,9 @@ en:{
  ticketT:"The live view link has expired",ticketD:"Ask the AI to open the Yugodo panel again.",
  retry:"Reconnect",retrying:"Connecting…",mDirect:"Direct to this PC",
  show:"Show Yugodo window",shown:"Window shown",showFail:"The window did not answer",
+ sgGroup:"Suggestions from Yugodo",sgCopy:"Copy prompt",sgCopyShort:"Copy",sgCopied:"Copied. Paste it into the chat and send.",sgCopyFail:"Can't copy from here. Select the text above and copy it yourself.",
+ sgDismiss:"Don't show again",sgOpened:"It is open in the Yugodo window. Continue there.",sgFail:"That didn't work. Try again.",sgFold:"Fold suggestions away",sgUnfold:"Show suggestions",
+ sgWelcome:"Welcome to yugodo",sgNextStep:"Next",sgTip:"Here’s what you can do next…",sgWelcomeFail:"Could not save your progress. Please try again.",sgNoChat:"No recent AI chat to return to",sgChatFailed:"Could not open the most recent AI chat",sgAsk:"Ask the AI…",sgSend:"Send to chat",sgCopyToChat:"Copy for chat",sgSent:"Sent to chat",sgNoHost:"This view cannot send to chat. You can copy the message.",sgUnconfirmed:"Delivery could not be confirmed. Check the chat.",sgCopyDone:"Copied",sgPrev:"Previous",sgNext:"Next",sgChoose:"Select",sgDevices:"List cameras",sgNoDevices:"No cameras found",sgNoChoices:"Nothing available",sgPairing:"Waiting for your phone",sgCameraDone:"Camera selected",sgPicked:"Selection applied",sgPairDone:"Phone connected",
  hint:"Drag to turn; right-drag or Shift-drag to move; Ctrl-drag to move the light; wheel to zoom; double-click to reset the view"
 }};
 var $=function(id){return document.getElementById(id)};
@@ -112,7 +277,7 @@ function setLang(lg){if(lg&&lg!==S.lang){S.lang=lg;root.lang=lg==="zh"?"zh-Hant"
 /* Until the host says otherwise: the browser's own language (the host's locale wins once it comes). */
 setLang(langOf((navigator.languages&&navigator.languages[0])||navigator.language)||"en");root.lang=S.lang==="zh"?"zh-Hant":"en";
 
-/* ---------- JSON-RPC over postMessage (ui/initialize and notifications only) ---------- */
+/* ---------- JSON-RPC over postMessage (ui/initialize, ui/update-model-context and notifications; never tools/call) ---------- */
 var rid=0,pend=new Map();
 function post(m){try{P.postMessage(m,"*")}catch(e){}}
 function req(method,params,ms){return new Promise(function(res,rej){
@@ -145,6 +310,7 @@ function num(x){return typeof x==="number"&&isFinite(x)?x:null}
 /* ---------- host context: locale, insets, display mode, size limits ---------- */
 function applyCtx(c){
   if(!c||typeof c!=="object")return;
+  var oldLang=S.lang;
   for(var k in c)S.ctx[k]=c[k];
   var st=c.styles;
   if(st&&st.variables)["--font-sans","--border-radius-lg"].forEach(function(v){var val=st.variables[v];if(typeof val==="string"&&val)root.style.setProperty(v,val)});
@@ -154,7 +320,7 @@ function applyCtx(c){
   if(c.displayMode){S.mode=c.displayMode==="fullscreen"?"fullscreen":"inline";root.classList.toggle("fs",S.mode==="fullscreen")}
   /* The host may cap the inline height; the picture then fits inside (contain), never stretched. */
   var cd=c.containerDimensions,mh=cd&&num(cd.maxHeight);$("pv").style.maxHeight=mh&&mh>80&&S.mode!=="fullscreen"?mh+"px":"";
-  draw();sizeSoon()}
+  draw();if(oldLang!==S.lang&&SG.live)sgShow();sizeSoon()}
 
 /* ---------- the yugodo_panel result (delivered by the chat app; the panel never asks for it) ---------- */
 function parse(r){
@@ -199,7 +365,11 @@ function dfetch(path,opt){
 function directOffer(info){
   if(!info||typeof info.base!=="string"||typeof info.ticket!=="string"||!isPort(info.port)||!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(info.base)){directOff("no-ticket");return}
   if(S.direct&&S.direct.ticket===info.ticket)return;
-  stopStream();
+  stopCapture();stopPresence(S.direct);stopStream();
+  SG.rev=0;SG.path=[];SG.rounds=[];SG.shortcuts=[];SG.off=false;SG.list=[];SG.note=null;
+  bubbleUi.avoid=[];bubbleUi.aiGeneration=null;bubbleUi.pairing=null;bubbleUi.pickers.clear();bubbleUi.nativeId=null;bubbleUi.draft="";
+  bubbleUi.foldWrite=null;bubbleUi.foldVersion=0;
+  if(S.direct?.port!==info.port){bubbleUi.anchor=null;bubbleUi.primary=null}
   S.direct={base:info.base,port:info.port,ticket:info.ticket,header:info.header||"X-Yugodo-Panel",on:false,why:"probing",fps:0,stream:null,t0:performance.now(),probe:null,probes:0,tries:0};
   /* No hard timeout: Chrome may ask the user about local network access first. The still from the result stands meanwhile; after 3 s the prompt says what to allow. */
   probe("probing");
@@ -225,8 +395,9 @@ function probe(why){
       if(!mine())return;
       if(!j||j.port!==d.port){no("wrong-window");return}
       setLabel(j.label);
+      if(j.panel_managed)startPresence(d);
       d.probe=null;d.on=true;d.why="ok";if(d.probeMs==null)d.probeMs=Math.round(performance.now()-t0);
-      draw();if(streamWanted())startStream()})},
+      draw();if(streamWanted())startStream();sgPoll()})},
     function(){no("unreachable")});
   draw()}
 function reconnectSoon(){
@@ -237,10 +408,35 @@ function reconnectSoon(){
     rcTm=setTimeout(function(){rcTm=0;if(S.direct===d&&d.why==="lost")probe("lost")},ms)}
   draw()}
 function directOff(why){
+  stopCapture();
   stopStream();
   if(S.direct){S.direct.on=false;S.direct.why=why}else if(why)S.direct={on:false,why:why};
   draw()}
-function teardown(){S.torn=true;stopStream();clearTimeout(rcTm);rcTm=0;var d=S.direct;if(d&&d.probe){try{d.probe.abort()}catch(e){}d.probe=null}}
+/* This separate response stays open when a background tab stops its picture.
+   Closing the iframe closes the socket, even if the host never calls teardown. */
+function stopPresence(d){
+  if(!d)return;
+  clearTimeout(d.presenceRetry);
+  if(d.presence){d.presence.abort();d.presence=null}
+}
+async function startPresence(d){
+  if(S.torn||S.direct!==d||d.presence)return;
+  clearTimeout(d.presenceRetry);
+  var ac=new AbortController();d.presence=ac;
+  var retry=true;
+  try{
+    var res=await dfetch("/panel/presence",{signal:ac.signal});
+    if(!res.ok){retry=res.status>=500;return}
+    var reader=res.body.getReader();
+    while(!(await reader.read()).done){}
+  }catch(e){}finally{
+    if(d.presence===ac){d.presence=null;
+      if(retry&&!ac.signal.aborted&&!S.torn&&S.direct===d)
+        d.presenceRetry=setTimeout(function(){startPresence(d)},1000)}
+  }
+}
+function teardown(){stopCapture();S.torn=true;stopPresence(S.direct);stopStream();clearTimeout(rcTm);rcTm=0;var d=S.direct;if(d&&d.probe){try{d.probe.abort()}catch(e){}d.probe=null}}
+window.addEventListener("pagehide",function(e){if(!e.persisted)teardown()});
 
 /* The live picture: one long response of [4-byte little-endian length][JPEG] frames; only the newest is drawn. */
 var pvSeen=true;
@@ -264,7 +460,7 @@ function startStream(){
       if(cv.width!==bm.width||cv.height!==bm.height){cv.width=bm.width;cv.height=bm.height;setAspect(bm.width,bm.height)}
       ctx.drawImage(bm,0,0);bm.close&&bm.close();
       st.drawn++;d.tries=0;var now=performance.now();st.shownAt.push(now);while(st.shownAt.length&&now-st.shownAt[0]>1000)st.shownAt.shift();d.fps=st.shownAt.length;
-      if(cv.hidden){cv.hidden=false;$("img").hidden=true;draw()}
+      if(cv.hidden){cv.hidden=false;$("img").hidden=true;draw();positionBubbles()}
     },function(){}).then(function(){busy=false;if(pending){var p=pending;pending=null;paint(p)}})}
   dfetch("/panel/stream?w="+w+"&h="+h+"&fps="+(d.forceFps||60)+"&q="+(d.forceQ||70),{signal:ac.signal}).then(function(res){
     if(!res.ok||!res.body){var e=new Error("stream HTTP "+res.status);e.status=res.status;throw e}
@@ -288,6 +484,7 @@ function stopStream(){var d=S.direct;if(d&&d.stream){var s=d.stream;d.stream=nul
 var rsTm=0;
 function streamResize(){clearTimeout(rsTm);rsTm=setTimeout(function(){var d=S.direct;if(!d||!d.stream||d.forceW)return;var w=streamSize()[0];if(Math.abs(w-d.stream.w)>d.stream.w*0.2){stopStream();startStream()}},400)}
 function onSeen(){
+  syncCapture();
   if(streamWanted())startStream();else stopStream();
   var d=S.direct;if(visible()&&d&&d.why==="lost"&&!d.probe&&!rcTm)probe("lost")}
 if(window.IntersectionObserver)new IntersectionObserver(function(es){pvSeen=es[es.length-1].isIntersecting;onSeen()}).observe($("pv"));
@@ -299,7 +496,7 @@ $("retry").addEventListener("click",function(){var d=S.direct;if(!d||!d.ticket||
    Left drag turns, right / middle / Shift + left drag slides, Ctrl + left drag moves the light,
    the wheel zooms, a double click goes back to the default view. Moves are added up and sent
    one request at a time to this PC (/panel/pointer), so a fast drag never piles up requests. */
-var ptr={q:[],busy:false,sent:0,failed:0,drag:null};
+var ptr={q:[],busy:false,sent:0,failed:0,drag:null,did:{}};
 function picH(){
   /* Height of the picture as drawn (object-fit: contain), in CSS pixels. */
   var pv=$("pv"),cv=$("cv"),im=$("img"),w=0,h=0;
@@ -313,18 +510,18 @@ function pq(kind,dx,dy,n){
   if(last&&last.kind===kind&&kind!=="reset"){last.dx+=dx||0;last.dy+=dy||0;last.n+=n||0}
   else ptr.q.push({kind:kind,dx:dx||0,dy:dy||0,n:n||0});
   pflush()}
-function clamp(x,m){return Math.max(-m,Math.min(m,x))}
+function clamp(n,lo,hi){return Math.max(lo,Math.min(hi,n))}
 function pflush(){
   if(ptr.busy||!ptr.q.length)return;
   if(!live()){ptr.q.length=0;return}
   var e=ptr.q.shift(),qs="kind="+e.kind;
-  if(e.kind==="zoom"){if(!e.n){pflush();return}qs+="&notches="+clamp(e.n,50).toFixed(3)}
-  else if(e.kind!=="reset"){if(!e.dx&&!e.dy){pflush();return}qs+="&dx="+clamp(e.dx,4000).toFixed(2)+"&dy="+clamp(e.dy,4000).toFixed(2);if(e.kind==="pan")qs+="&h="+picH().toFixed(1)}
+  if(e.kind==="zoom"){if(!e.n){pflush();return}qs+="&notches="+clamp(e.n,-50,50).toFixed(3)}
+  else if(e.kind!=="reset"){if(!e.dx&&!e.dy){pflush();return}qs+="&dx="+clamp(e.dx,-4000,4000).toFixed(2)+"&dy="+clamp(e.dy,-4000,4000).toFixed(2);if(e.kind==="pan")qs+="&h="+picH().toFixed(1)}
   ptr.busy=true;ptr.sent++;
   dfetch("/panel/pointer?"+qs,{method:"POST"}).then(function(res){
     ptr.busy=false;
     if(res.status===401){ptr.q.length=0;directOff("ticket");return}
-    if(!res.ok)ptr.failed++;
+    if(!res.ok)ptr.failed++;else{ptr.did[e.kind]=(ptr.did[e.kind]||0)+1;ctxSoon(800)}
     pflush()},
     function(){ptr.busy=false;ptr.failed++;ptr.q.length=0})}
 function dragKind(e){
@@ -333,7 +530,7 @@ function dragKind(e){
   return e.button===0?"rotate":null}
 var pvEl=$("pv");
 pvEl.addEventListener("pointerdown",function(e){
-  if(!live()||e.target.closest("button"))return;
+  if(!live()||e.target.closest("button")||e.target.closest(".sg"))return;
   var k=dragKind(e);if(!k)return;
   e.preventDefault();
   if(ptr.drag)return;
@@ -351,9 +548,9 @@ pvEl.addEventListener("lostpointercapture",dragEnd);
 pvEl.addEventListener("contextmenu",function(e){if(live())e.preventDefault()});
 /* Middle button: no autoscroll. */
 pvEl.addEventListener("mousedown",function(e){if(live()&&e.button===1)e.preventDefault()});
-pvEl.addEventListener("dblclick",function(e){if(!live()||e.target.closest("button"))return;e.preventDefault();pq("reset")});
+pvEl.addEventListener("dblclick",function(e){if(!live()||e.target.closest("button")||e.target.closest(".sg"))return;e.preventDefault();pq("reset")});
 pvEl.addEventListener("wheel",function(e){
-  if(!live())return;
+  if(!live()||e.target.closest(".sg"))return;
   e.preventDefault();
   /* One notch: 100 pixels, 3 lines or a page; positive (away from the user) moves closer, as in the window. */
   var n=e.deltaMode===1?-e.deltaY/3:e.deltaMode===2?-e.deltaY:-e.deltaY/100;
@@ -368,6 +565,851 @@ $("show").addEventListener("click",function(){
     $("showT").textContent=t(res.ok?"shown":"showFail")},
     function(){$("showT").textContent=t("showFail")}).then(function(){
     showTm=setTimeout(function(){b.disabled=false;$("showT").textContent=t("show")},1500)})});
+
+/* ---------- what the AI sees (ui/update-model-context) ----------
+   The chat app hands the AI only what the panel sends it. After the user moves the view here,
+   and when the live picture comes or goes, the panel sends a few lines: the connection, what the
+   user did with the mouse, and the camera, light and character as the window measures them
+   (/panel/status, this PC only). Each send replaces the last; nothing is sent twice in a row. */
+var mc={can:false,tm:0,last:"",key:""};
+function ctxSoon(ms){if(!mc.can||S.torn)return;clearTimeout(mc.tm);mc.tm=setTimeout(ctxSend,ms==null?300:ms)}
+function ctxKey(){var d=S.direct;return [S.view,S.port,live(),d&&d.why].join("|")}
+var DID={rotate:"turned the view",zoom:"zoomed",pan:"slid the view",light:"moved the light",reset:"reset the view"};
+var WHY={"no-ticket":"this chat app cannot reach the PC that runs Yugodo (or local network access is not allowed)",unreachable:"local network access is not allowed, or this chat is not on the PC that runs Yugodo",ticket:"the panel's ticket expired; call yugodo_panel again",lost:"the Yugodo window stopped answering; the panel keeps retrying","wrong-window":"another window answers on that port",probing:"still connecting",none:"no Yugodo window is open"};
+function r1(x){return typeof x==="number"&&isFinite(x)?Math.round(x*10)/10:null}
+function ctxBuild(st){
+  var d=S.direct||{},lv=live(),L=[],sc={port:S.port,label:S.label,view:S.view,live:lv,connection:lv?"direct":"off"};
+  L.push("Yugodo panel in this chat"+(S.port!=null?" (window on port "+S.port+(S.label?", "+S.label:"")+")":"")+".");
+  if(S.view!=="ok"){L.push(S.view==="none"?"No Yugodo window is open.":"The panel has no window to show ("+S.view+").");sc.why=S.view}
+  else if(lv)L.push("Live picture straight from the window on this PC; the user can turn, zoom and slide the view with the mouse, and Ctrl-drag moves the light.");
+  else{var w=d.why||"probing";sc.why=w;L.push("No live picture ("+(WHY[w]||w)+"); the panel shows the still from the yugodo_panel result.")}
+  var did=Object.keys(ptr.did).filter(function(k){return ptr.did[k]});
+  if(did.length){sc.user_did=did;L.push("Since the panel opened the user has "+did.map(function(k){return DID[k]||k}).join(", ")+" here.")}
+  if(st&&typeof st==="object"){
+    var v=st.view||{},lt=st.light||{},ch=(st.characters||[]).map(function(c){return c&&c.title}).filter(Boolean);
+    sc.camera={yaw:r1(v.yaw),pitch:r1(v.pitch),dist:r1(v.distance),preset:v.preset||null};
+    sc.light={az:r1(lt.azimuth),el:r1(lt.elevation)};sc.characters=ch.length?ch:(st.title?[st.title]:[]);
+    L.push("Camera now: yaw "+sc.camera.yaw+"°, pitch "+sc.camera.pitch+"°, dist ×"+sc.camera.dist+(sc.camera.preset?" (preset "+sc.camera.preset+")":"")+"; light az "+sc.light.az+"°, el "+sc.light.el+"°"+(sc.characters.length?"; character: "+sc.characters.join(", "):"")+".")}
+  return {text:L.join("\n"),sc:sc}}
+function ctxSend(){
+  mc.tm=0;if(!mc.can||S.torn)return;
+  function go(st){
+    if(!mc.can||S.torn)return;var c=ctxBuild(st);if(c.text===mc.last)return;mc.last=c.text;
+    req("ui/update-model-context",{content:[{type:"text",text:c.text}],structuredContent:{yugodo_panel:c.sc}},10000).then(null,function(e){
+      /* The host does not take it: stop asking (a timeout may just be slow: try again next time). */
+      if(e&&e.code!=null)mc.can=false;else mc.last=""})}
+  if(live())dfetch("/panel/status").then(function(r){return r.ok?r.json():null}).then(go,function(){go(null)});else go(null)}
+/* ---------- Auto UI: the window's suggestion bubbles ----------
+   What to show comes from the window on this PC (/panel/suggestions: the same suggestions and the same rounds of bubbles the
+   window draws and the AI reads with yugodo_suggestions), asked for at most once a second while the live picture shows, one
+   request at a time, and answered with one short line while nothing changed. The panel shows one round at a time, as a few
+   glass bubbles around the actors. Navigation stays local; the window validates every actual action. Prompts are
+   editable drafts. Only an explicit Send sends a message to a capable chat host. No window controls go through chat. */
+var SG={rev:0,list:[],rounds:[],shortcuts:[],path:[],shown:null,collapsed:false,idle:false,busy:false,off:false,live:false,polls:0,acts:0,folds:0,note:null,last:null,hidden:false};
+var bubbleUi={avoid:[],primary:null,anchor:null,foldWrite:null,foldVersion:0,
+  draft:"",sending:false,hostMessage:false,pickers:new Map(),pairing:null,nativeId:null};
+function canMessage(){return bubbleUi.hostMessage||typeof window.openai?.sendFollowUpMessage==="function"}
+var SGI={smartphone:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+ landscape:'<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><circle cx="8" cy="9" r="1.5"/><path d="m3.5 18 5.2-5.3 3 3 4.5-5 5 5.4"/>',
+ "chat-spark":'<path d="M12.5 4H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3h1v3l4.5-3H16a3 3 0 0 0 3-3v-3M7 12h4"/><path d="m18 2 1.2 3.3L22.5 6.5l-3.3 1.2L18 11l-1.2-3.3-3.3-1.2 3.3-1.2Z"/>',
+ "scan-line":'<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/>',
+ users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M5 20.5a7 7 0 0 1 14 0"/>',
+ "user-plus":'<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6"/>',
+ layers:'<path d="m12 3 9 5-9 5-9-5 9-5ZM3 13l9 5 9-5M3 17.5l9 5 9-5"/>',
+ camera:'<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',
+ sparkles:'<path d="M10 3.5 11.8 9l5.2 1.8-5.2 1.8L10 18l-1.8-5.4L3 10.8 8.2 9 10 3.5ZM18.5 3v4M16.5 5h4M18.5 16v4M16.5 18h4"/>',
+ message:'<path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 16.5h-7.5L7 20.5v-4H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5Z"/>',
+ "qr-code":'<rect x="3.5" y="3.5" width="6" height="6" rx="1"/><rect x="14.5" y="3.5" width="6" height="6" rx="1"/><rect x="3.5" y="14.5" width="6" height="6" rx="1"/><path d="M14.5 14.5h2v2h-2zM18.5 14.5h2M14.5 18.5v2M18.5 18.5h2v2h-2z"/>',
+ webcam:'<circle cx="12" cy="10" r="7"/><circle cx="12" cy="10" r="2.5"/><path d="M7 21h10M12 17v4"/>',
+ "arrow-left":'<path d="M19 12H5M11 6l-6 6 6 6"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+ copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',x:'<path d="m6 6 12 12M18 6 6 18"/>',more:'<path style="stroke-width:2.6" d="M5 12h.01M12 12h.01M19 12h.01"/>'};
+function svg(name){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(SGI[name]||SGI.more)+'</svg>'}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function tx(o){var s=o&&o[S.lang==="zh"?"zh-TW":"en"];return typeof s==="string"?s.slice(0,240):""}
+function sgWanted(){return !S.torn&&!SG.off&&live()&&visible()}
+function sgPoll(){
+  if(SG.busy||!sgWanted())return;
+  var d=S.direct,foldVersion=bubbleUi.foldVersion,maySyncFold=!bubbleUi.foldWrite;SG.busy=true;SG.polls++;
+  var params=new URLSearchParams();if(SG.rev)params.set("rev",SG.rev);if(canMessage())params.set("chat","1");
+  dfetch("/panel/suggestions"+(params.size?"?"+params:"")).then(function(res){
+    if(res.status===401){directOff("ticket");return null}
+    /* A window from before the suggestions existed: do not keep asking. */
+    if(res.status===404){SG.off=true;return null}
+    return res.ok?res.json():null}).then(function(j){
+      if(S.direct!==d||!j)return;
+      if(intro.target!==d)intro={target:d,seen:false,phase:"closed"};
+      drawFeatureTip(j.feature_tip===true);
+      if(j.menu&&j.menu.panel_welcome_seen!==false&&!intro.seen){
+        intro.seen=true;if(intro.phase==="welcome")sgShow()
+      }
+      if(j.menu&&Array.isArray(j.menu.avoid)){bubbleUi.avoid=j.menu.avoid;bubbleUi.primary=j.menu.primary_actor||null;if(!bubbleUi.anchor)positionBubbles()}
+      var useFold=maySyncFold&&!bubbleUi.foldWrite&&foldVersion===bubbleUi.foldVersion;
+      if(!j.unchanged)sgAdopt(j,useFold);
+      else if(useFold&&j.menu&&typeof j.menu.panel_collapsed==="boolean"&&SG.collapsed!==j.menu.panel_collapsed){
+        SG.collapsed=j.menu.panel_collapsed;sgShow()
+      }
+      if(j.native_draft)adoptNativeDraft(j.native_draft)
+    },function(){}).then(function(){SG.busy=false})}
+setInterval(sgPoll,1000);
+/* Only what the panel knows how to draw is kept: known kinds, short ids, at most five bubbles a round. */
+var SGK={enter:1,back:1,action:1,prompt:1,picker:1,qr:1,chat:1,chat_link:1};
+function sgRounds(menu){
+  var rs=menu&&Array.isArray(menu.rounds)?menu.rounds:[];
+  return rs.filter(function(r){return r&&typeof r.id==="string"&&/^[a-z0-9_-]{1,64}$/.test(r.id)&&Array.isArray(r.bubbles)}).slice(0,32).map(function(r){
+    return {id:r.id,parent:typeof r.parent==="string"?r.parent:null,title:r.title,
+      bubbles:r.bubbles.filter(function(b){return b&&typeof b.id==="string"&&/^[a-z0-9_:-]{1,96}$/.test(b.id)&&SGK[b.kind]===1
+        &&(b.kind!=="enter"||typeof b.round==="string")&&(!["action","picker"].includes(b.kind)||(b.run&&typeof b.run.id==="string"&&/^[a-z_]{1,40}$/.test(b.run.id)))&&(b.kind!=="prompt"||b.prompt)}).slice(0,5)}})}
+function sgAdopt(j,useFold){
+  if(!j||typeof j.revision!=="number"||j.revision<SG.rev||!Array.isArray(j.suggestions))return;
+  if(Number.isSafeInteger(j.ai_generation)){
+    if(bubbleUi.aiGeneration!=null&&j.ai_generation>bubbleUi.aiGeneration){SG.path=[];sgNote(null)}
+    bubbleUi.aiGeneration=j.ai_generation
+  }
+  SG.rev=j.revision;SG.hidden=!!j.window_hidden;
+  var on=j.enabled!==false;
+  SG.list=on?j.suggestions.filter(function(c){return c&&typeof c.id==="string"&&/^[a-z_]{1,40}$/.test(c.id)}).slice(0,5):[];
+  SG.rounds=on?sgRounds(j.menu):[];
+  SG.shortcuts=on&&Array.isArray(j.menu?.shortcuts)?j.menu.shortcuts.filter(s=>s&&sgRound(s.round)).slice(0,5):[];
+  if(useFold&&j.menu&&typeof j.menu.panel_collapsed==="boolean")SG.collapsed=j.menu.panel_collapsed;
+  sgShow()}
+function sgRound(id){if(id==="draft"&&SG.rounds.length)return {id:"draft",bubbles:[{id:"draft:text",kind:"chat"},{id:"draft:back",kind:"back",icon:"arrow-left",label:{"zh-TW":"返回",en:"Back"}}]};for(var i=0;i<SG.rounds.length;i++)if(SG.rounds[i].id===id)return SG.rounds[i];return null}
+/* The round the panel is in. A round that is gone (its suggestion is finished or was closed) takes it back to where the path still holds. */
+function sgCur(){
+  for(var i=0;i<SG.path.length;i++)if(!sgRound(SG.path[i])){SG.path.length=i;break}
+  return sgRound(SG.path.length?SG.path[SG.path.length-1]:"root")}
+/* The same Talk bubble is reachable from any round. Back goes to the place it was opened. */
+function sgEnter(id){
+  if(!sgRound(id)||id===SG.shown)return;
+  var at=SG.path.indexOf(id);
+  if(at>=0)SG.path.length=at+1;else if(id==="root")SG.path=[];else SG.path.push(id);
+  sgNote(null);sgShow()}
+function openSetting(b){
+  sgEnter(b.round);
+  if(["phone","body","character","scene","framing"].includes(b.round)&&!SG.shortcuts.some(s=>s.round===b.round))sgAct("visit",b.round)
+}
+function drawShortcuts(){
+  const tray=$("sgShortcuts");
+  const home=!SG.collapsed&&SG.shown==="root"&&intro.phase==="actions";
+  tray.hidden=!home||!SG.shortcuts.length;
+  if(tray.hidden)return;
+  const key=JSON.stringify([SG.shortcuts,S.lang]);
+  if(key===tray.dataset.key)return;
+  tray.dataset.key=key;
+  for(const s of SG.shortcuts){
+    let btn=Array.from(tray.children).find(b=>b.dataset.round===s.round);
+    if(!btn){
+      btn=el("button","sgShortcut");btn.type="button";btn.dataset.round=s.round;
+      btn.addEventListener("click",()=>{
+        sgEnter(s.round);
+        $("sgF").focus({preventScroll:true})
+      });
+      tray.appendChild(btn)
+    }
+    btn.innerHTML=svg(s.id==="change_scene"?"landscape":s.icon);btn.dataset.active=String(s.active);
+    const status=S.lang==="zh"?(s.active?"運作中":"閒置"):(s.active?"Active":"Idle");
+    btn.title=tx(s.label)+" · "+status;btn.setAttribute("aria-label",btn.title)
+  }
+  for(const btn of Array.from(tray.children))if(!SG.shortcuts.some(s=>s.round===btn.dataset.round))btn.remove()
+}
+function sgBack(){if(SG.path.length){SG.path.pop();sgNote(null);sgShow()}}
+/* One request to the window: do what a leaf offers (with its choice), or close a suggestion. */
+function sgAct(what,id,choice,retryVisit=true){
+  if(!live())return Promise.resolve(null);
+  var target=S.direct,revision=SG.rev;SG.acts++;
+  var q="do="+what+"&id="+encodeURIComponent(id)+"&revision="+revision+(choice!=null?"&choice="+encodeURIComponent(choice):"");
+  return dfetch("/panel/suggestions/action?"+q,{method:"POST"}).then(function(res){
+    if(res.status===401){directOff("ticket");return null}
+    return res.json().then(function(j){
+      if(S.direct!==target)return null;
+      /* Refused (the list moved on) or done: either way the answer carries everything as it is now. */
+      if(j&&j.suggestions)sgAdopt(j.suggestions);
+      // A fast page switch can race another action updating the revision. Remember the visit without blocking the page.
+      if(what==="visit"&&retryVisit&&res.status===409&&SG.rev!==revision)return sgAct(what,id,choice,false);
+      SG.last={id:id,what:what,status:res.status};
+      return res.ok?j:null},function(){return null})},function(){return null})}
+/* A short line beside the round button: what just happened. It leaves by itself, unless it holds a sentence to select. */
+var noteTm=0;
+function sgNote(kind,text,state){
+  clearTimeout(noteTm);SG.note=kind?{kind:kind,text:text||"",state:state||""}:null;drawNote();positionBubbles();
+  if(kind&&kind!=="unsent"&&state!=="fail")noteTm=setTimeout(function(){SG.note=null;drawNote();positionBubbles()},5000)}
+function sgRun(b){
+  var run=b.run;
+  sgAct("run",run.id,typeof run.choice==="string"?run.choice:null).then(function(j){
+    if(!j)sgNote("fail",t("sgFail"));
+    else if(run.id==="track_body"&&run.choice==="list"){
+      var camera=bubbleUi.pickers.get(run.id);
+      if(camera&&Array.isArray(j.options)){camera.devices=j.options;camera.index=0}
+      sgShow()
+    }
+    else if(run.id==="pair_phone"){
+      bubbleUi.pairing=run.choice==="stop"?null:j.pairing;sgShow();
+      if(bubbleUi.pairing)sgNote("done",pairStatus(bubbleUi.pairing))
+    }
+    else if(run.needs_window)sgNote("opened",t("sgOpened"));
+    else sgNote("done",t("sgPicked"))})}
+/* The clipboard where the chat app's frame allows it, the old copy command where it does not; else the text stays selectable. */
+function sgCopy(text){
+  function old(){
+    /* Selecting takes the focus; it goes back to the button that was pressed. */
+    try{var at=document.activeElement,ta=el("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0";document.body.appendChild(ta);ta.select();
+      var ok=document.execCommand("copy");document.body.removeChild(ta);if(at&&at.focus)at.focus({preventScroll:true});return !!ok}catch(e){return false}}
+  try{if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text).then(function(){return true},old)}catch(e){}
+  return Promise.resolve(old())}
+function adoptNativeDraft(draft){
+  if(!Number.isSafeInteger(draft.id)||typeof draft.text!=="string"||!draft.text.trim()||Array.from(draft.text).length>1200||!canMessage()||!sgRound("draft"))return;
+  if(draft.id!==bubbleUi.nativeId){
+    if(bubbleUi.draft.trim()&&bubbleUi.draft!==draft.text)return;
+    bubbleUi.draft=draft.text;bubbleUi.nativeId=draft.id;
+    if(SG.collapsed)sgFold(false);
+    if(sgCur()?.id!=="draft")sgEnter("draft");else sgShow()
+  }
+  dfetch("/panel/chat/ack?id="+draft.id,{method:"POST"}).catch(function(){})
+}
+async function sendText(text){
+  if(!text.trim()||bubbleUi.sending)return;
+  var initialDraft=bubbleUi.draft;
+  function retainIfUnchanged(){
+    if(bubbleUi.draft!==initialDraft)return;
+    bubbleUi.draft=text;
+    var input=$("sgB").querySelector("textarea");if(input)input.value=text
+  }
+  if(!canMessage()){
+    retainIfUnchanged();var ok=await sgCopy(text);
+    sgNote(ok?"copy":"manual",ok?t("sgCopied"):text,ok?"ok":"fail");return
+  }
+  bubbleUi.sending=true;
+  try{
+    if(bubbleUi.hostMessage){
+      var answer=await req("ui/message",{role:"user",content:[{type:"text",text:text}]},15000);
+      if(answer&&answer.isError)throw new Error("rejected")
+    } else await window.openai.sendFollowUpMessage({prompt:text});
+    if(bubbleUi.draft===initialDraft&&initialDraft===text){
+      bubbleUi.draft="";var input=$("sgB").querySelector("textarea");if(input)input.value=""
+    }
+    sgNote("sent",t("sgSent"))
+  }catch(error){
+    retainIfUnchanged();sgNote("unsent",text,error.message==="timeout"?"unconfirmed":"fail")
+  }finally{bubbleUi.sending=false}
+}
+function sgSay(b){
+  var text=b.prompt&&b.prompt[S.lang==="zh"?"zh-TW":"en"];if(typeof text!=="string"||!text.trim())return;
+  bubbleUi.draft=text;bubbleUi.focusDraft=true;
+  if(SG.shown!=="draft")sgEnter("draft");else{sgNote(null);sgShow()}
+}
+$("sgL").addEventListener("click",async function(){
+  if(this.disabled||!live())return;
+  var target=S.direct;this.disabled=true;
+  try{
+    var result=await dfetch("/panel/suggestions/action?do=return_chat",{method:"POST"});
+    if(S.direct!==target)return;
+    SG.last={id:"talk_ai",what:"return_chat",status:result.status};
+    if(result.status===401){directOff("ticket");return}
+    if(result.ok)sgNote(null);else sgNote("return_chat",result.status===409?t("sgNoChat"):t("sgChatFailed"))
+  }catch(e){if(S.direct===target)sgNote("return_chat",t("sgChatFailed"))}
+  finally{this.disabled=false}
+});
+function pairStatus(pairing){
+  if(!pairing)return "";
+  return [t(pairing.waiting===false&&pairing.phone?"sgPairDone":"sgPairing"),pairing.pc_address].filter(Boolean).join(" · ")
+}
+function smallButton(label,content){
+  var button=el("button","mini");
+  button.type="button";button.setAttribute("aria-label",label);button.title=label;button.innerHTML=content;
+  return button
+}
+/* Only ticketed paths on the same window are used for imagery. The iframe CSP allows data: images. */
+async function previewImage(image,path){
+  try{
+    var res=await dfetch(path);
+    if(!res.ok)return;
+    var blob=await res.blob();
+    if(!/^image\/(png|jpeg|webp|svg\+xml)(;|$)/i.test(blob.type)||blob.size>2*1024*1024)return;
+    var reader=new FileReader();
+    reader.onload=function(){if(image.isConnected){image.src=reader.result;image.hidden=false;positionBubbles()}};
+    reader.readAsDataURL(blob)
+  }catch(e){/* The label and selection control remain usable without a preview. */}
+}
+function drawComposer(container){
+  var composer=el("span","composer"),input=el("textarea"),host=canMessage(),label=t(host?"sgSend":"sgCopyToChat");
+  var button=smallButton(label,svg(host?"arrow-left":"copy"));
+  if(host)button.style.transform="rotate(180deg)";
+  else{button.appendChild(el("span",null,label));button.style.display="flex";button.style.gap="4px"}
+  // MCP hosts normally sandbox the iframe without allow-forms.
+  button.addEventListener("click",function(){sendText(input.value)});
+  input.rows=1;input.maxLength=4000;input.placeholder=t("sgAsk");input.setAttribute("aria-label",t("sgAsk"));input.value=bubbleUi.draft;
+  input.addEventListener("input",function(){bubbleUi.draft=input.value});
+  input.addEventListener("keydown",function(e){
+    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendText(input.value)}
+  });
+  composer.append(input,button);container.appendChild(composer)
+}
+var captureRun=null, captureClosed={phone:false,body:false};
+function captureText(zh,en){return S.lang==="zh"?zh:en}
+function stopCapture(){
+  const run=captureRun;if(!run)return;
+  captureRun=null;run.abort.abort();clearTimeout(run.timer);run.neutral?.close();
+  run.canvas.getContext("2d").clearRect(0,0,176,176);delete run.canvas.dataset.state;run.canvas.nextElementSibling.textContent="";
+}
+function syncCapture(){
+  const canvas=$("sgB").querySelector(".captureView canvas");
+  if(!canvas||!streamWanted()||SG.collapsed||intro.phase!=="actions"||$("sg").hidden){stopCapture();return}
+  if(captureRun?.canvas===canvas&&captureRun.direct===S.direct)return;
+  stopCapture();
+  const run={canvas,direct:S.direct,abort:new AbortController(),timer:0,neutral:null};
+  captureRun=run;
+  let lastControls = -Infinity;
+  const kind=canvas.dataset.kind,status=canvas.nextElementSibling,ctx=canvas.getContext("2d");
+  function show(state,image){
+    if(run!==captureRun)return;
+    if(image && canvas.width!==image.width){canvas.width=image.width;canvas.height=image.height}
+    ctx.clearRect(0,0,canvas.width,canvas.height);if(image)ctx.drawImage(image,0,0);
+    canvas.dataset.state=state;
+    status.textContent=run.take?.playing?captureText("重播中","Playing recording"):({waiting:captureText("等待訊號","Waiting for signal"),live:captureText("接收中","Live"),
+      lost:captureText("訊號中斷","Signal lost"),no_pose:captureText("未偵測到人體","No pose detected")})[state];
+  }
+  const path="/panel/suggestions/capture?kind=";
+  async function poll(){
+    try{
+      if(performance.now()-lastControls>450){
+        lastControls=performance.now();
+        if(kind==="phone")await updateTake(run);
+        await updateCaptureFields(run);
+      }
+      const focus=kind==="phone"&&captureExpanded.phone?canvas.dataset.focus||"mouthClose":"";
+      const suffix=focus?"&focus="+encodeURIComponent(focus):"";
+      const key=suffix+":"+(canvas.dataset.mirror||"1");
+      if(key!==run.neutralKey){run.neutral?.close();run.neutral=null;run.neutralKey=key}
+      const res=await dfetch(path+kind+suffix,{signal:run.abort.signal});
+      if(!res.ok)throw Error();
+      if(["image/jpeg","image/png"].includes(res.headers.get("content-type")?.split(";")[0])){
+        const image=await createImageBitmap(await res.blob());
+        try{show("live",image)}finally{image.close()}
+      }else{
+        const data=await res.json();
+        if(kind==="phone"&&!run.neutral&&run===captureRun){
+          const neutral=await dfetch(path+"neutral"+suffix,{signal:run.abort.signal});
+          if(neutral.ok){
+            const image=await createImageBitmap(await neutral.blob());
+            if(run!==captureRun){image.close();return}run.neutral=image;
+          }
+        }
+        show(data.state,run.neutral)
+      }
+    }catch(e){show("lost",null)}
+    if(run===captureRun)run.timer=setTimeout(poll,canvas.dataset.state==="live"?100:220);
+  }
+  poll()
+}
+async function updateTake(run,action){
+  const controls=run.canvas.parentElement?.parentElement?.querySelector(".takeControls");
+  if(!controls || (run.actionPending && !action))return;
+  if(action)run.actionPending=true;
+  const seq=run.takeRequest=(run.takeRequest||0)+1;
+  try{
+    const res=await dfetch("/panel/face-take"+(action?"?action="+action:""),{method:action?"POST":"GET",signal:run.abort.signal});
+    const data=await res.json();
+    if(run!==captureRun||seq!==run.takeRequest)return;
+    if(!res.ok)throw Error(data.error||"");
+    if(action==="save"){run.takeMessage=captureText("已儲存到 ","Saved to ")+data.path;return}
+    run.take=data;
+    if(action)run.takeMessage="";
+    const [record,play,save]=controls.querySelectorAll("button");
+    record.textContent=data.recording?captureText("停止錄製","Stop recording"):captureText("錄製","Record");
+    record.classList.toggle("recording",data.recording);
+    record.disabled=!data.recording&&(data.playing||run.canvas.dataset.state!=="live");
+    play.textContent=data.playing?captureText("返回即時","Back to live"):captureText("重播","Replay");
+    play.disabled=data.recording||!data.frames;
+    save.disabled=data.recording||!data.frames;
+    run.takeSummary=data.frames||data.recording?((data.duration_ms/1000).toFixed(1)+" s · "+data.frames+captureText(" 幀"," frames")):"";
+  }catch(err){
+    if(action && run===captureRun)run.takeMessage=captureText("操作失敗：","Action failed: ")+err.message;
+  }finally{
+    if(action)run.actionPending=false;
+    if(run===captureRun)controls.nextElementSibling.textContent=run.takeMessage||run.takeSummary||"";
+  }
+}
+function drawTakeControls(container){
+  const controls=el("div","takeControls"),note=el("small","takeNote");
+  for(const [id,label] of [["start",captureText("錄製","Record")],["play",captureText("重播","Replay")],["save",captureText("儲存","Save")]]){
+    const btn=el("button",null,label);btn.type="button";btn.disabled=true;
+    btn.onclick=function(){
+      const run=captureRun;if(!run||run.actionPending)return;
+      const stop=id==="start"&&run.take?.recording||id==="play"&&run.take?.playing;
+      updateTake(run,stop?"stop":id);
+    };
+    controls.appendChild(btn);
+  }
+  container.append(controls,note);
+}
+const captureExpanded={phone:false,body:false};
+async function updateCaptureFields(run,update){
+  const fields=run.canvas.closest(".captureCard")?.querySelector(".captureFields");
+  if(!fields||fields.hidden||run.writingFields&&!update)return;
+  if(update)run.writingFields=true;
+  const seq=run.fieldsSeq=(run.fieldsSeq||0)+1;
+  const query=new URLSearchParams({kind:run.canvas.dataset.kind,shape:fields.querySelector(".channelName")?.value||"jawOpen",...update});
+  try{
+    const res=await dfetch("/panel/capture-settings?"+query,{method:update?"POST":"GET",signal:run.abort.signal});
+    if(!res.ok)throw Error(String(res.status));
+    const data=await res.json();if(run!==captureRun||seq!==run.fieldsSeq)return;
+    fields.querySelector(".mirror").checked=data.mirror;
+    run.canvas.dataset.mirror=data.mirror?"1":"0";
+    if(!data.channels)return;
+    fields.querySelector(".rigName").textContent=data.original_rig?captureText("VMCFacial 原始臉模","VMCFacial face model"):captureText("通用測試臉模","Generic test face");
+    const select=fields.querySelector(".channelName"),gain=fields.querySelector(".gain"),smooth=fields.querySelector(".smooth");
+    if(!select.options.length){
+      for(const [prefix,label] of [["head",captureText("頭部","Head")],["eye",captureText("眼睛","Eyes")],["brow",captureText("眉毛","Brows")],["jaw",captureText("下顎","Jaw")],["mouth",captureText("嘴巴","Mouth")],["cheek|nose",captureText("臉頰與鼻子","Cheeks & nose")],["tongue",captureText("舌頭","Tongue")]]){
+        const group=el("optgroup");group.label=label;
+        for(const c of data.channels)if(prefix.split("|").some(p=>c.name.startsWith(p)))group.append(new Option(c.name,c.name));
+        select.appendChild(group);
+      }
+      select.value="mouthClose";
+      const groups=fields.querySelector(".shapeGroup");
+      for(const group of select.children)groups.add(new Option(group.label,group.label));
+      groups.value=select.selectedOptions[0].parentNode.label;
+    }
+    const groups=fields.querySelector(".shapeGroup"),chips=fields.querySelector(".shapeChips");
+    run.canvas.dataset.focus=select.value;
+    for(const b of run.canvas.parentElement.querySelectorAll(".faceMap button")){b.disabled=false;b.setAttribute("aria-pressed",String(b.dataset.region===groups.value))}
+    const motion=["headRotation","eyeMovement"].includes(select.value);
+    fields.querySelector(".meterRow .readout").hidden=motion;
+    fields.querySelector(".meterRow .levels").hidden=motion;
+    fields.querySelector(".curveAccess").hidden=motion;
+    if(motion)fields.querySelector(".curveBox").hidden=true;
+    gain.max=motion?"2":"3";
+    const options=Array.from(select.children).find(g=>g.label===groups.value)?.children||[];
+    if(chips.dataset.group!==groups.value){
+      chips.dataset.group=groups.value;chips.replaceChildren();
+      for(const option of options){
+        const chip=el("button",null,option.value[0].toUpperCase()+option.value.slice(1));chip.type="button";chip.dataset.channel=option.value;
+        chip.onclick=()=>{select.value=option.value;select.onchange()};
+        chips.appendChild(chip);
+      }
+    }
+    for(const chip of chips.children){
+      const c=data.channels.find(item=>item.name===chip.dataset.channel);
+      chip.style.setProperty("--level",Math.round(c.output*100)+"%");
+      chip.setAttribute("aria-pressed",String(c.name===select.value));
+    }
+    const channel=data.channels.find(c=>c.name===select.value);if(!channel)return;
+    fields.querySelector(".inputWeight").textContent=channel.value.toFixed(2);
+    fields.querySelector(".outputWeight").textContent=channel.output.toFixed(2);
+    const bars=fields.querySelectorAll(".levels i");
+    bars[0].style.width=(channel.value*100)+"%";bars[1].style.width=(channel.output*100)+"%";
+    if(!smooth.matches(":active"))smooth.value=channel.smoothing;
+    fields.querySelector(".smoothValue").textContent=Math.round(smooth.value*100)+"%";
+    fields.querySelector(".curveEnable").checked=Boolean(channel.curve);
+    const plot=fields.querySelector(".curvePlot");plot.hidden=!channel.curve;
+    if(channel.curve&&!plot.dragging)plot.paint(channel.curve,data.graph,Math.min(1,channel.value*channel.gain));
+    if(!gain.matches(":active"))gain.value=channel.gain;
+    fields.querySelector(".gainValue").textContent=Number(gain.value).toFixed(2)+"×";
+  }catch(err){if(update&&run===captureRun)fields.querySelector(".fieldError").textContent=captureText("設定失敗","Setting failed")}
+  finally{if(update)run.writingFields=false}
+}
+function drawCaptureFields(view,container,kind){
+  const phone=kind==="phone",btn=el("button","layers"),fields=el("div","captureFields");
+  btn.type="button";btn.setAttribute("aria-label",captureText("預覽參數","Preview settings"));
+  btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5"/></svg>';
+  const mirror=el("input","mirror");mirror.type="checkbox";mirror.checked=true;
+  const label=el("label",null,captureText("左右鏡像","Mirror"));label.appendChild(mirror);fields.appendChild(label);
+  const update=(params)=>{if(captureRun && captureRun.canvas===view.querySelector("canvas"))updateCaptureFields(captureRun,params)};
+  mirror.onchange=()=>update({action:"mirror",value:mirror.checked?"1":"0"});
+  if(phone){
+    fields.classList.add("faceFields");
+    const map=el("div","faceMap");
+    for(const [left,y,zh,en,groupZh,groupEn] of [
+      [true,12,"頭部","Head"],[true,31,"眉毛","Brows"],[true,57,"臉頰","Cheeks","臉頰與鼻子","Cheeks & nose"],[true,86,"下顎","Jaw"],
+      [false,36,"眼睛","Eyes"],[false,70,"嘴巴","Mouth"],[false,89,"舌頭","Tongue"]]){
+      const b=el("button",null,captureText(zh,en));b.type="button";b.style[left?"left":"right"]="max(1%,calc((100% - var(--face-height,188px))/2 - 25px))";b.style.top=y+"%";
+      b.disabled=true;b.dataset.region=captureText(groupZh||zh,groupEn||en);b.onclick=()=>{groups.value=b.dataset.region;groups.onchange()};map.append(b)
+    }
+    view.append(map);
+    const groups=el("select","shapeGroup");groups.hidden=true;groups.setAttribute("aria-label",captureText("臉部區域","Face region"));
+    const chips=el("div","shapeChips");chips.setAttribute("role","group");chips.setAttribute("aria-label",captureText("表情通道","Expression channel"));
+    const select=el("select","channelName");select.hidden=true;
+    groups.onchange=()=>{
+      const options=Array.from(select.children).find(g=>g.label===groups.value)?.children;
+      if(options?.length){select.value=Array.from(options).find(o=>["eyeMovement","jawOpen","mouthClose"].includes(o.value))?.value||options[0].value;update()}
+    };
+    const reading=el("div","readout");reading.setAttribute("aria-label",captureText("輸入／輸出","In / Out"));
+    reading.append(el("output","inputWeight","—")," → ",el("output","outputWeight","—"));
+    const bars=el("div","levels");bars.append(el("i"),el("i"));
+    const gain=el("input","gain");gain.type="range";gain.min="0";gain.max="3";gain.step="0.05";gain.value="1";
+    const scale=el("label",null,captureText("預覽倍率","Gain")),value=el("output","gainValue","1.00×");
+    scale.append(gain,value);select.onchange=()=>update();
+    gain.oninput=()=>{value.textContent=Number(gain.value).toFixed(2)+"×"};
+    gain.onchange=()=>update({action:"gain",shape:select.value,value:gain.value});
+    const smooth=el("input","smooth");smooth.type="range";smooth.min="0";smooth.max="1";smooth.step="0.05";
+    const smoothing=el("label",null,captureText("平滑","Smoothing")),sv=el("output","smoothValue","0%");smoothing.append(smooth,sv);
+    smooth.oninput=()=>{sv.textContent=Math.round(smooth.value*100)+"%"};
+    smooth.onchange=()=>update({action:"smoothing",shape:select.value,value:smooth.value});
+    const curveToggle=el("label",null,captureText("反應曲線","Response curve")),enabled=el("input","curveEnable");
+    enabled.type="checkbox";curveToggle.appendChild(enabled);
+    const identity=[0,0.25,0.5,0.75,1];
+    enabled.onchange=()=>update({action:"curve",shape:select.value,value:enabled.checked?identity.join(","):"off"});
+    const plot=el("div","curvePlot");plot.hidden=true;
+    plot.innerHTML='<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100 L100 0" stroke="#888" stroke-dasharray="3 4"/><polyline fill="none" stroke="#9fdfe1" stroke-width="2" vector-effect="non-scaling-stroke"/><circle r="3" fill="white"/></svg>';
+    const handles=identity.map((x,i)=>{
+      const btn=el("button","handle");btn.type="button";btn.setAttribute("role","slider");
+      btn.setAttribute("aria-label",captureText("曲線輸入 ","Curve input ")+(x*100)+"%");
+      btn.setAttribute("aria-valuemin","0");btn.setAttribute("aria-valuemax","100");
+      btn.onkeydown=e=>{
+        const step={ArrowUp:0.05,ArrowDown:-0.05}[e.key];if(step==null)return;
+        e.preventDefault();e.stopPropagation();
+        const next=plot.points.slice();next[i]=Math.max(0,Math.min(1,next[i]+step));submitCurve(next);
+      };
+      plot.append(btn);return btn;
+    });
+    function submitCurve(points){update({action:"curve",shape:select.value,value:points.join(",")})}
+    plot.paint=(points,samples,marker)=>{
+      plot.points=points.slice();plot.marker=marker;
+      const graph=samples||points;
+      plot.querySelector("polyline").setAttribute("points",graph.map((y,i)=>(100*i/(graph.length-1))+","+(100-100*y)).join(" "));
+      const dot=plot.querySelector("circle"),j=Math.round(marker*(graph.length-1));
+      dot.setAttribute("cx",100*marker);dot.setAttribute("cy",100-100*graph[j]);
+      handles.forEach((h,i)=>{
+        h.style.left="calc("+25*i+"% + "+(5-2.5*i)+"px)";h.style.top="calc("+(100-100*points[i])+"% + "+(10*points[i]-5)+"px)";
+        h.setAttribute("aria-valuenow",String(Math.round(points[i]*100)));
+      });
+    };
+    function movePoint(e){
+      const box=plot.getBoundingClientRect(),next=plot.points.slice();
+      next[plot.point]=Math.max(0,Math.min(1,1-(e.clientY-box.top-5)/Math.max(1,box.height-10)));
+      plot.paint(next,null,plot.marker);
+    }
+    plot.onpointerdown=e=>{
+      if(!plot.points)return;e.stopPropagation();e.preventDefault();
+      const box=plot.getBoundingClientRect();plot.point=Math.max(0,Math.min(4,Math.round(4*(e.clientX-box.left-5)/Math.max(1,box.width-10))));
+      plot.dragging=true;plot.setPointerCapture(e.pointerId);movePoint(e);
+    };
+    plot.onpointermove=e=>{if(plot.dragging)movePoint(e)};
+    plot.onpointerup=e=>{if(plot.dragging){movePoint(e);plot.dragging=false;submitCurve(plot.points)}};
+    plot.onpointercancel=()=>{plot.dragging=false;update()};
+    const resetChannel=el("button",null,captureText("還原此通道","Reset channel"));resetChannel.type="button";
+    resetChannel.onclick=()=>update({action:"reset_channel",shape:select.value});
+    const row=el("div","chipRow"),done=el("button","doneTune","✓");
+    done.type="button";done.setAttribute("aria-label",captureText("完成","Done"));done.onclick=()=>btn.click();
+    row.append(chips,done);
+    const meters=el("div","meterRow"),curveAccess=el("button","smallTool curveAccess","∿"),more=el("button","smallTool","•••");
+    const curveBox=el("div","curveBox"),menu=el("div","tuneMenu");
+    for(const [b,box,title] of [[curveAccess,curveBox,captureText("反應曲線","Response curve")],[more,menu,captureText("更多設定","More settings")]]){
+      b.type="button";b.setAttribute("aria-label",title);b.setAttribute("aria-expanded","false");box.hidden=true;
+      b.onclick=()=>{box.hidden=!box.hidden;b.setAttribute("aria-expanded",String(!box.hidden));positionBubbles()};
+    }
+    curveBox.append(curveToggle,plot);menu.append(label,resetChannel,el("small","rigName"));
+    meters.append(bars,reading,curveAccess,more);fields.append(groups,select,row,meters,scale,smoothing,curveBox,menu);
+  }
+  const reset=el("button",null,captureText("還原預設","Reset defaults"));reset.type="button";
+  reset.onclick=()=>update({action:"reset"});
+  (fields.querySelector(".tuneMenu")||fields).append(reset);fields.append(el("small","fieldError"));container.appendChild(fields);view.appendChild(btn);
+  function expand(){fields.hidden=!captureExpanded[kind];const map=view.querySelector(".faceMap");if(map)map.hidden=fields.hidden;btn.setAttribute("aria-expanded",String(!fields.hidden))}
+  btn.onclick=()=>{captureExpanded[kind]=!captureExpanded[kind];expand();if(!fields.hidden)update();positionBubbles()};
+  expand();
+}
+function drawCapture(container,kind,redraw){
+  const phone=kind==="phone",closed=captureClosed[kind];
+  container.classList.add("captureCard");
+  const header=el("div","captureHeader");const title=el("b");title.append(el("em",null,"Data Preview : "),document.createTextNode(phone?"ARKit":"Webcam"));header.appendChild(title);
+  const label=phone?(closed?captureText("顯示灰臉","Show face"):captureText("配對 QR 碼","Pairing QR")):
+    (closed?captureText("顯示骨架","Show pose"):captureText("關閉預覽","Hide preview"));
+  const toggle=el("button",null,label);toggle.type="button";toggle.setAttribute("aria-expanded",String(!closed));
+  toggle.addEventListener("click",function(){
+    captureClosed[kind]=!captureClosed[kind];stopCapture();container.replaceChildren();redraw();
+    container.querySelector(".captureHeader button").focus({preventScroll:true});syncCapture();positionBubbles()
+  });
+  header.appendChild(toggle);container.appendChild(header);
+  if(closed)return;
+  const view=el("div","captureView"),canvas=el("canvas");
+  canvas.width=canvas.height=176;canvas.dataset.kind=kind;
+  canvas.setAttribute("aria-label",phone?captureText("臉部捕捉預覽","Face capture preview"):captureText("身體骨架預覽","Body pose preview"));
+  view.append(canvas,el("small",null,captureText("等待訊號","Waiting for signal")));container.appendChild(view);
+  drawCaptureFields(view,container,kind);
+  if(phone)drawTakeControls(container);
+  queueMicrotask(syncCapture)
+}
+function drawQR(container,b){
+  container.classList.add("pair");
+  drawCapture(container,"phone",()=>drawQR(container,b));
+  if(!captureClosed.phone)return;
+  var image=el("img","qr");image.alt=tx(b.label);image.hidden=true;
+  container.classList.add("pair");container.append(image,el("span",null,pairStatus(bubbleUi.pairing)||tx(b.hint)||tx(b.label)));
+  previewImage(image,"/panel/suggestions/qr.svg")
+}
+function drawPicker(container,b){
+  var id=b.run.id,camera=id==="track_body",kind=id==="change_scene"?"scene":"character";
+  var state=bubbleUi.pickers.get(id);
+  if(!state){state={index:0,devices:null,loading:false};bubbleUi.pickers.set(id,state)}
+  container.classList.add("picker");
+  if(camera)drawCapture(container,"body",()=>drawPicker(container,b));
+  var options=(camera&&!(b.options&&b.options.length)?state.devices:b.options)||[];
+  options=options.filter(function(o){return o&&typeof o.name==="string"&&typeof o.title==="string"});
+  if(!options.length){container.appendChild(el("span",null,t(camera?"sgNoDevices":"sgNoChoices")));return}
+  state.index=Math.min(state.index,options.length-1);
+  var o=options[state.index],row=el("span","choices");
+  function arrow(step){
+    var button=smallButton(t(step<0?"sgPrev":"sgNext"),svg("arrow-left"));
+    if(step>0)button.style.transform="rotate(180deg)";
+    button.disabled=options.length<2;
+    button.addEventListener("click",function(){
+      state.index=(state.index+step+options.length)%options.length;
+      container.replaceChildren();drawPicker(container,b);
+      container.querySelector(step<0?"button:first-child":"button:last-child")?.focus({preventScroll:true})
+    });return button
+  }
+  var select=el("button","pick");select.type="button";select.setAttribute("aria-label",t("sgChoose")+" "+o.title);
+  if(!camera){
+    var image=el("img","thumb");image.alt="";image.hidden=true;select.appendChild(image);
+    previewImage(image,"/panel/suggestions/thumbnail?kind="+kind+"&name="+encodeURIComponent(o.name))
+  }
+  select.appendChild(el("span","pickName",o.title));
+  select.addEventListener("click",async function(){
+    select.disabled=true;
+    try{var j=await sgAct("run",id,o.name);sgNote(j?"done":"fail",t(j?(camera?"sgCameraDone":"sgPicked"):"sgFail"))}
+    finally{select.disabled=false}
+  });
+  row.append(arrow(-1),select,arrow(1));container.appendChild(row)
+}
+/* Folded into the handle, or out again. The window keeps it for the next time (this PC only). */
+function sgFold(on,press){
+  if(SG.collapsed!==on){
+    const rect=$(on?"sgGroup":"sgF").getBoundingClientRect();
+    if(!on&&press)setStageAnchor(press.clientX,press.clientY);
+    else setStageAnchor(rect.left+rect.width/2,rect.top+rect.height/2);
+    if(on)sgNote(null)
+  }
+  if(SG.collapsed!==!!on && !noMotion.matches){
+    $("sg").classList.add("movingHandle");
+    clearTimeout(bubbleUi.moveTimer);
+    bubbleUi.moveTimer=setTimeout(()=> $("sg").classList.remove("movingHandle"),230)
+  }
+  SG.collapsed=!!on;sgShow();sgWake();
+  if(!live())return;
+  var target=S.direct,version=++bubbleUi.foldVersion;
+  var save=Promise.resolve(bubbleUi.foldWrite).then(async function(){
+    if(S.direct!==target||version!==bubbleUi.foldVersion)return;
+    SG.folds++;
+    try{
+      var res=await dfetch("/panel/suggestions/action?do="+(on?"collapse":"expand"),{method:"POST"});
+      if(!res.ok&&S.direct===target){SG.rev=0;if(res.status===401)directOff("ticket")}
+    }catch(e){if(S.direct===target)SG.rev=0}
+  }).finally(function(){if(bubbleUi.foldWrite===save)bubbleUi.foldWrite=null});
+  bubbleUi.foldWrite=save
+}
+/* After a few seconds without a pointer or the keyboard on them the bubbles dim to half; one timer, no polling. */
+var idleTm=0;
+function sgWake(){
+  clearTimeout(idleTm);
+  if(SG.idle){SG.idle=false;$("sg").classList.remove("idle")}
+  idleTm=setTimeout(function(){
+    /* Still under the pointer, or holding the keyboard's focus: not left alone yet. */
+    var kb=false;try{kb=document.hasFocus()&&!!$("sg").querySelector(":focus-visible")}catch(e){}
+    if($("sg").querySelector(".bw:hover,.sgF:hover,.sgL:hover,.sgN:hover,.sgShortcut:hover,.sgIntro button:hover")||kb){sgWake();return}
+    SG.idle=true;$("sg").classList.add("idle")},1500)}
+["pointerenter","pointermove","pointerdown","pointerout","focusin","focusout","keydown"].forEach(function(ev){$("sg").addEventListener(ev,sgWake,true)});
+$("sg").addEventListener("keydown",function(e){if(e.key==="Escape"&&SG.path.length){e.preventDefault();sgBack()}});
+/* A tap toggles the suggestions. Dragging their handle positions the whole group without moving the camera. */
+var ballDrag=null,tapPoint=null,ignoreBallClick=false;
+function setStageAnchor(x,y){
+  const stage=$("pv").getBoundingClientRect();
+  if(stage.width&&stage.height)bubbleUi.anchor=[(x-stage.left)/stage.width,(y-stage.top)/stage.height]
+}
+function setBallAnchor(x,y){
+  setStageAnchor(x,y);
+  positionBubbles()
+}
+$("sgF").addEventListener("pointerdown",function(event){
+  if(event.button!==0||!event.isPrimary||ballDrag)return;
+  ignoreBallClick=false;tapPoint=null;
+  const rect=$(SG.collapsed?"sgF":"sgGroup").getBoundingClientRect();
+  ballDrag={id:event.pointerId,x:event.clientX,y:event.clientY,dx:rect.left+rect.width/2-event.clientX,
+    dy:rect.top+rect.height/2-event.clientY,previous:bubbleUi.anchor,moved:false};
+  this.setPointerCapture(event.pointerId)
+});
+$("sgF").addEventListener("pointermove",function(event){
+  var drag=ballDrag;if(!drag||event.pointerId!==drag.id)return;
+  if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
+  drag.moved=true;event.preventDefault();$("sg").classList.add("dragBall");
+  setBallAnchor(event.clientX+drag.dx,event.clientY+drag.dy)
+});
+function endBallDrag(event){
+  var drag=ballDrag;if(!drag||event.pointerId!==drag.id)return;
+  if(event.type==="pointerup"&&drag.moved)setBallAnchor(event.clientX+drag.dx,event.clientY+drag.dy);
+  ballDrag=null;
+  var cancelled=event.type==="pointercancel";
+  ignoreBallClick=drag.moved||cancelled;
+  tapPoint=ignoreBallClick?null:{clientX:drag.x,clientY:drag.y};
+  if(cancelled&&drag.moved)bubbleUi.anchor=drag.previous;
+  if(this.hasPointerCapture(drag.id))this.releasePointerCapture(drag.id);
+  positionBubbles();if(cancelled)void this.offsetWidth;$("sg").classList.remove("dragBall");sgWake()
+}
+["pointerup","pointercancel","lostpointercapture"].forEach(function(type){$("sgF").addEventListener(type,endBallDrag)});
+$("sgF").addEventListener("click",function(event){
+  if(event.detail>0&&ignoreBallClick){ignoreBallClick=false;return}
+  sgFold(!SG.collapsed,event.detail?(tapPoint||event):null);tapPoint=null
+});
+var noMotion=window.matchMedia?window.matchMedia("(prefers-reduced-motion:reduce)"):{matches:false};
+var intro={target:null,seen:false,phase:"closed"};
+function syncIntro(round){
+  var panel=$("sg"),group=$("sgIntro");
+  intro.phase=!round||SG.collapsed?"closed":intro.seen?"actions":"welcome";
+  panel.dataset.phase=intro.phase;group.dataset.phase=intro.phase;
+  group.hidden=intro.phase!=="welcome";
+  if(!group.hidden){
+    $("sgSpeech").textContent=t("sgWelcome");
+    $("sgNext").textContent=t("sgNextStep")
+  }
+}
+function drawFeatureTip(show){
+  var tip=$("sgFeatureTip");
+  tip.hidden=!show;
+  if(show&&tip.textContent!==t("sgTip"))tip.textContent=t("sgTip")
+}
+$("sgNext").addEventListener("click",async function(event){
+  if(this.disabled||intro.phase!=="welcome"||!live())return;
+  var current=intro,keyboard=event.detail===0;this.disabled=true;
+  try{
+    var response=await dfetch("/panel/suggestions/action?do=welcome_next",{method:"POST"});
+    if(intro!==current)return;
+    if(!response.ok)throw new Error();
+    current.seen=true;sgNote(null);sgShow();
+    if(keyboard&&!SG.collapsed)$("sgB").querySelector("textarea,button")?.focus({preventScroll:true})
+  }catch(e){if(intro===current&&!SG.collapsed)sgNote("welcome_retry",t("sgWelcomeFail"))}
+  finally{this.disabled=false}
+});
+function sgShow(){var r=live()?sgCur():null;drawSg(!!r&&SG.shown!==r.id)}
+/* The bubbles are built anew when they change. Never under a finger or the mouse button: a button replaced between press and
+   release would lose its click, so that redraw waits for the release. */
+var sgDown=false,sgDirty=false;
+$("sg").addEventListener("pointerdown",function(){sgDown=true},true);
+["pointerup","pointercancel","blur"].forEach(function(ev){window.addEventListener(ev,function(){
+  if(!sgDown)return;sgDown=false;
+  /* After the click this release belongs to. */
+  if(sgDirty)setTimeout(function(){if(!sgDown&&sgDirty)sgShow()},0)},true)});
+function shoulderSeed(W,H,radius){
+  const original=$("cv"),pad=3;
+  var scale=Math.min(W/(original.width||W),H/(original.height||H));
+  var frameW=original.width*scale,frameH=original.height*scale,ox=(W-frameW)/2,oy=(H-frameH)/2;
+  function valid(a,n){return Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)}
+  function pixels(a){return [ox+frameW*a[0],oy+frameH*a[1],ox+frameW*a[2],oy+frameH*a[3]]}
+  var actors=bubbleUi.avoid.filter(a=>valid(a,4)).map(pixels);
+  var actor=bubbleUi.primary,bounds=valid(actor?.bounds,4)?pixels(actor.bounds):actors[0];
+  var cx=.30*W,cy=.43*H;
+  if(bounds){
+    var shoulders=actor?.shoulders,height=Math.max(0,bounds[3]-bounds[1]);
+    var left=bounds[0],right=bounds[2],gap=clamp(height*.09,radius+8,52);
+    cy=bounds[1]+height*.21;
+    if(valid(shoulders,3)){
+      left=ox+frameW*shoulders[0];right=ox+frameW*shoulders[2];cy=oy+frameH*shoulders[1];
+      gap=clamp(height*.24,radius+8,128)
+    }
+    cx=left-gap<radius+pad&&right+gap<=W-radius-pad?right+gap:left-gap
+  }
+  return [cx/W,cy/H]
+}
+// The flex column contains the visible header, status and current body.
+// Only the handle moves independently during its fold animation.
+function positionBubbles(){
+  const box=$("sg"), stage=$("pv"), ball=$("sgF"), group=$("sgGroup");
+  const W=stage.clientWidth,H=stage.clientHeight,pad=3;
+  if(box.hidden||!W||!H||(sgDown&&!ballDrag))return;
+  if(!bubbleUi.anchor&&($("cv").hidden||!$("sgB").children.length)){
+    box.style.visibility="hidden";return
+  }
+  box.style.visibility="";
+  const anchor=bubbleUi.anchor||shoulderSeed(W,H,ball.offsetWidth/2);
+  const x=anchor[0]*W,y=anchor[1]*H;
+  const phonePreview=!SG.collapsed&&$("sgB").querySelector("canvas[data-kind=phone]");
+  if(phonePreview)group.style.setProperty("--face-height",clamp(H-260,110,188)+"px");
+  const width=(SG.collapsed||phonePreview)?W-2*pad:Math.max(ball.offsetWidth,2*(Math.min(x,W-x)-pad));
+  const height=(SG.collapsed||phonePreview)?H-2*pad:Math.max(ball.offsetHeight+29,2*(Math.min(y,H-y)-pad));
+  group.style.setProperty("--room-width",width+"px");
+  $("sgN").style.maxHeight=Math.max(ball.offsetHeight,height/2)+"px";
+  $("sgColumn").style.maxHeight=Math.max(1,height-$("sgHeader").offsetHeight-5)+"px";
+  const size=group.getBoundingClientRect();
+  const resting=SG.collapsed&&bubbleUi.anchor&&!ballDrag?.moved;
+  const rx=(resting?ball.offsetWidth:size.width)/2,ry=(resting?ball.offsetHeight:size.height)/2;
+  const cx=clamp(x,pad+rx,W-pad-rx),cy=clamp(y,pad+ry,H-pad-ry);
+  const left=cx-size.width/2,top=cy-size.height/2;
+  group.style.left=left+"px";group.style.top=top+"px";
+  ball.style.left=(SG.collapsed?cx-ball.offsetWidth/2:left)+"px";
+  ball.style.top=(SG.collapsed?cy-ball.offsetHeight/2:top)+"px";
+  if(!bubbleUi.anchor||ballDrag?.moved)bubbleUi.anchor=[cx/W,cy/H]
+}
+function drawFold(){
+  var f=$("sgF"),label=t(SG.collapsed?"sgUnfold":"sgFold");
+  $("sg").classList.toggle("fold",SG.collapsed);
+  f.setAttribute("aria-expanded",SG.collapsed?"false":"true");f.setAttribute("aria-label",label);
+  var dragHint=S.lang==="zh"?"拖曳移動泡泡":"Drag to move the bubbles";
+  f.setAttribute("aria-description",dragHint);f.title=label+" · "+dragHint;
+  f.innerHTML=SG.collapsed?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle class="dot" cx="12" cy="12" r="4"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8 6 6 6-6M6 17h12"/></svg>';
+  /* Folded bubbles are out of the tab order too. */
+  $("sgColumn").inert=SG.collapsed||intro.phase!=="actions"}
+function drawNote(){
+  var n=$("sgN"),o=live()?SG.note:null;
+  n.hidden=!o;n.textContent="";
+  if(!o)return;
+  if(o.kind==="unsent"){
+    n.appendChild(el("span",null,t(o.state==="unconfirmed"?"sgUnconfirmed":"sgNoHost")));
+    var copy=el("button","",t("sgCopyShort"));copy.type="button";copy.addEventListener("click",async function(){
+      var ok=await sgCopy(o.text);
+      if(ok)sgNote("copy",t("sgCopyDone"));
+      else{copy.remove();n.append(el("span","q",o.text),el("span",null,t("sgCopyFail")))}
+    });n.appendChild(copy)
+  }else if(o.kind==="manual"){n.append(el("span","q",o.text),el("span",null,t("sgCopyFail")))}
+  else n.appendChild(el("span",null,o.text));
+}
+function drawSg(anim){
+  if(sgDown){sgDirty=true;return}
+  sgDirty=false;
+  var box=$("sg"),stack=$("sgB"),r=live()?sgCur():null;
+  var focused=document.activeElement,had=stack.contains(focused),was=box.hidden;
+  box.hidden=!r;
+  SG.shown=r?r.id:null;
+  box.classList.toggle("home",!!r&&r.id==="root"&&!r.bubbles.some(b=>b.id.startsWith("ai:")||b.kind==="prompt"));
+  syncIntro(r);drawFold();drawShortcuts();drawNote();
+  var link=r&&r.bubbles.find(b=>b.kind==="chat_link");$("sgL").hidden=!link;if(link)$("sgL").textContent=tx(link.label);
+  if(!r){stopCapture();stack.replaceChildren();stack._roundKey=null;return}
+  var key=JSON.stringify([S.lang,r,bubbleUi.pairing,Array.from(bubbleUi.pickers,function(item){return [item[0],item[1].devices,item[1].loading]})]);
+  if(key===stack._roundKey){
+    syncCapture();
+    var draftInput=stack.querySelector("textarea");if(draftInput&&draftInput.value!==bubbleUi.draft)draftInput.value=bubbleUi.draft;
+    if(draftInput&&bubbleUi.focusDraft&&intro.phase==="actions"){draftInput.focus({preventScroll:true});bubbleUi.focusDraft=false}
+    positionBubbles();return
+  }
+  stopCapture();stack._roundKey=key;
+  stack.textContent="";
+  stack.classList.toggle("in",!!anim&&!noMotion.matches);
+  stack.setAttribute("aria-label",tx(r.title)||t("sgGroup"));
+  r.bubbles.forEach(function(b){
+    if(b.kind==="chat_link")return;
+    var label=tx(b.label),w=el("span","bw");w.dataset.id=b.id;w.dataset.kind=b.kind;
+    if(b.kind==="chat"||b.kind==="picker"||b.kind==="qr"){
+      if(b.kind==="chat")drawComposer(w);else if(b.kind==="picker")drawPicker(w,b);else drawQR(w,b);
+      stack.appendChild(w);return
+    }
+    if(b.kind==="prompt")w.classList.add("prompt");
+    var icon=r.id==="root"&&b.id==="change_scene"?"landscape":b.icon;
+    var go=el("button","bb");go.type="button";go.innerHTML=svg(icon);
+    var bubbleText=el("span","bubbleText");bubbleText.appendChild(el("span","primary",label));
+    if(tx(b.secondary)){
+      var caption=tx(b.secondary);
+      bubbleText.appendChild(el("small","secondary",S.lang==="zh"?"（"+caption+"）":"("+caption+")"))
+    }
+    go.appendChild(bubbleText);
+    if(b.hint)go.title=tx(b.hint);
+    go.addEventListener("click",function(){
+      if(b.kind==="enter")openSetting(b);else if(b.kind==="back")sgBack();else if(b.kind==="action")sgRun(b);else sgSay(b)});
+    w.appendChild(go);
+    if(b.dismiss===true){
+      var x=el("button","bx");x.type="button";x.innerHTML=svg("x");x.title=t("sgDismiss");x.setAttribute("aria-label",t("sgDismiss")+": "+label);
+      x.addEventListener("click",function(){x.disabled=true;sgAct("dismiss",b.id)});w.appendChild(x)}
+    stack.appendChild(w)});
+  /* The keyboard stays with the bubbles through a change of round. */
+  if((had||bubbleUi.focusDraft)&&intro.phase==="actions"){var first=stack.querySelector("textarea,button");if(first)first.focus({preventScroll:true})}
+  if(r.id==="draft"&&intro.phase==="actions")bubbleUi.focusDraft=false;
+  positionBubbles();if(was||anim)sgWake()}
+if(window.ResizeObserver){var sgObserver=new ResizeObserver(positionBubbles);sgObserver.observe($("pv"));sgObserver.observe($("sgGroup"))}
 
 /* ---------- drawing ---------- */
 function setImg(c){
@@ -399,7 +1441,11 @@ function draw(){
     $("ovT").textContent=t(ok+"T");$("ovD").textContent=t(ok+"D");
     var b=$("retry"),busy=!!(d.probe&&d.why!=="lost");
     b.hidden=!d.ticket;b.disabled=busy;b.textContent=t(busy?"retrying":"retry")}
-  drawHud()}
+  /* The bubbles are built again only when the live picture comes or goes (not on every redraw: a focused bubble stays put). */
+  if(!lv)drawFeatureTip(false);
+  if(lv!==SG.live){SG.live=lv;sgShow()}
+  drawHud();
+  if(mc.can){var k=ctxKey();if(k!==mc.key){mc.key=k;ctxSoon()}}}
 function fmt(f){return f>=10?String(Math.round(f)):f.toFixed(1)}
 function drawHud(){
   var h=$("hud"),show=S.view==="ok"&&directOn(S.port);
@@ -417,7 +1463,11 @@ window.yugodoPanelDebug={
       overlay:$("ov").hidden?null:{kind:ovKind(),title:$("ovT").textContent,text:$("ovD").textContent,button:$("retry").hidden?null:{label:$("retry").textContent,disabled:$("retry").disabled}},
       stream:d.stream?{w:d.stream.w,h:d.stream.h,frames:d.stream.frames,drawn:d.stream.drawn,bytes:d.stream.bytes,secs:(performance.now()-d.stream.t0)/1000,canvas:[$("cv").width,$("cv").height]}:null,
       pointer:{sent:ptr.sent,failed:ptr.failed,queued:ptr.q.length,busy:ptr.busy},show:$("show").hidden?null:{label:$("showT").textContent,disabled:$("show").disabled},
-      view:S.view,port:S.port,lang:S.lang,still:!$("img").hidden&&!!$("img").naturalWidth,label:$("ver").hidden?null:$("ver").textContent,box:[$("pv").clientWidth,$("pv").clientHeight]}},
+      suggestions:{revision:SG.rev,ids:SG.list.map(function(c){return c.id}),shown:!$("sg").hidden,round:SG.shown,path:SG.path.slice(),rounds:SG.rounds.map(function(r){return r.id}),
+        bubbles:[].map.call($("sg").querySelectorAll(".bw,.sgL:not([hidden])"),function(w){return {id:w.dataset.id,kind:w.dataset.kind,label:(w.matches(".sgL")?w:w.querySelector(".bb .primary,.q")||{}).textContent||""}}),
+        collapsed:SG.collapsed,idle:SG.idle,note:SG.note,copied:SG.copied||null,polls:SG.polls,acts:SG.acts,folds:SG.folds,last:SG.last,window_hidden:SG.hidden},
+      view:S.view,port:S.port,lang:S.lang,modelContext:{can:mc.can,last:mc.last||null},still:!$("img").hidden&&!!$("img").naturalWidth,label:$("ver").hidden?null:$("ver").textContent,box:[$("pv").clientWidth,$("pv").clientHeight]}},
+  home:function(){SG.path=[];sgShow()},
   restartStream:function(w,h,fps,q){var d=S.direct;if(!d)return false;d.forceW=w;d.forceH=h;d.forceFps=fps;d.forceQ=q;stopStream();startStream();return !!d.stream}
 };
 
@@ -435,9 +1485,12 @@ $("img").addEventListener("load",function(){var im=this;if(im.naturalWidth&&im.n
 /* ---------- start ---------- */
 draw();
 if(P===window){setView("solo");return}
-var info={name:"yugodo-panel",version:"0.3.0"};
+var info={name:"yugodo-panel",version:"0.4.0"};
 req("ui/initialize",{protocolVersion:"2026-01-26",appInfo:info,clientInfo:info,appCapabilities:{availableDisplayModes:["inline","fullscreen"]},capabilities:{}},15000).then(function(r){
   r=r||{};
+  /* Send what the AI should know only to a host that says it takes it (or says nothing about its capabilities). */
+  var hc=r.hostCapabilities;mc.can=!hc||typeof hc!=="object"||!!hc.updateModelContext;
+  bubbleUi.hostMessage=!!r.hostCapabilities?.message?.text;
   applyCtx(r.hostContext||{});
   notify("ui/notifications/initialized",{});
   sizeSoon();

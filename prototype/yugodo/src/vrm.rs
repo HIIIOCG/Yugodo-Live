@@ -62,6 +62,10 @@ pub struct Info {
     /// World-space bounding box of the rest pose after orientation
     /// normalisation; `None` until geometry has been loaded.
     pub bounds: Option<Bounds>,
+    /// How tall the rest pose stands, in metres: measured once the
+    /// geometry is loaded, before that from the bounds the file declares
+    /// (`model::load_info` reads no vertices). `None` when it declares none.
+    pub height: Option<f32>,
     pub extensions_used: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -751,6 +755,7 @@ pub fn build_info(root: &Root, version: VrmVersion, file: &str, file_size: u64) 
         expressions,
         materials: materials.iter().map(MaterialDesc::summary).collect(),
         bounds: None,
+        height: None,
         extensions_used: root.extensions_used.clone(),
         warnings,
     }

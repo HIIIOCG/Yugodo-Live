@@ -40,8 +40,15 @@ impl CardState {
         state.phone_ip.clear();
     }
 
+    /// Switch row `index`'s body card to the webcam source (the "track body
+    /// with webcam" suggestion). Only the choice: the camera list is read
+    /// when the card shows, and no camera opens before the user starts it.
+    pub fn select_webcam(&mut self, index: usize) {
+        self.rows.entry(index).or_default().body_kind = 0;
+    }
+
     /// This PC's networks, read again every 5 s while the panel shows.
-    fn networks(&mut self) -> Vec<(Ipv4Addr, u8)> {
+    pub(crate) fn networks(&mut self) -> Vec<(Ipv4Addr, u8)> {
         let stale = self.networks.as_ref().is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(5));
         if stale {
             self.networks = Some((std::time::Instant::now(), crate::tracking::lan_networks()));
@@ -49,7 +56,7 @@ impl CardState {
         self.networks.as_ref().map(|(_, n)| n.clone()).unwrap_or_default()
     }
 
-    fn qr_texture(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
+    pub(crate) fn qr_texture(&mut self, ctx: &egui::Context) -> egui::TextureHandle {
         self.qr_texture
             .get_or_insert_with(|| {
                 let qr = crate::phone_pair::Qr::encode(crate::phone_pair::qr_text());
@@ -293,10 +300,10 @@ fn vmc_lines(ui: &mut Ui, status: Option<&SourceStatus>, s: &Strings) {
 
 /// Upper-body pose connections (MediaPipe numbering), as `prototype/body`
 /// draws them.
-const POSE_LINES: [(usize, usize); 12] =
+pub(crate) const POSE_LINES: [(usize, usize); 12] =
     [(11, 12), (11, 13), (13, 15), (12, 14), (14, 16), (11, 23), (12, 24), (23, 24), (15, 17), (15, 19), (16, 18), (16, 20)];
 /// Hand connections (21 points).
-const HAND_LINES: [(usize, usize); 21] = [
+pub(crate) const HAND_LINES: [(usize, usize); 21] = [
     (0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (5, 9), (9, 10), (10, 11),
     (11, 12), (9, 13), (13, 14), (14, 15), (15, 16), (13, 17), (0, 17), (17, 18), (18, 19), (19, 20),
 ];

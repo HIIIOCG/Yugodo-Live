@@ -99,7 +99,7 @@
         if ($pkg -match '^https?://') {
             [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
             $zip = Join-Path $work 'Yugodo-windows-x64.zip'
-            Say (L '下載中（約 80 MB）…' 'Downloading (about 80 MB)...')
+            Say (L '下載中（約 14 MB）…' 'Downloading (about 14 MB)...')
             try { Invoke-WebRequest -UseBasicParsing $pkg -OutFile $zip } catch {
                 return Finish ((L '下載失敗：' 'Download failed: ') + $_.Exception.Message + (L '。請確認網路，或稍後再試。' '. Check the internet connection, or try again later.'))
             }
@@ -220,7 +220,7 @@
             -WindowStyle Hidden -PassThru -RedirectStandardOutput $startOut
         $p.WaitForExit()
         Remove-Item Env:YUGODO_START_HIDDEN -ErrorAction SilentlyContinue
-        $line = Get-Content $startOut -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1
+        $line = Get-Content $startOut -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1
         Remove-Item $startOut -ErrorAction SilentlyContinue
         $s = $null; try { $s = $line | ConvertFrom-Json } catch {}
         if ($s -and $s.ok) {

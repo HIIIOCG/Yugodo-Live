@@ -2,7 +2,8 @@
   "display": {
     "msaa": true,
     "msaa_samples": 4,
-    "background": [38, 42, 51],
+    "background": [60, 62, 66],
+    "backdrop": "studio",
     "vsync": true
   },
   "characters": [
@@ -11,9 +12,9 @@
   "camera": {
     "preset": "body",
     "yaw": 0.0,
-    "pitch": 0.0,
-    "distance": 1.0,
-    "pan": [0.0, 0.0, 0.0],
+    "pitch": 8.0,
+    "distance": 0.97,
+    "pan": [0.0, 0.06, 0.0],
     "mouse": true
   },
   "ai_cards": []

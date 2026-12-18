@@ -56,6 +56,11 @@ fn stamp() {
 }
 
 fn main() {
+    let rig_path = std::path::Path::new("assets/capture-face/vmcfacial-face.json");
+    println!("cargo:rerun-if-changed=assets/capture-face");
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("vmcfacial-face.json");
+    if rig_path.exists() { std::fs::copy(rig_path, out).expect("embed VMCFacial rig"); }
+    else { std::fs::write(out, []).expect("create empty optional rig"); }
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/app-icon/yugodo.ico");
     stamp();

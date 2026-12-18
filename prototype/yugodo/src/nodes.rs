@@ -56,7 +56,8 @@ fn float(key: &str, min: f64, max: f64, step: f64, default: f64, value: f64) -> 
     Param {
         key: key.to_string(),
         kind: ParamKind::Float { min, max, step },
-        default: json!(default),
+        // Rounded like the value, so an unchanged value equals its default.
+        default: json!(round(default)),
         value: json!(round(value)),
     }
 }
@@ -273,6 +274,14 @@ pub fn nodes(settings: &Settings) -> Vec<Node> {
                     default: json!(hex_color(defaults.display.background)),
                     value: json!(hex_color(settings.display.background)),
                 },
+                // Behind the characters without a scene file: the studio
+                // stage (gradient, grid floor, shadows) or the colour alone.
+                choice(
+                    "backdrop",
+                    &[crate::settings::BACKDROP_STUDIO, crate::settings::BACKDROP_FLAT],
+                    &defaults.display.backdrop,
+                    &settings.display.backdrop,
+                ),
                 boolean("vsync", defaults.display.vsync, settings.display.vsync),
                 // Render debug view (clay, light channels, IDs; see debug_view.rs).
                 choice(
@@ -483,9 +492,9 @@ pub fn nodes(settings: &Settings) -> Vec<Node> {
                 d.distance as f64,
                 camera.distance as f64,
             ),
-            float("pan_x", -10.0, 10.0, 0.0, 0.0, camera.pan[0] as f64),
-            float("pan_y", -10.0, 10.0, 0.0, 0.0, camera.pan[1] as f64),
-            float("pan_z", -10.0, 10.0, 0.0, 0.0, camera.pan[2] as f64),
+            float("pan_x", -10.0, 10.0, 0.0, d.pan[0] as f64, camera.pan[0] as f64),
+            float("pan_y", -10.0, 10.0, 0.0, d.pan[1] as f64, camera.pan[1] as f64),
+            float("pan_z", -10.0, 10.0, 0.0, d.pan[2] as f64, camera.pan[2] as f64),
             boolean("mouse", true, camera.mouse),
         ],
     });
@@ -514,6 +523,14 @@ pub fn nodes(settings: &Settings) -> Vec<Node> {
                 light.elevation_degrees() as f64,
             ),
         ],
+    });
+    // Inverse kinematics on top of the motion: `ik.foot_grounding`.
+    nodes.push(Node {
+        id: "ik".into(),
+        kind: "ik",
+        owner: None,
+        available: true,
+        params: vec![boolean("foot_grounding", defaults.ik.foot_grounding, settings.ik.foot_grounding)],
     });
     for card in &settings.ai_cards {
         let mut params = vec![boolean("enabled", true, card.enabled)];
@@ -618,8 +635,9 @@ pub fn set_param(settings: &Settings, id: &str, key: &str, value: &Value) -> Res
             out.display.background = value
                 .as_str()
                 .and_then(parse_hex_color)
-                .unwrap_or(crate::render::DEFAULT_BACKGROUND)
+                .unwrap_or(crate::settings::STUDIO_BACKGROUND)
         }
+        ("quality", "backdrop") => out.display.backdrop = value.as_str().unwrap_or(crate::settings::BACKDROP_STUDIO).to_string(),
         ("quality", "vsync") => out.display.vsync = value.as_bool().unwrap_or(true),
         ("quality", "debug_view") => {
             out.display.debug_view = value.as_str().and_then(crate::debug_view::index).unwrap_or(0)
@@ -783,6 +801,7 @@ pub fn set_param(settings: &Settings, id: &str, key: &str, value: &Value) -> Res
         ("camera", "pan_y") => out.camera.pan[1] = f(),
         ("camera", "pan_z") => out.camera.pan[2] = f(),
         ("camera", "mouse") => out.camera.mouse = value.as_bool().unwrap_or(true),
+        ("ik", "foot_grounding") => out.ik.foot_grounding = value.as_bool().unwrap_or(true),
         ("light", _) => {
             let light = settings.light.lighting();
             let (mut azimuth, mut elevation) = (light.azimuth_degrees(), light.elevation_degrees());
@@ -891,6 +910,16 @@ mod tests {
         assert_eq!(after.language, "en");
         assert!(set_param(&settings, "display/language", "language", &json!("fr")).is_err());
         assert!(set_param(&settings, "camera", "yaw", &json!("left")).is_err());
+        // Foot grounding: on by default, one switch, a change like any other.
+        let list = nodes(&settings);
+        let ik = list.iter().find(|n| n.id == "ik").unwrap();
+        assert_eq!(ik.params[0].key, "foot_grounding");
+        assert_eq!((&ik.params[0].default, &ik.params[0].value), (&json!(true), &json!(true)));
+        let off = set_param(&settings, "ik", "foot_grounding", &json!(false)).unwrap();
+        assert!(!off.ik.foot_grounding);
+        let changes = diff(&settings, &off);
+        assert_eq!((changes[0].node.as_str(), changes[0].param.as_str()), ("ik", "foot_grounding"));
+        assert!(set_param(&settings, "ik", "foot_grounding", &json!(1)).is_err());
         assert!(set_param(&settings, "camera", "zoom", &json!(1)).is_err());
         assert!(set_param(&settings, "character/0/face", "x", &json!(1)).is_err());
         assert!(set_param(&settings, "nowhere", "x", &json!(1)).is_err());

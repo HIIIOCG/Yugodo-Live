@@ -177,6 +177,34 @@ impl Default for View {
     }
 }
 
+impl View {
+    /// The window's starting view (the studio stage): the whole body a
+    /// little smaller, room above the head, the camera a little high and
+    /// looking slightly down at the floor.
+    pub fn studio() -> View {
+        View {
+            pitch_degrees: STUDIO_PITCH_DEGREES,
+            distance: STUDIO_DISTANCE,
+            pan: Vec3::new(0.0, STUDIO_PAN_Y, 0.0),
+            ..View::default()
+        }
+    }
+
+    /// Where a reset puts the camera for `preset`: the whole body as
+    /// [`View::studio`], the face (and a fixed camera) as before.
+    pub fn start(preset: Preset) -> View {
+        match preset {
+            Preset::Body => View::studio(),
+            _ => View { preset, ..View::default() },
+        }
+    }
+}
+
+/// [`View::studio`]: pitch, distance multiplier and target lift (m).
+pub const STUDIO_PITCH_DEGREES: f32 = 8.0;
+pub const STUDIO_DISTANCE: f32 = 0.97;
+pub const STUDIO_PAN_Y: f32 = 0.06;
+
 pub const MIN_DISTANCE: f32 = 0.2;
 pub const MAX_DISTANCE: f32 = 6.0;
 pub const MAX_PITCH: f32 = 89.0;
@@ -826,6 +854,24 @@ mod tests {
             let ratio = part.metres_per_pixel(size[1]) / whole.metres_per_pixel(full_h);
             assert!((ratio - 1.0).abs() < 1e-4, "{at:?}: {ratio}");
         }
+    }
+
+    #[test]
+    fn the_studio_view_looks_down_a_little_with_room_above_the_head() {
+        let subject = figure();
+        let studio = camera(&subject, &View::studio(), 748, 1024).expect("camera");
+        let plain = camera(&subject, &View::default(), 748, 1024).expect("camera");
+        // A little higher, looking down at the floor.
+        assert!(studio.eye.y > plain.eye.y);
+        assert!(studio.forward.y < 0.0);
+        // The whole figure is in the picture, head and feet.
+        for y in [subject.min.y, subject.max.y] {
+            let p = studio.view_proj * glam::Vec4::new(0.0, y, 0.0, 1.0);
+            assert!((p.y / p.w).abs() < 0.95, "{y}: {}", p.y / p.w);
+        }
+        // Reset of the face keeps the old framing.
+        assert_eq!(View::start(Preset::Face).distance, 1.0);
+        assert_eq!(View::start(Preset::Body).distance, STUDIO_DISTANCE);
     }
 
     #[test]

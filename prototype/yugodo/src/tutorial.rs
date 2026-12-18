@@ -60,7 +60,7 @@ pub const STEPS: [(Goal, Option<Target>); 8] = [
 pub const PART: [usize; STEPS.len()] = [0, 1, 1, 1, 2, 2, 3, 3];
 
 /// Outline and "done" colour: the brand green.
-const ACCENT: Color32 = Color32::from_rgb(0x1f, 0xe6, 0x86);
+const ACCENT: Color32 = Color32::from_rgb(0xfe, 0x49, 0x13); // brand orange, docs/brand/2026-12-11
 
 /// Buttons a step can point at; the top bar records where they are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

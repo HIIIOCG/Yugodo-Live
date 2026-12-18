@@ -33,6 +33,9 @@ pub struct ShapeOpts {
     /// Round shapes: segments around (default 32, at most 64).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<u32>,
+    /// `mesh`: the recipe the AI modelled (see `crate::modeling`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mesh: Option<Box<crate::modeling::Recipe>>,
 }
 
 impl ShapeOpts {
@@ -134,6 +137,16 @@ pub fn build(shape: Shape, half: Vec3, o: &ShapeOpts) -> Mesh {
         Shape::Model => add_box(&mut m, half),
         // Built per slot by `crate::prefab`; a box stands in here.
         Shape::Prefab => add_box(&mut m, half),
+        // Modelled from its recipe, in metres, fitted into `size`.
+        Shape::Mesh => {
+            return match &o.mesh {
+                Some(r) => crate::modeling::build(r, half),
+                None => {
+                    add_box(&mut m, half);
+                    m
+                }
+            };
+        }
     }
     m
 }
@@ -389,7 +402,7 @@ mod tests {
     ];
 
     fn opts() -> ShapeOpts {
-        ShapeOpts { radius: Some(0.05), wall: Some(0.03), top: None, tube: None, segments: None }
+        ShapeOpts { radius: Some(0.05), wall: Some(0.03), top: None, tube: None, segments: None, mesh: None }
     }
 
     /// Every edge (after welding equal positions) belongs to exactly two

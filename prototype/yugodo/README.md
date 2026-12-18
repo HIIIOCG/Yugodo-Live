@@ -33,7 +33,7 @@ cargo test
 
 這份只留建置和總覽，其他依主題分在 `docs/`。要找某一節（例如「場景」「效能基準」「是哪個 AI 在改」），看下表它在哪一份：
 
-- [`docs/running.md`](docs/running.md)：開視窗｜介面｜工作資料夾｜角色動起來｜即時追蹤（身體 webcam／VMC、臉部 VMC／iPhone／OpenSeeFace）｜場景
+- [`docs/running.md`](docs/running.md)：開視窗｜介面｜工作資料夾｜角色動起來（含腳貼地：地面與腳部 IK）｜即時追蹤（身體 webcam／VMC、臉部 VMC／iPhone／OpenSeeFace）｜場景
 - [`docs/rendering.md`](docs/rendering.md)：陰影（主光）｜城市的太陽：陰影、天空、霧與光束｜光追陰影｜烘焙光照｜光追與烘焙的時間｜角色 shader：PBR 寫實｜角色 shader：MToon 吃場景光｜後製（畫質與 shader 風格）｜環境光遮蔽與全域光照｜延遲渲染器（Deferred：G-buffer、動態向量、TAA 升頻、光追降噪）｜除錯畫面（白模、燈光亮度、反射、各通道）
 - [`docs/window.md`](docs/window.md)：固定鏡頭與視角書籤｜存檔與關閉｜釘選與透明模式｜面板的樣子｜選角色：清單、從檔案加入、物件清單｜卡片與節點｜換成自己的角色｜看模型資料｜繪製一張圖｜量速度｜效能基準（每次改渲染，前後比較）｜開網頁
 - [`docs/api.md`](docs/api.md)：控制視窗｜是哪個 AI 在改｜安全

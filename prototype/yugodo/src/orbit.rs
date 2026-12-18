@@ -83,10 +83,7 @@ pub fn turn_light(light: &mut Lighting, dx: f32, dy: f32) {
 /// Back to the default view of the current preset. A fixed camera goes
 /// back to following the characters (whole body).
 pub fn reset(view: &mut View) {
-    *view = View {
-        preset: if view.preset.fixed().is_some() { Preset::Body } else { view.preset },
-        ..View::default()
-    };
+    *view = View::start(if view.preset.fixed().is_some() { Preset::Body } else { view.preset });
 }
 
 /// Switch between whole body and face. The viewing direction is kept; the
@@ -96,7 +93,7 @@ pub fn set_preset(view: &mut View, preset: Preset) {
         preset,
         yaw_degrees: view.yaw_degrees,
         pitch_degrees: view.pitch_degrees,
-        ..View::default()
+        ..View::start(preset)
     };
 }
 
@@ -289,12 +286,16 @@ mod tests {
         set_preset(&mut view, Preset::Body);
         assert_eq!(view.preset, Preset::Body);
         assert_eq!((view.yaw_degrees, view.pitch_degrees), (30.0, 10.0));
-        assert_eq!((view.distance, view.pan), (1.0, Vec3::ZERO));
+        // The whole body: the studio framing (View::studio).
+        assert_eq!((view.distance, view.pan), (camera::STUDIO_DISTANCE, View::studio().pan));
 
         view.distance = 3.0;
         reset(&mut view);
         assert_eq!(view.preset, Preset::Body);
-        assert_eq!((view.yaw_degrees, view.pitch_degrees), (0.0, 0.0));
-        assert_eq!(view.distance, 1.0);
+        assert_eq!((view.yaw_degrees, view.pitch_degrees), (0.0, camera::STUDIO_PITCH_DEGREES));
+        assert_eq!(view.distance, camera::STUDIO_DISTANCE);
+        // The face keeps the plain framing.
+        set_preset(&mut view, Preset::Face);
+        assert_eq!((view.distance, view.pan), (1.0, Vec3::ZERO));
     }
 }

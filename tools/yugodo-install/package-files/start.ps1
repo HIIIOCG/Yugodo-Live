@@ -19,6 +19,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# UTF-8 out: Windows PowerShell 5.1 otherwise writes the JSON in the PC's code page
+# (cp950 on Traditional Chinese Windows), and a non-ASCII label then does not read as UTF-8.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 $home_ = $PSScriptRoot
 $exe = Join-Path $home_ 'yugodo.exe'
 if (-not (Test-Path $exe)) { Write-Output (@{ ok = $false; error = "missing $exe" } | ConvertTo-Json -Compress); exit 2 }

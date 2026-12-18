@@ -35,7 +35,18 @@ impl Default for Lighting {
     }
 }
 
+/// The window's starting light (the studio stage): a key from the front,
+/// higher and a little to the model's left, so the shadow falls on the
+/// floor behind the character where the camera sees it.
+pub const STUDIO_AZIMUTH: f32 = 22.0;
+pub const STUDIO_ELEVATION: f32 = 48.0;
+
 impl Lighting {
+    /// The window's starting light ([`STUDIO_AZIMUTH`], [`STUDIO_ELEVATION`]).
+    pub fn studio() -> Lighting {
+        Lighting::from_angles(STUDIO_AZIMUTH, STUDIO_ELEVATION)
+    }
+
     /// A light from the given angles, in degrees. The azimuth wraps around,
     /// the elevation is limited to plus or minus [`MAX_ELEVATION`], and a
     /// value that is not a number is treated as 0.
@@ -111,6 +122,16 @@ mod tests {
         // atan(0.3) = 16.699 degrees; asin(0.5 / sqrt(1.34)) = 25.590 degrees.
         assert!(close(light.azimuth_degrees(), 16.699), "{}", light.azimuth_degrees());
         assert!(close(light.elevation_degrees(), 25.590), "{}", light.elevation_degrees());
+    }
+
+    #[test]
+    fn the_studio_light_is_high_in_front_and_casts_behind() {
+        let light = Lighting::studio();
+        let d = light.direction();
+        assert!((d.length() - 1.0).abs() < 1e-5);
+        // In front (towards the camera on +Z) and above: the shadow falls
+        // on the floor behind the character.
+        assert!(d.z > 0.5 && d.y > 0.6, "{d:?}");
     }
 
     #[test]

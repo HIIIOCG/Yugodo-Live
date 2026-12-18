@@ -61,8 +61,9 @@ const PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 /// replaces it in tests; curl also takes `file:///`).
 const INSTALL_SCRIPT_URL: &str = "https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1";
 const RELEASES_PAGE: &str = "https://github.com/HIIIOCG/Yugodo-Live/releases/latest";
-/// Size of Yugodo-windows-x64.zip (v0.1.1 without the two unlicensed scenes: 32 MB), for asking the user.
-const INSTALL_DOWNLOAD_MB: u32 = 35;
+/// Size of Yugodo-windows-x64.zip (v0.1.4: 14.6 MB = 13.9 MiB), for asking the user.
+/// INSTRUCTIONS says the same number in words (test `instructions_download_size`).
+const INSTALL_DOWNLOAD_MB: u32 = 14;
 const INSTALL_TIMEOUT_SECS: u64 = 20 * 60;
 /// Connecting to a window on this PC takes well under a millisecond; a port
 /// with nothing on it is the slow case (Windows retries for about 2 s before
@@ -75,6 +76,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
 const SHOT_WIDTH: u32 = 768;
 const PREVIEW_WIDTH: u32 = 512;
 const JPEG_QUALITY: u8 = 85;
+/// Pictures wider than SHOT_WIDTH are asked for by the control panel to fill
+/// a phone or high-density screen, not by the AI (whose cost is per pixel,
+/// not per byte), so they get fewer JPEG artifacts on line art and red edges.
+const JPEG_QUALITY_LARGE: u8 = 92;
 /// Fields of GET /api/window that yugodo_status leaves out unless `full` is
 /// true: frame timings, GPU details and the window's own UI state, which the
 /// AI never needs to do what the user asks (about 3.5 KB of the 4.9 KB).
@@ -82,9 +87,9 @@ const STATUS_DETAIL: [&str; 18] = ["ui", "tracking", "agents", "perf", "acquire_
 /// Tools whose definitions Claude Code loads at the start instead of making
 /// the AI search for them first (one model round less); the rarely used ones
 /// stay deferred.
-const ALWAYS_LOAD: [&str; 16] = [
-    "yugodo_panel", "yugodo_status", "yugodo_models", "yugodo_set_character", "yugodo_camera", "yugodo_light", "yugodo_animation", "yugodo_settings",
-    "yugodo_set_settings", "yugodo_undo", "yugodo_screenshot", "yugodo_open", "yugodo_help", "yugodo_feature", "yugodo_api_get", "yugodo_api",
+const ALWAYS_LOAD: [&str; 17] = [
+    "yugodo_suggestions", "yugodo_panel", "yugodo_status", "yugodo_models", "yugodo_set_character", "yugodo_camera", "yugodo_light", "yugodo_animation", "yugodo_find",
+    "yugodo_set", "yugodo_undo", "yugodo_screenshot", "yugodo_open", "yugodo_help", "yugodo_feature", "yugodo_api_get", "yugodo_api",
 ];
 /// What yugodo_help gives the AI, built into the binary: AI apps such as Claude
 /// Desktop cannot read the install folder, and searching for these files cost
@@ -286,6 +291,8 @@ struct Server {
     client: String,
     /// Kept for the whole process so joining again gets the same agent id.
     session: String,
+    /// Exact conversation for this tool invocation, if the client supplied one.
+    chat_url: Option<String>,
     /// Agent id per port.
     agents: HashMap<u16, String>,
     /// Port of the last window a tool talked to.
@@ -311,12 +318,16 @@ struct Server {
     /// Those notes went out with a tool result already (once per process,
     /// like the update notice; yugodo_windows / yugodo_status always carry them).
     notes_told: bool,
+    /// The chat app said in `initialize` that it shows MCP App panels
+    /// (`capabilities.extensions["io.modelcontextprotocol/ui"]`). False also
+    /// when it shows them without saying so, so this only makes hints surer.
+    panel_host: bool,
 }
 
 impl Server {
     fn new(remote: bool) -> Server {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        Server { client: "MCP client".into(), session: format!("yugodo-mcp-{}-{nanos}", std::process::id()), agents: HashMap::new(), last_port: None, remote, update: None, update_told: false, structured: None, meta: None, notes: Vec::new(), notes_told: false }
+        Server { client: "MCP client".into(), session: format!("yugodo-mcp-{}-{nanos}", std::process::id()), chat_url: None, agents: HashMap::new(), last_port: None, remote, update: None, update_told: false, structured: None, meta: None, notes: Vec::new(), notes_told: false, panel_host: false }
     }
 
     /// `update` field for yugodo_windows / yugodo_open: present only when a
@@ -524,7 +535,7 @@ impl Server {
             "tools/call" => Ok(self.call(&params)),
             "resources/list" => Ok(json!({ "resources": [{
                 "uri": PANEL_URI, "name": "yugodo_panel", "title": "Yugodo control panel",
-                "description": "Control panel shown in the chat by yugodo_panel: live picture plus buttons for character, camera, light, motion, undo.",
+                "description": "Panel shown in the chat by yugodo_panel: the live 3D picture, turned and zoomed with the mouse, and a corner button that shows the Yugodo window.",
                 "mimeType": PANEL_MIME, "_meta": panel_meta(),
             }] })),
             "resources/templates/list" => Ok(json!({ "resourceTemplates": [] })),
@@ -547,6 +558,7 @@ impl Server {
         if let Some(name) = params.pointer("/clientInfo/name").and_then(Value::as_str) {
             self.client = friendly_client(name);
         }
+        self.panel_host = params.pointer("/capabilities/extensions").and_then(Value::as_object).is_some_and(|e| e.contains_key("io.modelcontextprotocol/ui"));
         let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOLS[0]);
         let version = if PROTOCOLS.contains(&asked) { asked } else { PROTOCOLS[0] };
         eprintln!("[yugodo-mcp] initialize from {:?}, protocol {version}", self.client);
@@ -564,10 +576,16 @@ impl Server {
         let args = params.get("arguments").and_then(Value::as_object).unwrap_or(&empty);
         self.structured = None;
         self.meta = None;
+        if let Err(error) = self.select_chat(params, args) {
+            return json!({ "content": [text(error.to_string())], "isError": true });
+        }
         match self.run_tool(name, args) {
             Ok(mut content) => {
                 if let (Some(words), Some(port)) = (str_arg(args, "say"), self.last_port) {
                     self.say(port, &words);
+                }
+                if let Some(line) = str_arg(args, "say").as_deref().and_then(answer_in) {
+                    content.push(text(line));
                 }
                 // yugodo_windows / yugodo_open carry it in their own JSON.
                 let carried = matches!(name, "yugodo_windows" | "yugodo_open");
@@ -608,11 +626,22 @@ impl Server {
             "yugodo_help" => Ok(vec![text(help(&str_arg(a, "topic").unwrap_or_else(|| "api".into()))?)]),
             "yugodo_feature" => self.tool_feature(a),
             "yugodo_status" => self.tool_status(a),
+            "yugodo_suggestions" => self.tool_suggestions(a),
+            "yugodo_bubbles" => {
+                let port = self.port(a)?;
+                let update = json!({"revision": a.get("revision"), "options": a.get("options")});
+                let reply = self.request(port, "POST", "/api/window/bubbles", Some(update.to_string().into_bytes()))?;
+                Ok(vec![text_json(&json!({"ok": true, "revision": reply.json().and_then(|v| v["revision"].as_u64())}))])
+            }
             "yugodo_models" => self.tool_models(a),
             "yugodo_set_character" => self.tool_set_character(a),
             "yugodo_camera" => self.tool_camera(a),
             "yugodo_light" => self.tool_light(a),
             "yugodo_animation" => self.tool_animation(a),
+            "yugodo_find" => self.tool_find(a),
+            "yugodo_set" => self.tool_set(a),
+            // No longer listed (yugodo_find and yugodo_set took their place);
+            // still answered for a client that kept the names.
             "yugodo_settings" | "yugodo_set_settings" => self.tool_settings(name, a),
             "yugodo_undo" => self.tool_undo(a),
             "yugodo_screenshot" => self.tool_screenshot(a),
@@ -650,7 +679,8 @@ impl Server {
             _ => None,
         });
         let hint = match (port, windows.len()) {
-            (Some(_), _) => "where the chat shows the panel the user presses its buttons; elsewhere this is the window's state and picture",
+            (Some(_), _) if self.panel_host => "this chat app shows MCP App panels: the user now sees the character live in the chat, turns it with the mouse and can show the window from the panel's corner button. Setup is done; leave the window in the tray unless the user asks to see it",
+            (Some(_), _) => "where the chat shows the panel the user sees the character live and turns it with the mouse; elsewhere this is the window's state and picture. If this app cannot show panels (a terminal: Codex CLI, Claude Code in a terminal, Gemini CLI) or the user says no panel appeared, call yugodo_open with show=true so they see the window",
             (None, 0) if install_dir().is_none() => "Yugodo is not installed on this PC",
             (None, 0) => "no window of this Yugodo version is open; call yugodo_open",
             (None, _) => "several windows are open; the user picks one in the panel, or pass its port",
@@ -717,13 +747,25 @@ impl Server {
         Ok(out)
     }
 
+    /// The stage card (the window's `/api/window/stage`): what is on stage
+    /// as measured, what can be loaded, every value by path. `full` is the
+    /// window's whole state as JSON, which is also what a window from
+    /// before the card answers with (cut to the brief form).
     fn tool_status(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
         let port = self.port(a)?;
-        let r = self.request(port, "GET", "/api/window", None)?;
         let full = a.get("full").and_then(Value::as_bool).unwrap_or(false);
-        let mut out = match r.json() {
-            Some(v) if !full => vec![text_json(&brief_status(v))],
-            _ => vec![text_reply(&r)],
+        let mut out = if !full
+            && let Some(card) = self.request(port, "GET", "/api/window/stage", None).ok().and_then(|r| r.json())
+            && let Some(lines) = card.get("card").and_then(Value::as_array)
+        {
+            let lines: Vec<&str> = lines.iter().filter_map(Value::as_str).collect();
+            vec![text(tool_words(&lines.join("\n")))]
+        } else {
+            let r = self.request(port, "GET", "/api/window", None)?;
+            match r.json() {
+                Some(v) if !full => vec![text_json(&brief_status(v))],
+                _ => vec![text_reply(&r)],
+            }
         };
         // Which build answers, and the other builds on this PC, every time.
         if self.notes.is_empty() {
@@ -734,10 +776,94 @@ impl Server {
         Ok(out)
     }
 
+    /// The Auto UI cards the window offers the user right now
+    /// (`GET /api/window/suggestions`): the same list, in the same order,
+    /// as the window and the chat panel show. Only reads. Without a window
+    /// it says so with an empty list; it never starts Yugodo.
+    fn tool_suggestions(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
+        let lang = str_arg(a, "lang");
+        if let Some(lang) = &lang
+            && !matches!(lang.as_str(), "zh-TW" | "en")
+        {
+            return Err("`lang` must be \"zh-TW\" or \"en\" (leave it out for the window's own language)".into());
+        }
+        let snapshot = if self.scan().is_empty() {
+            None
+        } else {
+            let port = self.port(a)?;
+            let r = self.request(port, "GET", "/api/window/suggestions", None).map_err(|e| {
+                if e.starts_with("HTTP 404") { format!("this Yugodo window has no suggestions (it is older than 0.1.5): {e}") } else { e }
+            })?;
+            Some(r.json().ok_or("the window's answer was not JSON")?)
+        };
+        let hint = if snapshot.is_some() {
+            String::new()
+        } else if install_dir().is_none() {
+            not_installed(self.remote)
+        } else {
+            format!("no window of this Yugodo ({}) is open, so there is nothing to suggest; call yugodo_open when the user wants Yugodo", Identity::this_build().label())
+        };
+        let (words, structured) = suggestions_result(snapshot.as_ref(), lang.as_deref(), &hint);
+        self.structured = Some(structured);
+        Ok(vec![text(words)])
+    }
+
+    /// One line per character: the name to load it by, its title and how
+    /// tall it stands. `full`: the window's list as JSON (authors, licence,
+    /// file size).
     fn tool_models(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
         let port = self.port(a)?;
         let r = self.request(port, "GET", "/api/models", None)?;
-        Ok(vec![text_reply(&r)])
+        let full = a.get("full").and_then(Value::as_bool).unwrap_or(false);
+        let listed = r.json().and_then(|v| v.get("models").and_then(Value::as_array).cloned()).filter(|_| !full);
+        let Some(models) = listed else { return Ok(vec![text_reply(&r)]) };
+        let mut lines = vec![format!("{} characters to load (yugodo_set_character name=<name>):", models.len())];
+        for m in &models {
+            let name = m["name"].as_str().unwrap_or("");
+            let mut facts: Vec<String> = Vec::new();
+            if let Some(title) = m["title"].as_str().filter(|t| !t.is_empty()) {
+                facts.push(title.to_string());
+            }
+            if let Some(height) = m["height"].as_f64() {
+                facts.push(format!("{height:.2} m tall"));
+            }
+            if let Some(error) = m["error"].as_str() {
+                facts.push(format!("cannot be loaded: {error}"));
+            }
+            lines.push(if facts.is_empty() { name.to_string() } else { format!("{name} ({})", facts.join(", ")) });
+        }
+        Ok(vec![text(lines.join("\n"))])
+    }
+
+    /// Search the tree of values (the window's src/tree.rs): a few lines,
+    /// best first, each `path = value (what it takes) what it does`.
+    fn tool_find(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
+        let port = self.port(a)?;
+        let mut q = vec![("q", str_arg(a, "q").unwrap_or_default())];
+        if let Some(limit) = a.get("limit").and_then(Value::as_u64) {
+            q.push(("limit", limit.to_string()));
+        }
+        let r = self.request(port, "GET", &format!("/api/window/find{}", query(&q)), None).map_err(|e| older_window(e, "yugodo_find"))?;
+        let found = r.json().and_then(|v| v.get("found").and_then(Value::as_array).cloned()).unwrap_or_default();
+        let lines: Vec<&str> = found.iter().filter_map(Value::as_str).collect();
+        Ok(vec![text(tool_words(&lines.join("\n")))])
+    }
+
+    /// Set values of the tree by path, all as one undo step or none.
+    fn tool_set(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
+        let values = match a.get("values") {
+            Some(Value::Object(values)) if !values.is_empty() => values,
+            _ => return Err("`values` is required: {\"<path>\": value, ...}, for example {\"display/quality.background\": \"3060C0\"}; yugodo_find gives the paths".into()),
+        };
+        let port = self.port(a)?;
+        self.before_change(port, true);
+        let body = Value::Object(values.clone()).to_string().into_bytes();
+        let r = self.request(port, "POST", "/api/window/set", Some(body)).map_err(|e| tool_words(&older_window(e, "yugodo_set")))?;
+        let set = r.json().and_then(|v| v.get("set").and_then(Value::as_array).cloned()).unwrap_or_default();
+        let lines: Vec<&str> = set.iter().filter_map(Value::as_str).collect();
+        let mut out = vec![if lines.is_empty() { text_reply(&r) } else { text(format!("set:\n{}", lines.join("\n"))) }];
+        out.extend(self.result(port, a, "names", true, false, 300));
+        Ok(out)
     }
 
     fn tool_set_character(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
@@ -798,9 +924,7 @@ impl Server {
             let moved: Vec<&str> = fit["moved"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
             lines.push(format!("row {row}: {}", moved.join("; ")));
         }
-        (!lines.is_empty()).then(|| text(format!("adjusted to fit where it sits (the character only, same undo step):
-{}", lines.join("
-"))))
+        (!lines.is_empty()).then(|| text(format!("adjusted to fit where it sits (the character only, same undo step):\n{}", lines.join("\n"))))
     }
 
     fn tool_camera(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
@@ -822,7 +946,7 @@ impl Server {
 
     fn tool_light(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
         let port = self.port(a)?;
-        let q = pick(a, &["az", "el", "reset"]);
+        let q = pick(a, &["az", "el", "warmth", "brightness", "reset"]);
         self.before_change(port, false);
         let r = self.request(port, "POST", &format!("/api/window/light{}", query(&q)), None)?;
         let mut out = vec![text_reply(&r)];
@@ -1054,6 +1178,7 @@ impl Server {
         }
         let slow = path.starts_with("/api/window/motion")
             || (method == "POST" && (path == "/api/window/settings"
+                || path == "/api/window/set"
                 || path.starts_with("/api/window/node?")
                 || path == "/api/window/feature"
                 || path.starts_with("/api/window/feature?")));
@@ -1080,11 +1205,44 @@ impl Server {
         Err("the window kept refusing this agent (401)".into())
     }
 
+    // A remote MCP server can handle calls from several conversations in sequence.
+    // Keep their join records distinct, including calls that carry no usable link.
+    fn select_chat(&mut self, params: &Value, args: &Map<String, Value>) -> Result<(), &'static str> {
+        let supplied = params.get("_meta").and_then(|m| m.get("yugodo/chat_url")).or_else(|| args.get("chat_url"));
+        let chat_url = if let Some(value) = supplied {
+            let url = value.as_str().filter(|url| yugodo::chat_target::valid(url)).ok_or("chat_url must be an exact Codex, ChatGPT or Claude conversation link")?;
+            Some(url.to_string())
+        } else if !self.remote {
+            std::env::var("YUGODO_CHAT_URL").ok().or_else(|| {
+                if self.client != "Codex (MCP)" { return None; }
+                std::env::var("CODEX_THREAD_ID").ok().map(|id| format!("codex://threads/{id}"))
+            }).filter(|url| yugodo::chat_target::valid(url))
+        } else {
+            None
+        };
+        if chat_url != self.chat_url {
+            self.agents.clear();
+            self.chat_url = chat_url;
+        }
+        Ok(())
+    }
+
+    fn join_identity(&self) -> Value {
+        use sha2::{Digest, Sha256};
+        let mut join = json!({ "name": self.client, "agent": "yugodo-mcp", "session": self.session });
+        if let Some(url) = &self.chat_url {
+            let key = format!("{:x}", Sha256::digest(url.as_bytes()));
+            join["session"] = json!(format!("{}-{}", self.session, &key[..24]));
+            join["chat_url"] = json!(url);
+        }
+        join
+    }
+
     fn agent(&mut self, port: u16, fresh: bool) -> Option<String> {
         if !fresh && let Some(id) = self.agents.get(&port) {
             return Some(id.clone());
         }
-        let join = json!({ "name": self.client, "agent": "yugodo-mcp", "session": self.session });
+        let join = self.join_identity();
         let r = http(self.remote, port, "POST", "/api/agents/join", &[("Content-Type", "application/json; charset=utf-8")], Some(join.to_string().as_bytes()), Duration::from_secs(5)).ok()?;
         let id = r.json()?.get("id")?.as_str()?.to_string();
         self.agents.insert(port, id.clone());
@@ -1095,7 +1253,8 @@ impl Server {
     /// again with the same session keeps the id and replaces the title.
     fn say(&mut self, port: u16, words: &str) {
         let words: String = words.chars().take(80).collect();
-        let join = json!({ "name": self.client, "agent": "yugodo-mcp", "session": self.session, "title": words });
+        let mut join = self.join_identity();
+        join["title"] = json!(words);
         if let Ok(r) = http(self.remote, port, "POST", "/api/agents/join", &[("Content-Type", "application/json; charset=utf-8")], Some(join.to_string().as_bytes()), Duration::from_secs(5))
             && let Some(id) = r.json().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
         {
@@ -1112,6 +1271,11 @@ impl Server {
     fn open(&mut self, a: &Map<String, Value>) -> Result<Vec<Value>, String> {
         let show = a.get("show").and_then(Value::as_bool).unwrap_or(false);
         let mut result = self.open_window(a)?;
+        if !show && let Some(mut v) = result.first().and_then(|c| c.get("text").and_then(Value::as_str).and_then(|t| serde_json::from_str::<Value>(t).ok())) {
+            // The window stays in the tray: the setup ends with the panel in the chat.
+            v["next"] = json!(OPEN_NEXT);
+            result[0] = text_json(&v);
+        }
         if show && let Some(port) = self.last_port.or_else(|| self.scan().first().and_then(|w| w["port"].as_u64()).map(|p| p as u16)) {
             let shown = self.request(port, "POST", "/api/window/show", None).is_ok();
             if let Some(v) = result.first_mut().and_then(|c| c.get("text").and_then(Value::as_str).and_then(|t| serde_json::from_str::<Value>(t).ok()))
@@ -1161,11 +1325,11 @@ impl Server {
         cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&start).args(["-Workspace", &workspace]);
         // Out of sight, in the tray (src/tray.rs). An environment variable,
         // not a parameter: an older start.ps1 ignores it and shows the window.
-        cmd.env("YUGODO_START_HIDDEN", "1");
+        cmd.env("YUGODO_START_HIDDEN", "1").env("YUGODO_PANEL_OWNED", "1");
         cmd.stdin(Stdio::null()).stdout(Stdio::from(file)).stderr(Stdio::null()).current_dir(&home);
         no_console(&mut cmd);
         let status = cmd.status().map_err(|e| format!("could not run powershell: {e}"))?;
-        let printed = std::fs::read_to_string(&out).unwrap_or_default();
+        let printed = start_output(&std::fs::read(&out).unwrap_or_default());
         let _ = std::fs::remove_file(&out);
         let line = printed.lines().rev().find(|l| l.trim_start().starts_with('{')).unwrap_or("").to_string();
         let v: Value = serde_json::from_str(&line).map_err(|_| format!("start.ps1 exit {status}: {printed}"))?;
@@ -1174,6 +1338,10 @@ impl Server {
                 self.last_port = Some(p as u16);
             }
             let mut v = v;
+            if v.get("label").and_then(Value::as_str).is_some_and(|l| l.contains(char::REPLACEMENT_CHARACTER)) {
+                // An older start.ps1 printed it in the PC's code page.
+                v["label"] = json!(Identity::this_build().label());
+            }
             v["yugodo"] = Identity::this_build().json();
             self.add_notes(&mut v);
             Ok(vec![text_json(&v)])
@@ -1191,6 +1359,7 @@ impl Server {
         let log = std::env::temp_dir().join(format!("yugodo-mcp-window-{}-{nanos}.log", std::process::id()));
         let err = std::fs::File::create(&log).map_err(|e| e.to_string())?;
         let mut cmd = Command::new(&exe);
+        cmd.env("YUGODO_PANEL_OWNED", "1");
         cmd.args(["window", "--focus", "off", "--hidden", "on", "--workspace", workspace]);
         cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(err)).current_dir(home);
         no_console(&mut cmd);
@@ -1327,11 +1496,150 @@ impl Server {
 }
 
 /// The `YUGODO_RESULT {json}` line install.ps1 prints last.
+/// What yugodo_suggestions answers: a few lines for the AI in one language
+/// (`lang`, else the window's own) and the structured list. `snapshot` is
+/// the window's `GET /api/window/suggestions`; none means no window is
+/// open (`hint` then says what to do). At most [`SUGGESTIONS_MAX`] cards,
+/// [`MENU_ROUNDS_MAX`] rounds of up to five bubbles and only the
+/// fields named here go out, whatever the window sent.
+fn suggestions_result(snapshot: Option<&Value>, lang: Option<&str>, hint: &str) -> (String, Value) {
+    let Some(v) = snapshot else {
+        return (format!("No suggestions: {hint}."), json!({ "open": false, "enabled": Value::Null, "suggestions": [], "menu": { "path": [], "collapsed": false, "rounds": [] }, "hint": hint }));
+    };
+    // The language asked for, else the window's own; English when neither
+    // is one of the two. (Plain strings: this binary is also built without
+    // the window's modules, see tools/yugodo-mcp-listing/GLAMA.md.)
+    let lang = match lang.or(v["language"].as_str()) {
+        Some("zh-TW") => "zh-TW",
+        _ => "en",
+    };
+    let enabled = v["enabled"].as_bool().unwrap_or(false);
+    let short = |text: &Value| -> Value {
+        let cut = |s: &Value| json!(s.as_str().unwrap_or("").chars().take(SUGGESTION_TEXT_MAX).collect::<String>());
+        json!({ "zh-TW": cut(&text["zh-TW"]), "en": cut(&text["en"]) })
+    };
+    // An id, an icon name, a kind, a choice: a short string or nothing.
+    let name = |text: &Value| -> Value { text.as_str().map_or(Value::Null, |s| json!(s.chars().take(MENU_TEXT_MAX).collect::<String>())) };
+    let brief = |text: &Value| -> Value {
+        let cut = |s: &Value| json!(s.as_str().unwrap_or("").chars().take(MENU_TEXT_MAX).collect::<String>());
+        json!({ "zh-TW": cut(&text["zh-TW"]), "en": cut(&text["en"]) })
+    };
+    let cards: Vec<Value> = v["suggestions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(SUGGESTIONS_MAX)
+        .map(|s| {
+            json!({
+                "id": s["id"], "icon": s["icon"], "priority": s["priority"],
+                "title": short(&s["title"]), "hint": short(&s["hint"]), "prompt": short(&s["prompt"]),
+                "action": { "kind": s["action"]["kind"], "target": s["action"]["target"], "needs_window": s["action"]["needs_window"] },
+            })
+        })
+        .collect();
+    // The same suggestions as the bubbles the user sees: rounds of a few
+    // bubbles, cut to the known fields like the cards.
+    let rounds: Vec<Value> = v["menu"]["rounds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(MENU_ROUNDS_MAX)
+        .map(|r| {
+            let bubbles: Vec<Value> = r["bubbles"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(if r["id"] == "root" { 5 } else { 4 })
+                .map(|b| {
+                    let mut out = json!({ "id": name(&b["id"]), "icon": name(&b["icon"]), "label": brief(&b["label"]), "kind": name(&b["kind"]) });
+                    if b["secondary"].is_object() {
+                        out["secondary"] = brief(&b["secondary"]);
+                    }
+                    if b["round"].is_string() {
+                        out["round"] = name(&b["round"]);
+                    }
+                    if b["run"].is_object() {
+                        out["run"] = json!({ "id": name(&b["run"]["id"]), "needs_window": b["run"]["needs_window"].as_bool().unwrap_or(false) });
+                        if b["run"]["choice"].is_string() {
+                            out["run"]["choice"] = name(&b["run"]["choice"]);
+                        }
+                    }
+                    if b["prompt"].is_object() {
+                        out["prompt"] = brief(&b["prompt"]);
+                    }
+                    out
+                })
+                .collect();
+            let mut out = json!({ "id": name(&r["id"]), "title": brief(&r["title"]), "bubbles": bubbles });
+            if r["parent"].is_string() {
+                out["parent"] = name(&r["parent"]);
+            }
+            out
+        })
+        .collect();
+    let path: Vec<Value> = v["menu"]["path"].as_array().into_iter().flatten().take(MENU_ROUNDS_MAX).map(name).collect();
+    let mut lines = Vec::new();
+    if !enabled {
+        lines.push("Auto UI is switched off in this window (the user's choice), so it shows no suggestions.".to_string());
+    } else if cards.is_empty() {
+        lines.push("Yugodo has no suggestions right now.".to_string());
+    } else {
+        lines.push(format!("Yugodo is offering the user {} next step{} (the cards in its window and in the chat panel). Offer them in the user's language; do one only when they ask:", cards.len(), if cards.len() == 1 { "" } else { "s" }));
+        for (i, c) in cards.iter().enumerate() {
+            let word = |key: &str| c[key][lang].as_str().unwrap_or("").to_string();
+            lines.push(format!("{}. {} [{}]: {} They can say: \"{}\"", i + 1, word("title"), c["id"].as_str().unwrap_or("?"), word("hint"), word("prompt")));
+        }
+    }
+    // What the user actually sees: the first round of bubbles, and the
+    // sentences behind "Talk to AI".
+    if enabled && let Some(first) = rounds.first() {
+        let labels = |round: &Value, kind: Option<&str>| -> Vec<String> {
+            let of = |b: &Value| b["label"][lang].as_str().unwrap_or("").to_string();
+            round["bubbles"].as_array().into_iter().flatten().filter(|b| kind.is_none_or(|k| b["kind"] == k)).map(of).collect()
+        };
+        lines.push(format!(
+            "On screen these are floating bubbles in the window and the chat panel, a few at a time (`menu` in the structured result has every round). First round: {}. The four setup options open detail rounds; the Talk to AI text link opens the last controlling conversation.",
+            labels(first, None).join(" · ")
+        ));
+        if let Some(talk) = rounds.iter().find(|r| r["id"] == "talk_ai") {
+            lines.push(format!("Suggested messages the user can send in their conversation ({}): {}", talk["title"][lang].as_str().unwrap_or("Talk to AI"), labels(talk, Some("prompt")).iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(" | ")));
+        }
+    }
+    let structured = json!({
+        "open": true,
+        "port": v["port"],
+        "enabled": enabled,
+        "revision": v["revision"],
+        "language": lang,
+        "window_hidden": v["window_hidden"].as_bool().unwrap_or(false),
+        "suggestions": cards,
+        "menu": { "path": path, "collapsed": v["menu"]["collapsed"].as_bool().unwrap_or(false), "rounds": rounds },
+    });
+    (lines.join("\n"), structured)
+}
+
+/// Bounds of yugodo_suggestions' answer (the window's own cap is five
+/// suggestions, with five bubbles on the home round and four on detail rounds).
+const SUGGESTIONS_MAX: usize = 5;
+const SUGGESTION_TEXT_MAX: usize = 200;
+const MENU_ROUNDS_MAX: usize = 9;
+const MENU_TEXT_MAX: usize = 120;
+
 fn install_result(printed: &str) -> Option<Value> {
     printed.lines().rev().find_map(|l| l.trim().strip_prefix("YUGODO_RESULT ").and_then(|j| serde_json::from_str(j.trim()).ok()))
 }
 
 /// What to tell the AI when there is no Yugodo on this PC.
+/// What start.ps1 printed. Windows PowerShell 5.1 writes redirected output in
+/// the PC's code page (cp950 on Traditional Chinese Windows), not UTF-8, so the
+/// `label` (「測試版 ·」) made reading it as UTF-8 fail and a window that did
+/// open came back as "start.ps1 exit code 0: ". start.ps1 now prints UTF-8;
+/// for an older one the bytes that are not UTF-8 become U+FFFD and the JSON
+/// still reads.
+fn start_output(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
 fn not_installed(remote: bool) -> String {
     if remote {
         format!("Yugodo is not installed on this PC. Ask the user to paste this line into PowerShell on that PC and press Enter: {}", update::INSTALL_LINE)
@@ -1373,6 +1681,40 @@ fn brief_status(mut v: Value) -> Value {
 
 fn text(s: String) -> Value {
     json!({"type":"text","text":s})
+}
+
+/// The last line of a tool's answer when its `say` was not written in
+/// English: what the tools answer is English, and a small model at low
+/// effort answers the user in the language it read last. Measured on 58
+/// requests in Traditional Chinese (Benchmarks/tasks/2026-12-08_stage2):
+/// of the 47 with `say` in Traditional Chinese, 8 had an answer in English
+/// or in Simplified Chinese. The line quotes `say`, so the last thing read
+/// is a sentence in the user's own language.
+fn answer_in(say: &str) -> Option<String> {
+    let say: String = say.trim().chars().take(120).collect();
+    say.chars().any(|c| !c.is_ascii() && c.is_alphabetic()).then(|| format!("Now answer the user in the language and script of your `say` (「{say}」)."))
+}
+
+/// The window words its answers for its control interface; to an AI on
+/// this server the same things are tools.
+fn tool_words(text: &str) -> String {
+    const WORDS: [(&str, &str); 5] = [
+        ("GET /api/window/find?q=<word>", "yugodo_find"),
+        ("a search (q=<word>)", "yugodo_find"),
+        ("POST /api/window/set", "yugodo_set"),
+        ("POST /api/window/model?name=", "yugodo_set_character name="),
+        ("GET /api/models", "yugodo_models"),
+    ];
+    WORDS.iter().fold(text.to_string(), |text, (http, tool)| text.replace(http, tool))
+}
+
+/// A window from before a tool's path answers 404: say what that means.
+fn older_window(error: String, tool: &str) -> String {
+    if error.starts_with("HTTP 404") {
+        format!("{error}. This Yugodo window is older than {tool}: update Yugodo and open the window again, or use yugodo_api_get /api/window/nodes and yugodo_api /api/window/node")
+    } else {
+        error
+    }
 }
 
 /// JSON for the AI: on one line and with numbers cut to 4 decimals
@@ -1540,13 +1882,15 @@ fn shrink_jpeg(png: &[u8], max_width: u32) -> Result<(Vec<u8>, u32, u32), String
     let (w, h) = (img.width(), img.height());
     let img = if w > max_width {
         let nh = ((h as u64 * max_width as u64) / w as u64).max(1) as u32;
-        img.resize_exact(max_width, nh, image::imageops::FilterType::Triangle)
+        // Lanczos3 keeps the outlines of the characters sharp; Triangle blurred
+        // them at the 2-3x shrink a 1920 window to a 640 picture needs.
+        img.resize_exact(max_width, nh, image::imageops::FilterType::Lanczos3)
     } else {
         img
     };
     let (w, h) = (img.width(), img.height());
     let mut out = std::io::Cursor::new(Vec::new());
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY);
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, if w > SHOT_WIDTH { JPEG_QUALITY_LARGE } else { JPEG_QUALITY });
     img.to_rgb8().write_with_encoder(encoder).map_err(|e| e.to_string())?;
     Ok((out.into_inner(), w, h))
 }
@@ -1577,27 +1921,41 @@ fn no_console(cmd: &mut Command) {
 #[cfg(not(windows))]
 fn no_console(_: &mut Command) {}
 
+/// `next` in yugodo_open's result when the window stays in the tray.
+const OPEN_NEXT: &str = "Yugodo runs out of sight as a tray icon. Call yugodo_panel now: it shows the character live in this chat, where the user turns it with the mouse and can show the window from the corner button. Only if this app cannot show panels, or the user asks to see the window, call yugodo_open again with show=true.";
+
 const INSTRUCTIONS: &str = "Yugodo is a 3D character (VRM) window for live streaming running on this PC. \
+Setting Yugodo up (for example \"set up my avatar\" or \"my 3D avatar livestream\") ends with two calls: yugodo_open without show (Yugodo stays out of sight as a tray icon), \
+then yugodo_panel, which shows the character live in this chat; the user turns it with the mouse there and its corner button shows the Yugodo window. \
+Setup is done when a window of this build has a character, you can control it, and the panel is in the chat (chat apps that show MCP App panels: Codex desktop, Claude, ChatGPT). \
+Do not pass show=true just because it is for a livestream. Show the window (yugodo_open with show=true) only when the user asks to see it, \
+or when the app cannot show the panel (a terminal such as Codex CLI, Claude Code in a terminal or Gemini CLI, or the user says no panel appeared). \
 Call the tool you need straight away: when one window is open it is used without a port, and a tool tells you when none is open (then call yugodo_open). \
 You do not need yugodo_windows or yugodo_open first. \
 Several Yugodo builds can run on one PC (正式版 release, 開發版 dev, 測試版 test, older versions); these tools only use windows of their own version and channel. \
 When a result has `other_yugodo` or says another Yugodo is on this PC, tell the user in their language which one and where; never treat it as this version, and never say Yugodo is installed or ready because of it. \
-Change the character with yugodo_models + yugodo_set_character, \
-the camera with yugodo_camera, the light with yugodo_light. Every tool that changes the window answers with `measured after the change`: \
+yugodo_status is the stage card: what is on stage as measured, \
+the characters that can be loaded with their heights, and every value as it is now. Change the character with yugodo_set_character, \
+the camera with yugodo_camera, the light (where it comes from, its warmth, its brightness) with yugodo_light, and any other value \
+(background, colours, where a character stands and faces, its expression, its motion) with yugodo_set; \
+yugodo_find gives a value's path, its range and which way it goes from a word or the user's own sentence. \
+Every tool that changes the window answers with `measured after the change`: \
 the stage in words and numbers (each character's posture and what it rests on, what its hands hold, where each prop stands, what the camera has in frame, \
 the light's side, brightness 0-1, warmth = red - blue, how much of the picture changed). Check those lines against what the user asked before saying it is done: \
 a line starting with ! is a problem to fix, and `nothing visible changed` means the change had no effect. \
 yugodo_feature and yugodo_set_character also return a small picture; with the others pass preview=true, or call yugodo_screenshot, when the look itself matters. \
 To add furniture, props, poses or actions, build a feature pack and send it with yugodo_feature; yugodo_help with topic \"feature\" gives the format. \
 yugodo_help with topic \"api\" lists every control-interface path for yugodo_api_get and yugodo_api. \
-Keep tool calls few: every call may ask the user for permission. yugodo_camera values are absolute and it returns the new camera state. Tools that change the window take `say`: one short sentence in the user's language about what you are doing, shown to them in the window. \
+Keep tool calls few: every call may ask the user for permission. yugodo_camera values are absolute and it returns the new camera state. Tools that change the window take `say`: one short sentence about what you are doing, shown to the user in the window. \
+Write `say` and your answers in the language and script the user wrote in, whatever language the tools answer in: Traditional Chinese (繁體中文) stays Traditional, Simplified stays Simplified, Japanese stays Japanese. \
 Every change can be undone with yugodo_undo. Saving is only done by the user in the window (Ctrl+S). Never close windows you did not open. \
 When yugodo_windows or yugodo_open returns an `update` field, a newer Yugodo is out: before anything else, tell the user in one or two sentences \
 what the new version adds (from `update.notes`, in their language) and ask whether to update now. Update only after they say yes, following `update.how`. \
 Ask once per conversation; if they decline, carry on. \
-When a tool says Yugodo is not installed on this PC, tell the user and ask before calling yugodo_install (it downloads about 35 MB from GitHub); \
+When a tool says Yugodo is not installed on this PC, tell the user and ask before calling yugodo_install (it downloads about 14 MB from GitHub); \
 after it succeeds call yugodo_open. \
-When the user wants to control Yugodo by hand (asks for the panel, a remote or buttons, or is on a phone), call yugodo_panel: it shows a control panel in the chat.";
+Also call yugodo_panel whenever the user wants to see or turn the character themselves, asks for the panel or a remote, or is on a phone. \
+After a user asks through a bubble, answer them and use yugodo_bubbles with the current menu revision to offer relevant next choices. When the user asks what to do next or how to get set up, yugodo_suggestions reads the next steps the window itself is offering them (Auto UI: the same cards as in the window and the panel).";
 
 fn tools(remote: bool) -> Value {
     let port = json!({"type":"integer","minimum":*build_info::RELEASE_PORTS.start(),"maximum":*build_info::TEST_PORTS.end(),"description":"Window to use (from yugodo_windows). Leave out when only one window is open. Only windows of this Yugodo build (same version and channel) are used."});
@@ -1614,30 +1972,34 @@ fn tools(remote: bool) -> Value {
     let mut list = json!([
         {"name":"yugodo_windows","title":"List Yugodo windows","description":"List the Yugodo windows open on this PC (port, pid, title, character). Start here.",
          "inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":ro},
-        {"name":"yugodo_panel","title":"Control panel","description":"Show the Yugodo control panel in the chat: live picture plus buttons for character, camera, light, motion, undo. Call it when the user wants to control Yugodo by hand, asks for the panel / remote / buttons, or is on a phone. In apps that cannot show panels it returns the window state and a picture instead.",
+        {"name":"yugodo_panel","title":"Yugodo panel","description":"Show Yugodo in the chat: the character's live 3D picture, which the user turns and zooms with the mouse, and a corner button that shows the Yugodo window. Call it as the last step of setting Yugodo up (after yugodo_open) and whenever the user wants to see or turn the character, asks for the panel or a remote, or is on a phone. In apps that cannot show panels it returns the window state and a picture instead; then show the window with yugodo_open show=true.",
          "inputSchema":obj(json!({}), json!([])),"annotations":ro,
          "_meta":{"ui":{"resourceUri":PANEL_URI,"visibility":["model","app"]},"ui/resourceUri":PANEL_URI}},
-        {"name":"yugodo_open","title":"Open Yugodo","description":"Start Yugodo and wait until it answers. On Windows it starts out of sight, as an icon in the notification area (system tray): the user watches and turns the character in the yugodo_panel panel, whose corner button (or the tray menu) shows the window. Pass show=true only when the user asks to see the Yugodo window itself (also brings an open one to the front). Does nothing else when one is already open unless new_window is true.",
-         "inputSchema":{"type":"object","properties":{"workspace":{"type":"string","description":"Workspace folder name (default: default)"},"new_window":{"type":"boolean"},"show":{"type":"boolean","description":"Show the window on the desktop and bring it to the front (default false: tray only)"}},"additionalProperties":false},"annotations":rw},
+        {"name":"yugodo_open","title":"Open Yugodo","description":"Start Yugodo and wait until it answers. On Windows it starts out of sight, as an icon in the notification area (system tray); then call yugodo_panel so the user sees and turns the character in the chat (the panel's corner button, or the tray menu, shows the window). Leave show out when setting Yugodo up, also for a livestream. Pass show=true only when the user asks to see the Yugodo window itself, or when this app cannot show the panel (also brings an open one to the front). Does nothing else when one is already open unless new_window is true.",
+         "inputSchema":{"type":"object","properties":{"workspace":{"type":"string","description":"Workspace folder name (default: default)"},"new_window":{"type":"boolean"},"show":{"type":"boolean","description":"Default false: Yugodo stays in the tray and you call yugodo_panel next. true shows the window on the desktop and brings it to the front: only when the user asks to see the window, or this app cannot show yugodo_panel's panel"}},"additionalProperties":false},"annotations":rw},
         {"name":"yugodo_install","title":"Install or update Yugodo","description":format!("Install Yugodo on this PC, or update it to the latest release, with the official one-line installer from GitHub (downloads about {INSTALL_DOWNLOAD_MB} MB, no admin rights, keeps the user's own characters and settings; Windows only). Ask the user first. Takes a few minutes. Returns the installer's result; then call yugodo_open."),
          "inputSchema":{"type":"object","properties":{"open":{"type":"boolean","description":"Also open the window when done (default false)"},"language":{"type":"string","enum":["zh","en"],"description":"Language of the installer's summary and the window's tutorial (default: the PC's language)"}},"additionalProperties":false},
          "annotations":{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}},
-        {"name":"yugodo_status","title":"Window state","description":"State of a window: character, camera, light, workspace, features, errors. full=true adds frame timings and GPU details.",
-         "inputSchema":obj(json!({"full":{"type":"boolean","description":"Also frame timings, GPU and window details (default false)"}}), json!([])),"annotations":ro},
-        {"name":"yugodo_models","title":"Character list","description":"Characters (VRM files) the window can load; `name` is the value for yugodo_set_character.",
-         "inputSchema":obj(json!({}), json!([])),"annotations":ro},
+        {"name":"yugodo_status","title":"Stage card","description":"The stage card, the place to start when a request depends on what is there: what is on stage as measured (each character's height, posture and what it rests on, the props, what the camera has in frame, the light, problems marked !), the characters and scene files that can be loaded (characters with their heights in metres), and every value as it is now by path (camera, light, each character's place, expression and motion). full=true gives the window's raw state as JSON instead (frame timings, GPU, window details).",
+         "inputSchema":obj(json!({"full":{"type":"boolean","description":"The window's raw state as JSON instead of the card (default false)"}}), json!([])),"annotations":ro},
+        {"name":"yugodo_suggestions","title":"Suggested next steps","description":"Read the setup options currently shown in the Yugodo window and chat panel. Up to five suggestions include an id and bilingual title, hint and prompt (Traditional Chinese and English). The menu contains the visible rounds and their path. By default a draggable ball sits beside the primary character. It expands around its center with actions for phone face tracking, webcam body tracking, character and scene. Later rounds show up to four bubbles, including a way to talk to AI. A bubble can open a round, go back or perform an action. The small Talk to AI link returns to the conversation that most recently controlled this window. Use this when the user asks what to do next, and offer the current choices in their language. Read-only. With no window it returns open: false and an empty list. enabled: false means the user switched Auto UI off.",
+         "inputSchema":obj(json!({"lang":{"type":"string","enum":["zh-TW","en"],"description":"Language of the text lines (default: the window's interface language). The structured result always has both."}}), json!([])),"annotations":ro},
+        {"name":"yugodo_bubbles","title":"Offer bubble choices","description":"Offer two or three contextual options on the live stage after a conversation. Read yugodo_suggestions for the current revision and available round IDs first. Each option has a short label in the user's language and either an existing setup round or a prompt the user can edit and send. An empty array restores automatic options. The Talk to AI text link stays available.",
+         "inputSchema":obj(json!({"revision":{"type":"integer","minimum":0},"options":{"type":"array","maxItems":3,"items":{"type":"object","required":["label"],"additionalProperties":false,"properties":{"label":{"type":"string","maxLength":72},"round":{"type":"string"},"prompt":{"type":"string","maxLength":1200}},"oneOf":[{"required":["round"]},{"required":["prompt"]}]}}}), json!(["revision","options"])),"annotations":rw},
+        {"name":"yugodo_models","title":"Character list","description":"Characters (VRM files) the window can load, one per line: the name for yugodo_set_character, the title and how tall it stands in metres. full=true gives authors, licence and file size as JSON.",
+         "inputSchema":obj(json!({"full":{"type":"boolean","description":"Authors, licence and file size as JSON (default false)"}}), json!([])),"annotations":ro},
         {"name":"yugodo_set_character","title":"Change character","description":"Load a character: `name` from yugodo_models, or `path` to a .vrm file on this PC (imported into models). `row` picks which character slot when several are on stage. A new body in a pose from a feature pack is adjusted to fit where it sits at once (same undo step). Returns the measured stage and a small picture once the character is in.",
          "inputSchema":obj(json!({"name":{"type":"string"},"path":{"type":"string"},"row":{"type":"integer","minimum":0},"preview":preview.clone()}), json!([])),"annotations":rw},
-        {"name":"yugodo_camera","title":"Camera","description":"Move the camera around the character. All values are absolute, not added to the current ones: yaw 0 = straight in front of the character; positive yaw orbits toward the character's LEFT side (+X), negative toward its right (to show more of the character's right side use a negative yaw); pitch positive = camera higher looking down; dist is a multiplier of the automatic framing (1 = default, 0.5 = twice as close); pan* move the look-at point in metres. preset body|face picks the framing; reset=true goes back to the default view. Returns the camera state after the move and what the camera now has in frame (shot, where the head is, what is hidden), so no status or screenshot call is needed.",
-         "inputSchema":obj(json!({"preset":{"type":"string","enum":["body","face"]},"yaw":{"type":"number","description":"degrees, absolute; 0 = front, + = toward the character's left, - = toward its right"},"pitch":{"type":"number","description":"degrees, absolute; + = from above"},"dist":{"type":"number","description":"multiplier of the default distance (1 = default)"},"panx":{"type":"number"},"pany":{"type":"number"},"panz":{"type":"number"},"reset":{"type":"boolean"},"preview":picture.clone()}), json!([])),"annotations":rw},
-        {"name":"yugodo_light","title":"Light direction","description":"Key light direction in degrees: az around the stage (0 = from the front, + = toward the character's left side, 180 = from behind), el = height above the horizon. reset=true restores the default. Returns the measured light side and the picture's brightness.",
-         "inputSchema":obj(json!({"az":{"type":"number"},"el":{"type":"number"},"reset":{"type":"boolean"},"preview":picture.clone()}), json!([])),"annotations":rw},
+        {"name":"yugodo_camera","title":"Camera","description":"Move the camera around the character. All values are absolute, not added to the current ones: yaw 0 = straight in front of the character; positive yaw orbits toward the character's LEFT side (+X), negative toward its right (to show more of the character's right side use a negative yaw); pitch positive = camera higher looking down; dist is a multiplier of the automatic framing (1 = default, 0.5 = half as far, 2 = twice as far); pan* slide the camera in metres: panx + = the character sits further LEFT in the picture (seen from the front), pany + = lower in the picture, panz + = the camera further back. preset body = the whole figure, face = head and chest (the picture ends at about the waist); reset=true goes back to the default view. Returns the camera state after the move and what the camera now has in frame (shot, where the head is, what is hidden), so no status or screenshot call is needed.",
+         "inputSchema":obj(json!({"preset":{"type":"string","enum":["body","face"]},"yaw":{"type":"number","description":"degrees, absolute; 0 = front, + = toward the character's left, - = toward its right"},"pitch":{"type":"number","description":"degrees, absolute; + = from above"},"dist":{"type":"number","description":"multiplier of the default distance (1 = default)"},"panx":{"type":"number","description":"metres, absolute; + = the character further left in the picture"},"pany":{"type":"number","description":"metres, absolute; + = the character lower in the picture"},"panz":{"type":"number","description":"metres, absolute; + = the camera further back"},"reset":{"type":"boolean"},"preview":picture.clone()}), json!([])),"annotations":rw},
+        {"name":"yugodo_light","title":"Light","description":"The light: where the key light comes from, and the warmth and brightness of the picture it makes. az = degrees around the stage (0 = from the front, 90 = from the left of a character that faces the camera, which is the right side of the picture, -90 = from its right, 180 = from behind); el = degrees above the horizon. warmth -1 to +1 (0 = neutral, + = warmer, - = cooler; 0.5 is a clear step). brightness in stops (0 = normal, + = brighter, - = darker; 1 is a clear step). Give only what should change; reset=true puts all four back. Returns the measured light side and the picture's brightness and warmth.",
+         "inputSchema":obj(json!({"az":{"type":"number","description":"degrees, absolute; 0 = from the front, 90 = from the character's left, -90 = from its right, 180 = from behind"},"el":{"type":"number","description":"degrees above the horizon, absolute"},"warmth":{"type":"number","minimum":-1,"maximum":1,"description":"absolute; 0 = neutral, + = warmer, - = cooler"},"brightness":{"type":"number","minimum":-3,"maximum":3,"description":"stops, absolute; 0 = normal, + = brighter, - = darker"},"reset":{"type":"boolean"},"preview":picture.clone()}), json!([])),"annotations":rw},
         {"name":"yugodo_animation","title":"Play / hold motion","description":"run=false freezes the character's motion, run=true plays it again.",
          "inputSchema":obj(json!({"run":{"type":"boolean"}}), json!(["run"])),"annotations":rw},
-        {"name":"yugodo_settings","title":"Read settings","description":"Read the settings of a window (the workflow graph only as a one-line summary unless full=true). To change them use yugodo_set_settings.",
-         "inputSchema":obj(json!({"full":{"type":"boolean","description":"Also the whole workflow graph (default false)"}}), json!([])),"annotations":ro},
-        {"name":"yugodo_set_settings","title":"Change settings","description":"Apply a JSON merge patch to the window's settings, e.g. {\"camera\":{\"yaw\":30}}. Returns the measured stage. Undo with yugodo_undo.",
-         "inputSchema":obj(json!({"patch":{"type":"object","description":"JSON merge patch"},"preview":picture.clone()}), json!(["patch"])),"annotations":rw},
+        {"name":"yugodo_find","title":"Find a value","description":"Search the window's values by a word or by the user's own sentence, in English or Chinese (\"shadow\", \"glow\", \"背景\", \"讓她笑\"). Answers a few lines, best match first: path = value now (range or options) and what a higher value does. Use the path with yugodo_set. An empty q lists every node with its values.",
+         "inputSchema":obj(json!({"q":{"type":"string","description":"A word or a sentence; empty lists every node"},"limit":{"type":"integer","minimum":1,"maximum":30,"description":"Most lines to answer with (default 8)"}}), json!([])),"annotations":ro},
+        {"name":"yugodo_set","title":"Set values","description":"Set values of the window by path, several at once as one undo step: values = {\"<path>\": value, ...}. Often used (character/0 is the first character): display/quality.background \"RRGGBB\"; display/quality.saturation (1 = as it is, 1.2 = a little more colourful, 0 = black and white), .contrast (1 = as it is, 1.3 = clearly more), .vignette (0 = none, 0.2 = subtle, 0.5 = clearly darker corners); character/0/model.yaw (degrees: 0 faces the camera, 90 = turned to its own left, 180 = its back to the camera), .x and .z (metres: +x = its own left, the right side of the picture, +z = toward the camera; the camera follows a character, so to shift it inside the picture use yugodo_camera panx); character/0/expressions.expression (neutral | happy = a big laugh | relaxed = a gentle smile | angry | sad | surprised); character/0/idle.speed (1 = normal, 0 = frozen). For any other value yugodo_find gives the path, the range and which way it goes. Answers each value as stored (a number outside its range is brought into it, and the line says so) and the measured stage; when one value is refused nothing changes. Undo with yugodo_undo.",
+         "inputSchema":obj(json!({"values":{"type":"object","description":"{\"<path>\": value, ...}; paths from this description, yugodo_status or yugodo_find"},"preview":picture.clone()}), json!(["values"])),"annotations":rw},
         {"name":"yugodo_undo","title":"Undo","description":"Undo the last change (redo=true to redo). Returns the measured stage.",
          "inputSchema":obj(json!({"redo":{"type":"boolean"},"preview":picture.clone()}), json!([])),"annotations":rw},
         {"name":"yugodo_screenshot","title":"Screenshot","description":"Picture of the 3D view (no UI), 768 wide unless max_width says otherwise. Changes already answer with measurements; use this for a look at the result before telling the user, or when the user wants a picture.",
@@ -1652,7 +2014,7 @@ fn tools(remote: bool) -> Value {
         {"name":"yugodo_feature","title":"Add or update a feature pack","description":"Send a feature pack (props, furniture, poses, actions) to the window; the same id replaces the earlier one. A character that clips or has no support is adjusted to fit at once (motion_check.fitted says how; motion_check.ok false: it could not be, change the design). Returns the measured stage (posture, what rests on what, what is in frame) and a small picture. yugodo_help with topic \"feature\" gives the format. Undo with yugodo_undo.",
          "inputSchema":obj(json!({"feature":{"type":"object","description":"The feature pack (format: yugodo_help topic \"feature\")"},"preview":preview.clone()}), json!(["feature"])),"annotations":rw}
     ]);
-    let say = json!({"type":"string","description":"One short sentence in the user's language saying what you are doing; shown to the user in the Yugodo window"});
+    let say = json!({"type":"string","description":"One short sentence saying what you are doing, in the language and script the user wrote in (Traditional Chinese stays Traditional); shown to the user in the Yugodo window"});
     for tool in list.as_array_mut().into_iter().flatten() {
         let changes = tool["annotations"]["readOnlyHint"] == false;
         if changes
@@ -1660,6 +2022,7 @@ fn tools(remote: bool) -> Value {
             && props.contains_key("port")
         {
             props.insert("say".into(), say.clone());
+            props.insert("chat_url".into(), json!({"type":"string","description":"Exact link to this conversation if available from the host. Used by Talk to AI. Omit when unknown."}));
         }
         if !remote && tool["name"] == "yugodo_panel" {
             // Codex opens a fullscreen MCP App in the right panel when the model calls the tool.
@@ -1699,13 +2062,10 @@ fn tools(remote: bool) -> Value {
                     tool["description"] = json!("List open Yugodo Live windows, including their ports, titles and loaded characters.");
                 }
                 Some("yugodo_models") => {
-                    tool["description"] = json!("List the VRM character names available to load in the Yugodo Live window.");
+                    tool["description"] = json!("List the VRM character names available to load in the Yugodo Live window, with each character's height in metres.");
                 }
-                Some("yugodo_settings") => {
-                    tool["description"] = json!("Read the Yugodo Live window's current settings.");
-                }
-                Some("yugodo_set_settings") => {
-                    tool["description"] = json!("Apply a JSON merge patch to the Yugodo Live window's settings, such as changing the camera yaw.");
+                Some("yugodo_suggestions") => {
+                    tool["description"] = json!("Read the next steps the Yugodo Live window is offering the user right now (at most five, such as connecting a phone for face tracking or changing the character), each with a title, a hint and a prompt in Traditional Chinese and English. Read-only; with no window open it returns an empty list.");
                 }
                 Some("yugodo_camera") => {
                     tool["description"] = json!("Set the Yugodo Live camera framing and return the resulting camera state with what the camera has in frame. All values are absolute. Yaw 0 faces the character, positive yaw orbits to its left, positive pitch looks down, distance 1 is the default framing, and pan offsets are in metres. Use the body or face preset, or reset to restore the default view.");
@@ -2413,9 +2773,17 @@ mod tests {
         let remote_tools = tools(true);
         let write = remote_tools.as_array().unwrap().iter().find(|t| t["name"] == "yugodo_api").unwrap();
         assert!(write["inputSchema"]["properties"]["body"]["type"].is_array());
+        // The settings pair is not listed any more (yugodo_find and
+        // yugodo_set took its place) but still answers by name.
+        let listed: Vec<&str> = remote_tools.as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
+        assert!(!listed.contains(&"yugodo_settings") && !listed.contains(&"yugodo_set_settings"));
+        assert!(listed.contains(&"yugodo_find") && listed.contains(&"yugodo_set"));
         assert!(s.run_tool("yugodo_set_settings", &Map::new()).unwrap_err().contains("patch"));
         let patch = Map::from_iter([("patch".into(), json!({"camera":{"yaw":30}}))]);
         assert!(s.run_tool("yugodo_settings", &patch).unwrap_err().contains("only reads"));
+        assert!(s.run_tool("yugodo_set", &Map::new()).unwrap_err().contains("`values` is required"));
+        let empty = Map::from_iter([("values".into(), json!({}))]);
+        assert!(s.run_tool("yugodo_set", &empty).unwrap_err().contains("yugodo_find gives the paths"));
         let method = Map::from_iter([("method".into(), json!("GET"))]);
         assert!(s.run_tool("yugodo_api", &method).unwrap_err().contains("method is fixed"));
     }
@@ -2430,12 +2798,198 @@ mod tests {
     }
 
     #[test]
+    fn changing_conversations_changes_registration_but_anonymous_sessions_have_no_link() {
+        let mut server = Server::new(true);
+        let args = Map::new();
+        let a = "codex://threads/aaaaaaaa-aaaa-4aaa-abaa-aaaaaaaaaaaa";
+        let b = "https://claude.ai/chat/bbbbbbbb-abba-4823-bcde-bbbbbbbbbbbb";
+        let first = json!({"_meta":{"yugodo/chat_url":a}});
+        server.select_chat(&first, &args).unwrap();
+        let first_join = server.join_identity();
+        assert_eq!(first_join["chat_url"], a);
+        server.agents.insert(4260, "first".into());
+        server.select_chat(&first, &args).unwrap();
+        assert!(server.agents.contains_key(&4260));
+        server.select_chat(&Value::Null, &Map::from_iter([("chat_url".into(), json!(b))])).unwrap();
+        assert!(server.agents.is_empty());
+        assert_ne!(first_join["session"], server.join_identity()["session"]);
+        server.select_chat(&json!({"_meta":{"openai/session":"anonymous"}}), &args).unwrap();
+        assert!(server.join_identity().get("chat_url").is_none());
+        server.select_chat(&first, &args).unwrap();
+        assert_eq!(server.join_identity(), first_join);
+        assert!(server.select_chat(&Value::Null, &Map::from_iter([("chat_url".into(), json!("file:///"))])).is_err());
+    }
+
+    #[test]
     fn install_result_line_is_found_after_the_summary() {
         let printed = "[Yugodo] 安裝完成\r\n  Folder: C:\\x\r\n\r\nYUGODO_RESULT {\"ok\":true,\"home\":\"C:\\\\x\",\"window\":null}\r\n";
         let v = install_result(printed).unwrap();
         assert_eq!(v["ok"], json!(true));
         assert_eq!(v["home"], json!("C:\\x"));
         assert!(install_result("Not finished\nYUGODO_RESULT {broken").is_none());
+    }
+
+    /// yugodo_suggestions: listed for every client with a typed input and
+    /// the read-only annotations; its answer is bounded and says plainly
+    /// when there is no window.
+    #[test]
+    fn suggestions_tool_is_listed_read_only_and_answers_without_a_window() {
+        for remote in [false, true] {
+            let mut s = Server::new(remote);
+            let listed = s.handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).unwrap();
+            let tool = listed["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "yugodo_suggestions").cloned().unwrap_or_else(|| panic!("listed (remote {remote})"));
+            assert_eq!(tool["annotations"]["readOnlyHint"], json!(true));
+            assert_eq!(tool["annotations"]["destructiveHint"], json!(false));
+            assert_eq!(tool["annotations"]["openWorldHint"], json!(false));
+            assert_eq!(tool["title"], "Suggested next steps");
+            let schema = &tool["inputSchema"];
+            assert_eq!(schema["type"], "object");
+            assert_eq!(schema["additionalProperties"], json!(false));
+            assert_eq!(schema["required"], json!([]));
+            assert_eq!(schema["properties"]["lang"]["enum"], json!(["zh-TW", "en"]));
+            assert_eq!(schema["properties"]["port"]["type"], "integer");
+            assert_eq!(schema["properties"].as_object().unwrap().len(), 2, "lang and port only");
+            assert!(schema["properties"].get("say").is_none(), "it changes nothing");
+            let description = tool["description"].as_str().unwrap();
+            assert!(description.contains("Read-only") && description.contains("empty list"), "{description}");
+            assert!(description.len() < 1100);
+            assert_eq!(tool["_meta"]["anthropic/alwaysLoad"], json!(true));
+            // A wrong argument is refused before anything is looked up.
+            let bad = s.handle(&json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"yugodo_suggestions","arguments":{"lang":"fr"}}})).unwrap();
+            assert_eq!(bad["result"]["isError"], json!(true));
+            assert!(bad["result"]["content"][0]["text"].as_str().unwrap().contains("zh-TW"));
+        }
+        assert!(INSTRUCTIONS.contains("yugodo_suggestions"));
+
+        // No window: not an error, an empty list and what to do.
+        let (words, v) = suggestions_result(None, None, "no window of this Yugodo is open; call yugodo_open when the user wants Yugodo");
+        assert!(words.starts_with("No suggestions: no window"), "{words}");
+        assert_eq!(v["open"], json!(false));
+        assert_eq!(v["suggestions"], json!([]));
+        assert_eq!(v["menu"]["rounds"], json!([]));
+        assert!(v["hint"].as_str().unwrap().contains("yugodo_open"));
+    }
+
+    #[test]
+    fn suggestions_answer_is_the_windows_list_in_one_language_and_bounded() {
+        use yugodo::auto_ui::{Character, Engine, Facts, SETTLE};
+        let characters = vec![yugodo::auto_ui::Named { name: "b.vrm".into(), title: "B".into() }];
+        let facts = Facts { character: Character::Shown { rigged: true }, model: Some("a.vrm".into()), models_available: 2, phone_pairing: true, webcam: true, scenes_available: 1, characters, ..Default::default() };
+        let mut engine = Engine::new(Default::default());
+        let start = std::time::Instant::now();
+        engine.update(&facts, start);
+        engine.update(&facts, start + SETTLE);
+        let mut window = serde_json::to_value(engine.snapshot(yugodo::i18n::Lang::ZhTw, true)).unwrap();
+        window["port"] = json!(4250);
+
+        // The window's language unless one is asked for.
+        let (zh, v) = suggestions_result(Some(&window), None, "");
+        assert!(zh.contains("1. 連接手機做臉部追蹤 [pair_phone]"), "{zh}");
+        assert!(zh.contains("2. 用 webcam 捕捉身體動作 [track_body]"), "{zh}");
+        assert!(zh.contains("請列出可用的場景，讓我選一個切換。"), "{zh}");
+        // The cards, then what the user sees of them: the first round of
+        // bubbles and the sentences behind "Talk to AI".
+        assert_eq!(zh.lines().count(), 8);
+        assert!(zh.contains("連接手機 · 開啟 webcam · 更換角色 · 更換場景 · 與 AI 對話"), "{zh}");
+        assert!(zh.lines().last().unwrap().contains("請帶我用 iPhone 設定這個角色的臉部追蹤。"));
+        let menu = &v["menu"];
+        assert_eq!(menu["path"], json!([]));
+        assert_eq!(menu["collapsed"], json!(true));
+        let rounds = menu["rounds"].as_array().unwrap();
+        let round = |id: &str| rounds.iter().find(|r| r["id"] == id).unwrap();
+        assert_eq!(round("root")["bubbles"][0]["secondary"]["zh-TW"], "臉部追蹤");
+        assert_eq!(round("root")["bubbles"][4]["kind"], "chat_link");
+        assert_eq!(round("phone")["parent"], "root");
+        assert_eq!(round("phone")["bubbles"][0]["kind"], "qr");
+        assert_eq!(round("character")["bubbles"][0]["kind"], "picker");
+        assert_eq!(round("character")["bubbles"][0]["run"]["needs_window"], false);
+        assert_eq!(round("talk_ai")["bubbles"][0]["kind"], "chat");
+        for r in rounds {
+            let bs = r["bubbles"].as_array().unwrap();
+            if r["id"] == "root" {
+                assert_eq!(bs.len(), 5);
+            } else {
+                assert!((3..=4).contains(&bs.len()), "{}", r["id"]);
+            }
+            assert!(bs.iter().any(|b| b["id"] == "talk_ai" || b["kind"] == "chat"));
+        }
+        assert!(v.to_string().len() < 9000, "{} bytes", v.to_string().len());
+        // The window moved to another round and folded its bubbles away.
+        let mut moved = window.clone();
+        moved["menu"]["path"] = json!(["more", "character"]);
+        moved["menu"]["collapsed"] = json!(true);
+        let (_, v) = suggestions_result(Some(&moved), None, "");
+        assert_eq!(v["menu"]["path"], json!(["more", "character"]));
+        assert_eq!(v["menu"]["collapsed"], json!(true));
+        assert_eq!(v["open"], json!(true));
+        assert_eq!(v["port"], json!(4250));
+        assert_eq!(v["language"], "zh-TW");
+        assert_eq!(v["window_hidden"], json!(true));
+        assert_eq!(v["revision"], window["revision"]);
+        let ids: Vec<&str> = v["suggestions"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["pair_phone", "track_body", "change_character", "change_scene", "check_framing"], "the window's order");
+        assert_eq!(v["suggestions"][1]["title"]["en"], "Track body with webcam");
+        assert_eq!(v["suggestions"][0]["action"]["needs_window"], json!(false));
+        let (en, v) = suggestions_result(Some(&window), Some("en"), "");
+        assert!(en.contains("2. Track body with webcam [track_body]") && !en.contains("連接手機"), "{en}");
+        assert_eq!(v["language"], "en");
+
+        // Bounded whatever a window sends: five cards, short texts, known fields.
+        let one = window["suggestions"][0].clone();
+        let mut big = window.clone();
+        big["suggestions"] = json!(vec![one; 40]);
+        big["suggestions"][0]["title"]["en"] = json!("x".repeat(5000));
+        big["suggestions"][0]["secret"] = json!("not passed on");
+        // And nine rounds of four bubbles with short texts.
+        let mut bubble = round("phone")["bubbles"][0].clone();
+        bubble["label"]["en"] = json!("y".repeat(5000));
+        bubble["prompt"]["zh-TW"] = json!("字".repeat(5000));
+        bubble["run"] = json!({ "id": "pair_phone", "choice": "c".repeat(5000), "needs_window": true, "command": "not passed on" });
+        bubble["secret"] = json!("not passed on");
+        let mut round = window["menu"]["rounds"][1].clone();
+        round["bubbles"] = json!(vec![bubble; 30]);
+        round["secret"] = json!("not passed on");
+        big["menu"]["rounds"] = json!(vec![round; 30]);
+        big["menu"]["path"] = json!(vec!["more"; 30]);
+        big["menu"]["secret"] = json!("not passed on");
+        let (words, v) = suggestions_result(Some(&big), Some("en"), "");
+        let rounds = v["menu"]["rounds"].as_array().unwrap();
+        assert_eq!(rounds.len(), 9);
+        assert!(rounds.iter().all(|r| r["bubbles"].as_array().unwrap().len() == 4 && r.get("secret").is_none()));
+        let cut = &rounds[0]["bubbles"][0];
+        assert_eq!(cut["label"]["en"].as_str().unwrap().len(), 120);
+        assert_eq!(cut["prompt"]["zh-TW"].as_str().unwrap().chars().count(), 120);
+        assert_eq!(cut["run"]["choice"].as_str().unwrap().len(), 120);
+        assert!(cut.get("secret").is_none() && cut["run"].get("command").is_none() && v["menu"].get("secret").is_none());
+        assert_eq!(v["menu"]["path"].as_array().unwrap().len(), 9);
+        let menu_bytes = v["menu"].to_string().len();
+        assert!(menu_bytes < 40_000, "{menu_bytes} bytes");
+        let mut v = v;
+        v.as_object_mut().unwrap().remove("menu");
+        assert_eq!(v["suggestions"].as_array().unwrap().len(), 5);
+        assert_eq!(v["suggestions"][0]["title"]["en"].as_str().unwrap().len(), 200);
+        assert!(v["suggestions"][0].get("secret").is_none());
+        assert!(words.len() < 4000 && v.to_string().len() < 6000, "{} / {}", words.len(), v.to_string().len());
+
+        // Switched off, and nothing to offer.
+        let mut off = window.clone();
+        off["enabled"] = json!(false);
+        off["suggestions"] = json!([]);
+        let (words, v) = suggestions_result(Some(&off), None, "");
+        assert!(words.contains("switched off"), "{words}");
+        assert_eq!(v["enabled"], json!(false));
+        let mut none = window.clone();
+        none["suggestions"] = json!([]);
+        let (words, v) = suggestions_result(Some(&none), None, "");
+        assert!(words.contains("no suggestions right now"), "{words}");
+        // Talk to AI is still on screen then, and the answer says so.
+        assert!(words.contains("與 AI 對話"), "{words}");
+        assert!(!v["menu"]["rounds"].as_array().unwrap().is_empty());
+        // Switched off, the window publishes no round and none is invented.
+        off["menu"]["rounds"] = json!([]);
+        let (words, v) = suggestions_result(Some(&off), None, "");
+        assert_eq!(words.lines().count(), 1, "{words}");
+        assert_eq!(v["menu"]["rounds"], json!([]));
     }
 
     #[test]
@@ -2449,22 +3003,33 @@ mod tests {
         for remote in [false, true] {
             let list = tools(remote);
             let tool = |n: &str| list.as_array().unwrap().iter().find(|t| t["name"] == n).cloned().unwrap();
-            for n in ["yugodo_camera", "yugodo_screenshot", "yugodo_set_settings"] {
+            for n in ["yugodo_camera", "yugodo_screenshot", "yugodo_set"] {
                 assert_eq!(tool(n)["_meta"]["anthropic/alwaysLoad"], json!(true), "{n}");
             }
             assert!(tool("yugodo_windows").get("_meta").is_none(), "rare tools stay deferred");
-            for n in ["yugodo_help", "yugodo_feature", "yugodo_settings", "yugodo_api", "yugodo_api_get"] {
+            for n in ["yugodo_help", "yugodo_feature", "yugodo_find", "yugodo_api", "yugodo_api_get"] {
                 assert_eq!(tool(n)["_meta"]["anthropic/alwaysLoad"], json!(true), "{n}");
             }
             for n in ["yugodo_api", "yugodo_api_get"] {
                 assert!(!tool(n)["description"].as_str().unwrap().contains("skill"), "{n} points at yugodo_help, not a file the AI may not reach");
             }
-            for n in ["yugodo_camera", "yugodo_light", "yugodo_set_settings", "yugodo_undo", "yugodo_set_character", "yugodo_feature"] {
+            for n in ["yugodo_camera", "yugodo_light", "yugodo_set", "yugodo_undo", "yugodo_set_character", "yugodo_feature"] {
                 assert_eq!(tool(n)["inputSchema"]["properties"]["preview"]["type"], "boolean", "{n}");
                 assert_eq!(tool(n)["inputSchema"]["properties"]["say"]["type"], "string", "{n}");
             }
             assert!(tool("yugodo_screenshot")["inputSchema"]["properties"].get("say").is_none(), "only tools that change things");
         }
+    }
+
+    #[test]
+    fn a_say_that_is_not_english_is_quoted_back_as_the_last_line() {
+        assert_eq!(answer_in("把主燈移到正前方").as_deref(), Some("Now answer the user in the language and script of your `say` (「把主燈移到正前方」)."));
+        assert!(answer_in("カメラを右に回します").is_some());
+        assert!(answer_in("Déplace la lumière").is_some());
+        // English, also with a dash or a curly quote in it, and nothing at all.
+        assert_eq!(answer_in("Moving the light to her left"), None);
+        assert_eq!(answer_in("Closer — to her face’s level"), None);
+        assert_eq!(answer_in("  "), None);
     }
 
     #[test]
@@ -2533,6 +3098,67 @@ mod tests {
                 assert!(missing.get("result").is_none());
             }
         }
+    }
+
+    /// Codex (2026-12-10 blind test, "set up my 3D avatar livestream") passed
+    /// show=true and never called yugodo_panel: the setup has to end with the
+    /// panel and the window in the tray, from the MCP's own words alone.
+    #[test]
+    fn setup_ends_with_the_panel_and_the_window_in_the_tray() {
+        assert!(INSTRUCTIONS.starts_with("Yugodo is a 3D character"));
+        let setup = INSTRUCTIONS.find("Setting Yugodo up").expect("setup sentence");
+        assert!(setup < 200, "said before the rest, at {setup}");
+        for words in ["yugodo_open without show", "then yugodo_panel", "the panel is in the chat", "Do not pass show=true just because it is for a livestream", "cannot show the panel"] {
+            assert!(INSTRUCTIONS.contains(words), "{words}");
+        }
+        assert!(!INSTRUCTIONS.contains("buttons"), "the panel has no buttons for the AI's tools any more");
+        let list = tools(false);
+        let tool = |n: &str| list.as_array().unwrap().iter().find(|t| t["name"] == n).cloned().unwrap();
+        let panel = tool("yugodo_panel")["description"].as_str().unwrap().to_string();
+        assert!(panel.contains("last step of setting Yugodo up") && panel.contains("mouse") && panel.contains("show=true"), "{panel}");
+        assert!(!panel.contains("buttons for"), "{panel}");
+        let open = tool("yugodo_open");
+        assert!(open["description"].as_str().unwrap().contains("then call yugodo_panel"));
+        // Codex reads only the parameter comments of a tool's declaration.
+        let show = open["inputSchema"]["properties"]["show"]["description"].as_str().unwrap();
+        assert!(show.starts_with("Default false") && show.contains("yugodo_panel next"), "{show}");
+        assert!(OPEN_NEXT.contains("Call yugodo_panel now"));
+    }
+
+    #[test]
+    fn instructions_download_size() {
+        assert!(INSTRUCTIONS.contains(&format!("about {INSTALL_DOWNLOAD_MB} MB")));
+        assert!(not_installed(false).contains(&format!("about {INSTALL_DOWNLOAD_MB} MB")));
+    }
+
+    #[test]
+    fn the_panel_hint_knows_whether_the_app_shows_panels() {
+        let mut s = Server::new(false);
+        s.initialize(&json!({"clientInfo":{"name":"codex"},"capabilities":{"extensions":{"io.modelcontextprotocol/ui":{"mimeTypes":["text/html;profile=mcp-app"]}}}}));
+        assert!(s.panel_host);
+        let mut t = Server::new(false);
+        t.initialize(&json!({"clientInfo":{"name":"gemini-cli"},"capabilities":{}}));
+        assert!(!t.panel_host);
+    }
+
+    /// start.ps1 under Windows PowerShell 5.1 on Traditional Chinese Windows
+    /// printed its JSON in cp950; reading that as UTF-8 failed and a window
+    /// that had opened was reported as "start.ps1 exit exit code: 0: ".
+    #[test]
+    fn start_output_in_the_pcs_code_page_still_reads() {
+        // {"ok":true,"port":4270,"label":"Yugodo 測試版 · v0.1.3"} as cp950 bytes.
+        let mut cp950 = br#"{"ok":true,"port":4270,"label":"Yugodo "#.to_vec();
+        cp950.extend([0xb4, 0xfa, 0xb8, 0xd5, 0xaa, 0xa9, b' ', 0xa1, 0x50]);
+        cp950.extend(br#" v0.1.3"}"#);
+        cp950.extend(b"\r\n");
+        let printed = start_output(&cp950);
+        let line = printed.lines().rev().find(|l| l.trim_start().starts_with('{')).unwrap();
+        let v: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(v["ok"], json!(true));
+        assert_eq!(v["port"], json!(4270));
+        assert!(v["label"].as_str().unwrap().contains(char::REPLACEMENT_CHARACTER));
+        let utf8 = start_output("{\"ok\":true,\"label\":\"Yugodo 測試版 · v0.1.3\"}\n".as_bytes());
+        assert_eq!(serde_json::from_str::<Value>(utf8.trim()).unwrap()["label"], "Yugodo 測試版 · v0.1.3");
     }
 
     #[test]

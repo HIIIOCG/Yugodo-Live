@@ -80,6 +80,7 @@
   - `wedge`：斜面方塊，頂面從 −z 那邊的全高斜到 +z 那邊的底（坡道、楔子、斜屋頂、桌上螢幕支架）。
   - `half_sphere`：半球（圓頂），平的那面朝下，`size` = x 直徑、高、z 直徑。
   - `tube`：空心圓管，`wall` = 管壁厚度（公尺，預設半徑的 2 成；比半徑厚就變實心圓柱）。管子、杯子、燈罩邊、圓框。
+  - `mesh`：AI 自己建的形狀（起始形狀＋擠出、內縮、旋轉成型、掃掠、細分…），`size` 可省略，見「自己建模」。
   - `segments`：圓的形狀繞一圈切幾段，預設 32，最多 64（超過當 64，最少 3）。越大越圓、三角形越多；小東西 16 就夠。
   - 曲面的法線是平滑的（看起來是圓的），平面的法線各自獨立（邊角乾淨不會糊掉）。每個頂點都有位置、法線、UV。
   - `prefab`：程式做好的**細緻成品**（不是積木拼的），整個拉伸填滿 `size`（上 = +y，正面 = +z）。寫法：`{"shape": "prefab", "prefab": "monstera", "size": [0.9, 1.0, 0.9], "params": {"leaves": 8}, "slots": {"pot": {"color": "#D8D2C8", "material": "marble"}}}`。
@@ -285,6 +286,81 @@
   - **起身／坐下**：0.65 秒，從座位前方約 0.45 m（前面有桌子就從側邊）滑上座位，坐姿慢慢混進來；坐姿的裙子節點和裙子輔助只在坐著時用。
   - **互動**：聊天時輪流講話（講的人嘴巴動 `aa`、手比劃，聽的人點頭、偶爾看別處），有時一起笑（`happy`）、一個拿東西給另一個看（另一個看他的手）、遞東西（一個伸右手、一個伸左手接）；坐著的人只轉頭、點頭、笑，手照坐姿活動。路上遇到人會揮手或點頭，對方會回應。主角動了（頭移動超過 12 cm），大家會轉頭看她一下。平常每隔幾秒會看附近的人或主角。
 - 檢查：`GET /api/window` 的 `features.roam` 每個角色有 `mode`（`seated`、`standing_up`、`walking`、`turning`、`sitting_down`、`at_stop`）、位置 `pos`、`yaw_deg`、`speed`、現在的 `activity`、`seat_weight`、聊天對象 `partner`、手勢 `gesture`、這一站還剩幾秒 `left_s`。
+
+## 自己建模：`shape: "mesh"`（點線面、擠出、旋轉成型、掃掠）
+
+現成形狀、prefab、模型檔都沒有的東西，AI 自己建。寫法是一份**食譜**：起始形狀（`base`）＋依序的操作（`ops`），跟 Blender 的編輯模式和修改器堆疊一樣，但選面不靠滑鼠，靠**標籤、方向、位置**。單位一律公尺，照真實尺寸建。研究和設計理由見 `docs/research/2026-12-11_blender-modeling-for-ai.md`。
+
+```json
+{"shape": "mesh", "pos": [0, 0.7875, 0], "color": "#E8E2D8", "material": "ceramic_glossy",
+ "mesh": {"base": {"type": "lathe", "segments": 48,
+                   "profile": [[0,0],[0.04,0],[0.043,0.004],[0.045,0.095],[0.041,0.095],[0.039,0.008],[0,0.008]]}}}
+```
+
+- **`size` 不用寫**：就是食譜建出來的大小；網格以自己的外框中心對齊 `pos`。寫了別的 `size` 會等比例縮放塞進去。其他欄位（`material`、`color`、`light`、`emissive`、`group`、`cast_shadow`…）跟一般零件一樣。
+- **先量再放**：`POST /api/mesh`，body 是食譜（或整個零件），只建不放，回量測：`size_m`、`min`/`max`/`center`、`triangles`、`closed`（有沒有破洞）、`volume_m3`、`open_edges`、每個標籤的面數／面積／朝向／中心（`tags`）、每一步之後的面數（`steps`）、`problems`。實心的東西要 `closed: true`、`problems` 空的；放到桌上時 `pos.y` = 桌面高 + `size_m[1]`/2。
+- 食譜錯了整個功能包退回，訊息講哪一步、為什麼，例如 `mesh op 2 (extrude): no faces tagged "lid"; tags now: top, bottom, +x, ...`。
+
+### 起始形狀 `base`（`type`）
+
+| `type` | 欄位 | 標籤 | 用在 |
+|---|---|---|---|
+| `box` | `size` [x,y,z]、`cuts` [x,y,z]（每個方向多切幾刀，1 = 切半） | `top` `bottom` `front`(+z) `back` `+x` `-x`（也有 `+y` `-y` `+z` `-z`） | 桌板、櫃子、要從某幾格長出腳的東西（先 `cuts` 再選格子） |
+| `cylinder` | `radius`、`height`、`segments`（32）、`cuts`（橫切幾圈） | `top` `bottom` `side` | 底座、柱子、罐子 |
+| `sphere` | `radius`、`segments`（32）、`rings`（16） | `surface` | 球、燈泡、要壓扁的圓東西 |
+| `grid` | `size` [x,z]、`cuts` [x,z] | `top` | 平放的一片（再 `solidify` 變板子） |
+| `polygon` | `points` [[x,y]…]（正面看的外形，可以凹） | `front` | 一片平面的外形 |
+| `extrude` | `points` [[x,y]…]、`depth`（沿 z，置中） | `front` `back` `side` | L 形、字母、招牌、側板外形、椅子側框 |
+| `lathe` | `profile` [[半徑,高]…]、`segments`、`angle`（360）、`caps`（true） | `side` `top` `bottom` | 杯子、碗、花瓶、瓶子、燈罩、檯燈底座 |
+| `sweep` | `path` [[x,y,z]…]、`radius` 或 `section` [[x,y]…]、`segments`（16）、`smooth`（每段補幾點讓轉角變圓，0 = 尖角）、`closed`、`scale` [起,終]、`twist`（度）、`caps` | `side` `start` `end` | 管子、電線、扶手、燈桿、把手、畫框（`closed` + 方形 `section`） |
+| `raw` | `vertices` [[x,y,z]…]、`faces` [[頂點號…]…]（從外面看逆時針） | 無 | 上面都做不到時才用 |
+
+- `lathe` 的輪廓**從底部中心往外、沿外側往上**列（從外面看是逆時針）；半徑 0 的點把那一端收成一個尖（底部中心、瓶口不留洞）。整圈封閉時方向寫反也會自動翻正。杯子＝外壁往上、杯口往內、內壁往下、到內底中心，一條線畫完。
+- `sweep` 的截面 x 是路徑的側邊、y 是路徑的上方；`smooth` 4–8 讓彎管圓順。
+
+### 操作 `ops`（依序做）
+
+選面 `faces`：`"all"`、標籤名（`"top"`），或篩選物件（全部條件都要成立）：`{"tag": "bottom", "normal": [0,-1,0], "within": 45, "min": [x,y,z], "max": [x,y,z], "not": "foot"}`——`normal` 是面朝的方向（`within` 度內），`min`/`max` 是面中心的範圍。選到 0 個面會報錯並列出現有標籤。
+
+| `op` | 欄位 | 做什麼（Blender 對應） |
+|---|---|---|
+| `extrude` | `faces`、`distance`（沿面的平均方向，負的往內）或 `offset` [x,y,z]、`individual`、`as` | 擠出（E）。移出去的面加 `as` 標籤，牆面是 `<as>_side` |
+| `inset` | `faces`、`thickness`、`depth`、`individual`、`as` | 內縮（I）。內面保留原標籤加 `as`，外圈是 `<as>_ring`；`depth` 讓內面上下移（外圈變斜面）。要直直的凹槽：`inset` 後再 `extrude` 負的 |
+| `move` | `faces`、`by` [x,y,z] | 移動（G） |
+| `scale` | `faces`、`by`（一個數或 [x,y,z]）、`center`、`individual` | 縮放（S），預設以選取外框中心；`individual` = 每塊相連的面各自以自己中心（四隻桌腳各自變細） |
+| `rotate` | `faces`、`by` [x,y,z] 度、`center`、`individual` | 旋轉（R） |
+| `delete` | `faces` | 刪面，留下洞 |
+| `flip` | `faces` | 翻面 |
+| `tag` | `faces`、`as` | 幫選到的面取名，後面的步驟用 |
+| `subdivide` | `levels`（1–4）、`smooth`（true） | 細分曲面（Catmull–Clark），整個變圓；`smooth: false` 只切不變形 |
+| `mirror` | `axis`（`x`）、`merge`（0.0005） | 鏡像修改器：只建一半（+x 那邊），接縫自動焊起來 |
+| `array` | `count`、`offset` [x,y,z]、`merge` | 陣列修改器：書架隔板、欄杆、階梯 |
+| `solidify` | `thickness`、`as` | 加厚修改器：薄片變有厚度（燈罩、碗、板子），內面 `inner`、邊緣 `rim` |
+| `weld` | `distance` | 合併重疊的點（M → By Distance） |
+| `taper` | `axis`（`y`）、`from`（1）、`to` | 簡易變形：沿軸漸縮（桌腳、瓶頸） |
+| `twist` | `axis`（`y`）、`angle` | 簡易變形：沿軸扭轉 |
+| `smooth` | `faces`（all）、`iterations`、`factor`（0.5） | 平滑頂點 |
+
+- `smooth_angle`（食譜層，預設 30）：面跟面夾角超過這個度數的邊保持銳利，以內的看起來是圓的。0 = 全部平面、180 = 全部平滑。細分過的東西用 45–60。
+- 上限：64 個操作、20 萬個三角形、座標 ±50 m；細分每一級面數 ×4。
+- 還沒有：邊倒角（bevel）、布林（boolean）、環切、刀切、沿曲線彎。要圓邊先用 `inset`＋`extrude` 做出斜角，或 `subdivide`。
+
+### 範例：四隻漸細方腳的桌子（一個零件）
+
+```json
+{"shape": "mesh", "pos": [0, 0.37, 0], "color": "#8A5A3A", "material": "wood",
+ "mesh": {"base": {"type": "box", "size": [1.2, 0.04, 0.6], "cuts": [9, 0, 4]},
+  "ops": [
+   {"op": "tag", "faces": {"tag": "bottom", "min": [0.48, -1, 0.18]}, "as": "leg"},
+   {"op": "tag", "faces": {"tag": "bottom", "max": [-0.48, 1, -0.18]}, "as": "leg"},
+   {"op": "tag", "faces": {"tag": "bottom", "min": [0.48, -1, -1], "max": [1, 1, -0.18]}, "as": "leg"},
+   {"op": "tag", "faces": {"tag": "bottom", "min": [-1, -1, 0.18], "max": [-0.48, 1, 1]}, "as": "leg"},
+   {"op": "inset", "faces": "leg", "thickness": 0.025, "individual": true, "as": "foot"},
+   {"op": "extrude", "faces": "foot", "distance": 0.7, "individual": true},
+   {"op": "scale", "faces": {"tag": "foot", "max": [1, -0.5, 1]}, "by": [0.6, 1, 0.6], "individual": true}]}}
+```
+
+`cuts` [9,0,4] 把底面切成 10×5 格（每格 12 公分），四個角的格子貼上 `leg`，往內縮 2.5 公分留邊，往下擠 70 公分，最後把四個腳底各自縮到六成。其他常用的：彎燈桿 `{"type":"sweep","radius":0.012,"smooth":6,"path":[[0,0,0],[0,0.35,0],[0.05,0.5,0],[0.2,0.55,0]]}`；燈罩 `{"type":"lathe","caps":false,"profile":[[0.16,0],[0.07,0.2]]}` 加 `{"op":"solidify","thickness":0.004}`；扭轉花瓶 `box` `cuts` [0,6,0] → `taper` → `twist` → `inset`＋`extrude` 負的做瓶口 → `subdivide` 2。
 
 ## 穿模：每次都要自己檢查（不要等客戶說）
 
@@ -584,7 +660,7 @@ python tests/model-bench/bench.py run <情境> --model <功能包.json>
 
 ## 限制（目前）
 
-- 只有方塊、圓柱、球；貼圖只有內建的 `material` 材質和 `screen` 的即時畫面，不能放自己的圖片。需要真的模型檔時，現在還做不到，要跟客戶說。
+- 形狀：基本形狀、`prefab`、`props/` 裡的模型檔（`model`），其他的用 `shape: "mesh"` 自己建（見「自己建模」）；建模還沒有邊倒角和布林。貼圖只有內建的 `material` 材質和 `screen` 的即時畫面，不能放自己的圖片。
 - 物件會擋主光（角色附近），`light` 寫 `shadows: true` 的燈（最多 16 盞）也會投影；透明模式只顯示跟著角色的物件。
 - 一個角色同時只套第一個有姿勢的功能。
 - 物件和角色沒有碰撞，穿模要你自己找、自己調數字，見「穿模：每次都要自己檢查」。

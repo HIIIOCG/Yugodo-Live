@@ -306,6 +306,7 @@ pub fn to_model(scene: scene::Scene, name: &str, file_size: u64) -> (Model, Scen
             min: scene.bounds_min.to_array(),
             max: scene.bounds_max.to_array(),
         }),
+        height: Some(scene.bounds_max.y - scene.bounds_min.y),
         extensions_used: scene.extensions_used.clone(),
         warnings: scene.warnings.clone(),
     };

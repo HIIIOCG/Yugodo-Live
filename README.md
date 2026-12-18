@@ -64,7 +64,7 @@ Just answer in your own words. More example conversations: [CONVERSATIONS.md](CO
 
 ## Status: early release
 
-Download v0.1.4 for [Windows x64](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.4/Yugodo-windows-x64.zip), or v0.1.3 for [macOS Apple Silicon](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip). SHA-256 checksums are on the release pages ([v0.1.4](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.4), [v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)).
+Download v0.1.5 for [Windows x64](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.5/Yugodo-windows-x64.zip), or v0.1.3 for [macOS Apple Silicon](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip). SHA-256 checksums are on the release pages ([v0.1.5](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.5), [v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)).
 
 Works now:
 
@@ -182,7 +182,7 @@ Yugodo Live is made by [HIIIO Digital](https://hiiiodigital.com/products/yugodo-
 
 ## 目前狀態：早期版本
 
-下載 v0.1.4 的 [Windows x64 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.4/Yugodo-windows-x64.zip)，或 v0.1.3 的 [macOS Apple Silicon 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip)。SHA-256 在各自的發布頁（[v0.1.4](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.4)、[v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)）。
+下載 v0.1.5 的 [Windows x64 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.5/Yugodo-windows-x64.zip)，或 v0.1.3 的 [macOS Apple Silicon 版](https://github.com/HIIIOCG/Yugodo-Live/releases/download/v0.1.3/Yugodo-macos-arm64.zip)。SHA-256 在各自的發布頁（[v0.1.5](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.5)、[v0.1.3](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)）。
 
 現在可以用：
 

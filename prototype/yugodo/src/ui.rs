@@ -35,6 +35,10 @@ use egui::{
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+mod bubble_content;
+mod bubble_intro;
+mod bubble_layout;
+
 /// The performance overlay's area; the window lets clicks through it.
 pub fn perf_overlay_id() -> egui::Id {
     egui::Id::unique("perf-overlay")
@@ -277,6 +281,10 @@ pub enum Action {
     ResetSprings(usize),
     /// Start, stop or calibrate live tracking (body and face cards).
     Tracking(crate::tracking::Request),
+    /// A suggestion bubble was clicked or closed, the bubbles were folded
+    /// away, or the Auto UI switch or "show suggestions again" was used
+    /// (src/auto_ui.rs).
+    Suggestion(crate::control::SuggestionRequest),
     /// The scene card's bake buttons.
     Bake(crate::render::scene_pbr::scene_bake::BakeRequest),
     /// Camera card: fix the camera where it is now (it stops following the
@@ -340,6 +348,102 @@ pub struct Shell {
     pub view_name: String,
     /// The tutorial, while it is open (src/tutorial.rs).
     pub tutorial: Option<crate::tutorial::Tutorial>,
+    /// A card to scroll into view when it is next drawn (a suggestion
+    /// opened it).
+    pub reveal_card: Option<String>,
+    /// The suggestion bubbles over the 3D view.
+    pub auto_ui: AutoUiShell,
+}
+
+/// What the suggestion bubbles keep between frames (not saved): only how
+/// they are drawn. Which round the window is in is the engine's.
+#[derive(Default)]
+pub struct AutoUiShell {
+    /// The round on screen and its bubbles: kept so they can fold away
+    /// when the engine has moved on to another round, or to none.
+    round: &'static str,
+    bubbles: Vec<crate::auto_ui::Bubble>,
+    /// Since when that round is folding away (seconds of the UI's clock),
+    /// and when it came in.
+    entered: f64,
+    /// When the pointer was last on the bubbles.
+    touched: f64,
+    had_focus: bool,
+    shortcut_reduced_motion: Option<bool>,
+    /// Centre of the user's resting place, relative to the usable viewport.
+    ball_anchor: Option<Vec2>,
+    ball_drag: Option<BallDrag>,
+    chat_unavailable: Option<std::time::Instant>,
+    intro: bubble_intro::Intro,
+    content: bubble_content::State,
+}
+
+struct BallDrag {
+    press: Pos2,
+    offset: Vec2,
+    moved: bool,
+}
+
+fn ball_travel(view: Rect) -> Rect {
+    view.shrink(bubble::BUTTON / 2.0 + 6.0)
+}
+
+fn normalized_ball(view: Rect, center: Pos2) -> Vec2 {
+    let travel = ball_travel(view);
+    let point = travel.clamp(center) - travel.min;
+    Vec2::new(point.x / travel.width().max(1.0), point.y / travel.height().max(1.0))
+}
+
+fn ball_center(view: Rect, anchor: Vec2) -> Pos2 {
+    let travel = ball_travel(view);
+    travel.min + Vec2::new(anchor.x * travel.width(), anchor.y * travel.height())
+}
+
+impl AutoUiShell {
+    pub(crate) fn chat_return_unavailable(&mut self) {
+        self.chat_unavailable = Some(std::time::Instant::now());
+    }
+
+    pub(crate) fn confirm_chat_handoff(&mut self) {
+        self.content.confirm_handoff();
+    }
+
+    fn adopt(&mut self, round: &crate::auto_ui::Round, now: f64) {
+        self.round = round.id;
+        self.content.change_round();
+        self.bubbles.clone_from(&round.bubbles);
+        self.entered = now;
+    }
+
+    /// Keep a tap, including keyboard activation, distinct from dragging a
+    /// mouse or finger. Use the grab offset so picking up an edge never jumps.
+    fn drag_ball(&mut self, ctx: &egui::Context, response: &egui::Response, view: Rect, bounds: Rect, center: Pos2) -> bool {
+        let (press, point, held, released, focused) = ctx.input(|i| {
+            (i.pointer.primary_pressed().then(|| i.pointer.press_origin()).flatten(),
+             i.pointer.interact_pos(), i.pointer.primary_down(), i.pointer.primary_released(), i.focused)
+        });
+        if !focused && !held && !released {
+            self.ball_drag = None;
+            return false;
+        }
+        if let Some(press) = press && response.contains_pointer() {
+            self.ball_drag = Some(BallDrag { press, offset: center - press, moved: false });
+        }
+        let Some(drag) = self.ball_drag.as_mut() else { return false };
+        if let Some(point) = point && (held || released) {
+            drag.moved |= point.distance(drag.press) >= 5.0;
+            if drag.moved {
+                let inset = (bounds.size() * 0.5 + Vec2::splat(6.0)).min(view.size() * 0.5);
+                let target = (point + drag.offset).clamp(view.min + inset, view.max - inset);
+                self.ball_anchor = Some(normalized_ball(view, target));
+                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                ctx.request_repaint();
+            }
+        }
+        let moved = drag.moved;
+        if !held { self.ball_drag = None; }
+        moved
+    }
 }
 
 impl Default for Shell {
@@ -368,6 +472,8 @@ impl Default for Shell {
             preset_name: std::collections::BTreeMap::new(),
             view_name: String::new(),
             tutorial: None,
+            reveal_card: None,
+            auto_ui: AutoUiShell::default(),
         }
     }
 }
@@ -389,10 +495,14 @@ pub struct UiInfo<'a> {
     /// it: the tutorial starts in it.
     pub install_lang: Option<Lang>,
     pub models: &'a [crate::catalog::ModelEntry],
+    pub models_root: Option<&'a std::path::Path>,
+    pub scenes_root: Option<&'a std::path::Path>,
     /// Title of the model on screen (the first character's).
     pub model_title: Option<&'a str>,
     /// Title of each character row's model, when it is loaded.
     pub model_titles: &'a [Option<&'a str>],
+    /// The first character row's model name (as the catalog names it).
+    pub model_name: Option<&'a str>,
     /// Per character row: the preset expressions its model does not have.
     pub missing_expressions: &'a [Vec<String>],
     /// Per character row: where it stands now (scene-relative values).
@@ -430,6 +540,8 @@ pub struct UiInfo<'a> {
     /// Cards an AI changed in the last seconds: node id (= card key) and
     /// who, in which colour, what.
     pub agent_marks: &'a [(String, crate::agents::Mark)],
+    /// Auto UI: the suggestion cards to show now (src/auto_ui.rs).
+    pub suggestions: &'a crate::auto_ui::Snapshot,
 }
 
 impl UiInfo<'_> {
@@ -584,7 +696,529 @@ pub fn draw(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &UiIn
     }
     debug_view_bar(ui.ctx(), viewport, settings);
     crate::tutorial::show(ui.ctx(), viewport, &mut shell.tutorial, info.lang, shell.left_open, info.pinned);
+    // Not over the tutorial, the close question or a debug view's toolbar.
+    let quiet = shell.tutorial.is_some() || shell.close_prompt || settings.display.debug_view != 0;
+    suggestion_bubbles(ui.ctx(), viewport, shell, info, quiet, &mut actions);
     UiOutput { actions, viewport, solid: Vec::new() }
+}
+
+/// The suggestion bubbles' areas; kept apart from the cards of the panel.
+/// This id is the round button's (fold / unfold); bubble N of the round on
+/// screen has `suggestions_id().with(N)`.
+pub fn suggestions_id() -> egui::Id {
+    egui::Id::unique("auto-ui-bubbles")
+}
+
+/// The window's icon for a bubble's icon name (existing card icons); none:
+/// a few strokes drawn by hand ([`bubble_glyph`]).
+fn bubble_icon(icon: &str) -> Option<&'static str> {
+    Some(match icon {
+        "smartphone" => "card.face",
+        "scan-line" | "webcam" | "activity" => "card.body",
+        "layers" => "card.scene",
+        "camera" => "card.camera",
+        "users" | "user" | "user-plus" => "card.character",
+        "sparkles" => "card.ai_feature",
+        "copy" => "topbar.restore",
+        _ => return None,
+    })
+}
+
+/// The icons the atlas does not have, as a few strokes in a 16 point box.
+fn bubble_glyph(painter: &egui::Painter, icon: &str, rect: Rect, color: Color32) {
+    let c = rect.center();
+    let stroke = Stroke::new(1.5, color);
+    let at = |x: f32, y: f32| c + Vec2::new(x, y);
+    match icon {
+        "arrow-left" => {
+            painter.line_segment([at(-5.5, 0.0), at(5.5, 0.0)], stroke);
+            painter.line_segment([at(-5.5, 0.0), at(-1.0, -4.5)], stroke);
+            painter.line_segment([at(-5.5, 0.0), at(-1.0, 4.5)], stroke);
+        }
+        "more" => {
+            for x in [-5.0, 0.0, 5.0] {
+                painter.circle_filled(at(x, 0.0), 1.4, color);
+            }
+        }
+        "check" => {
+            painter.line_segment([at(-5.0, 0.5), at(-1.5, 4.0)], stroke);
+            painter.line_segment([at(-1.5, 4.0), at(5.5, -4.0)], stroke);
+        }
+        "message" => {
+            let body = Rect::from_min_max(at(-6.5, -6.0), at(6.5, 3.0));
+            painter.rect_stroke(body, CornerRadius::same(3), stroke, egui::StrokeKind::Middle);
+            painter.line_segment([at(-3.0, 3.0), at(-5.0, 6.5)], stroke);
+            painter.line_segment([at(-5.0, 6.5), at(0.5, 3.0)], stroke);
+        }
+        "camera" => {
+            painter.rect_stroke(Rect::from_center_size(at(0.0, 1.0), Vec2::new(14.0, 10.0)), CornerRadius::same(2), stroke, egui::StrokeKind::Inside);
+            painter.line_segment([at(-2.5, -5.5), at(2.5, -5.5)], stroke);
+            painter.circle_stroke(at(0.0, 1.0), 2.5, stroke);
+        }
+        "qr-code" => {
+            for (x, y) in [(-4.0, -4.0), (4.0, -4.0), (-4.0, 4.0)] {
+                painter.rect_stroke(Rect::from_center_size(at(x, y), Vec2::splat(5.0)), CornerRadius::same(1), stroke, egui::StrokeKind::Middle);
+            }
+            for (x, y) in [(2.0, 2.0), (6.0, 2.0), (4.0, 4.0), (2.0, 6.0), (6.0, 6.0)] {
+                painter.rect_filled(Rect::from_center_size(at(x, y), Vec2::splat(1.8)), CornerRadius::ZERO, color);
+            }
+        }
+        _ => {
+            painter.circle_filled(c, 3.0, color);
+        }
+    }
+}
+
+/// The five home shortcuts use the same outline motifs at every UI scale.
+fn home_bubble_icon(painter: &egui::Painter, id: &str, rect: Rect, color: Color32) -> bool {
+    let unit = rect.width() / 24.0;
+    let at = |x, y| rect.min + Vec2::new(x * unit, y * unit);
+    let stroke = Stroke::new(1.6 * unit, color);
+    let line = |points: &[(f32, f32)]| {
+        painter.add(egui::Shape::line(points.iter().map(|&(x, y)| at(x, y)).collect(), stroke));
+    };
+    let outline = |from, to, radius| {
+        painter.rect_stroke(Rect::from_min_max(from, to), CornerRadius::same(radius), stroke, egui::StrokeKind::Inside);
+    };
+    match id {
+        "pair_phone" => {
+            outline(at(5.0, 1.0), at(19.0, 23.0), 3);
+            line(&[(10.0, 3.2), (14.0, 3.2)]);
+            line(&[(10.0, 20.5), (14.0, 20.5)]);
+        }
+        "track_body" => {
+            painter.circle_stroke(at(12.0, 9.5), 8.3 * unit, stroke);
+            line(&[(8.2, 17.2), (6.0, 21.5), (18.0, 21.5), (15.8, 17.2)]);
+        }
+        "change_character" | "add_character" => {
+            painter.circle_stroke(at(8.3, 6.0), 3.0 * unit, stroke);
+            line(&[(2.5, 15.0), (3.5, 12.8), (5.5, 11.3), (8.0, 11.0), (10.8, 11.5), (12.5, 13.3)]);
+            line(&[(15.5, 4.0), (18.0, 5.0), (20.3, 7.1), (21.0, 10.5), (18.5, 8.8)]);
+            line(&[(21.0, 10.5), (22.6, 8.0)]);
+            line(&[(11.0, 21.7), (8.0, 21.0), (5.6, 19.2), (4.4, 16.8), (3.1, 19.3)]);
+            line(&[(4.4, 16.8), (7.0, 17.5)]);
+        }
+        "change_scene" => {
+            outline(at(1.2, 3.0), at(22.8, 21.0), 3);
+            painter.circle_stroke(at(16.5, 8.2), 1.8 * unit, stroke);
+            line(&[(2.5, 17.5), (8.4, 11.5), (16.4, 19.8)]);
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// Neutral glass remains readable against both the studio and bright scenes.
+mod glass {
+    use egui::Color32;
+    pub const FILL: Color32 = Color32::from_rgba_premultiplied(31, 31, 31, 165);
+    pub const FILL_HOVER: Color32 = Color32::from_rgba_premultiplied(49, 49, 49, 205);
+    pub const EDGE: Color32 = Color32::from_rgba_premultiplied(88, 88, 88, 136);
+    pub const SHINE: Color32 = Color32::from_rgba_premultiplied(72, 72, 72, 92);
+    pub const SHADOW: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 96);
+    pub const TEXT: Color32 = Color32::from_gray(242);
+    pub const WEAK: Color32 = Color32::from_gray(184);
+    pub const ICON: Color32 = Color32::from_gray(220);
+
+    /// Depress only the painted face. Its input rectangle stays in place.
+    pub fn button_face(rect: egui::Rect, response: &egui::Response) -> (egui::Rect, Color32) {
+        if response.is_pointer_button_down_on() && !response.dragged() {
+            let face = egui::Rect::from_min_max(rect.min + egui::vec2(0.0, 2.0), rect.max);
+            (face, Color32::from_rgba_premultiplied(64, 64, 64, 217))
+        } else {
+            (rect, if response.hovered() { FILL_HOVER } else { FILL })
+        }
+    }
+}
+
+/// Sizes of the bubbles, in points.
+mod bubble {
+    /// Height of a one-line bubble, and the space between two.
+    pub const HEIGHT: f32 = 36.0;
+    pub const GAP: f32 = 8.0;
+    pub const PAD: f32 = 13.0;
+    pub const ICON: f32 = 16.0;
+    /// The cross that closes a suggestion for good.
+    pub const CLOSE: f32 = 18.0;
+    /// Side length of the rounded-square menu handle.
+    pub const BUTTON: f32 = 42.0;
+    /// Seconds without the pointer on the bubbles before they dim, and
+    /// what is left of them then.
+    pub const IDLE: f64 = 1.5;
+    pub const DIMMED: f32 = 0.5;
+    /// A round folding away, and the next one coming in.
+    pub const IN: f64 = 0.2;
+}
+
+/// How bright the bubbles are `idle` seconds after the pointer was last on
+/// them: full, then (after [`bubble::IDLE`]) half.
+fn bubble_dim(idle: f64) -> f32 {
+    if idle >= bubble::IDLE { bubble::DIMMED } else { 1.0 }
+}
+
+/// Seconds until the bubbles dim by time alone (the one repaint the wait
+/// needs); none once they are dimmed.
+fn bubble_wake(idle: f64) -> Option<f64> {
+    (idle < bubble::IDLE).then(|| bubble::IDLE - idle)
+}
+
+/// The handle is the origin for every round. Its default stays in the
+/// clearer side of the stage and a dragged anchor stays where it was dropped.
+fn default_ball(view: Rect, primary: Option<crate::auto_ui::PrimaryActor>, avoid: &[[f32; 4]]) -> Pos2 {
+    let travel = ball_travel(view);
+    if let Some(actor) = primary {
+        let [left, top, right, bottom] = actor.bounds;
+        let h = (bottom - top) * view.height();
+        let [left, y, right] = actor.shoulders.unwrap_or([left, top + (bottom - top) * 0.21, right]);
+        let gap = if actor.shoulders.is_some() { (h * 0.24).clamp(23.0, 128.0) } else { (h * 0.09).clamp(23.0, 52.0) };
+        let l = view.left() + left * view.width() - gap;
+        let r = view.left() + right * view.width() + gap;
+        let x = if l >= travel.left() || l - travel.left() >= travel.right() - r { l } else { r };
+        return travel.clamp(Pos2::new(x, view.top() + y * view.height()));
+    }
+    let left = avoid.iter().map(|r| r[0]).fold(1.0, f32::min);
+    let right = avoid.iter().map(|r| r[2]).fold(0.0, f32::max);
+    let x = if avoid.is_empty() { 0.30 } else if left >= 1.0 - right { left / 2.0 } else { (1.0 + right) / 2.0 };
+    ball_travel(view).clamp(view.min + Vec2::new(view.width() * x, view.height() * 0.43))
+}
+
+/// Draw the engine's current round in a clear part of the stage. Catalog, pairing and chat
+/// controls share the same floating surfaces and keyboard focus order.
+fn suggestion_bubbles(ctx: &egui::Context, viewport: Rect, shell: &mut Shell, info: &UiInfo, quiet: bool, actions: &mut Vec<Action>) {
+    use crate::control::SuggestionRequest;
+    let live = info.suggestions;
+    let room = viewport.width() >= 300.0 && viewport.height() >= 260.0;
+    if live.enabled && live.feature_tip && !quiet && room {
+        bubble_intro::feature_tip(ctx, viewport, info.lang);
+    }
+    let round = live.menu.current().filter(|_| live.enabled && !quiet && room);
+    let now = ctx.input(|i| i.time);
+    let state = &mut shell.auto_ui;
+    if quiet || round.is_none() || live.menu.collapsed { state.content.release_capture(); }
+    let expanded = live.menu.current().filter(|_| live.enabled && !live.menu.collapsed).map(|r| r.id);
+    if !quiet || expanded.is_none() {
+        state.intro.observe(expanded.is_some(), live.menu.welcome_seen, now, || bubble_intro::reduced_motion(ctx));
+    }
+    let present = ctx.animate_bool_with_time(suggestions_id().with("present"), round.is_some(), 0.22);
+    if present <= 0.0 {
+        if round.is_none() {
+            *state = AutoUiShell { ball_anchor: state.ball_anchor, intro: std::mem::take(&mut state.intro), ..AutoUiShell::default() };
+        }
+        return;
+    }
+    if let Some(round) = round {
+        if state.round == round.id {
+            state.bubbles.clone_from(&round.bubbles);
+        } else {
+            state.adopt(round, now);
+            state.touched = now;
+        }
+    }
+    let swapping = now - state.entered < bubble::IN;
+    let swap = ease_in_out(((now - state.entered) / bubble::IN).clamp(0.0, 1.0) as f32);
+    let slide = 10.0 * (1.0 - swap);
+    let collapsed = live.menu.collapsed;
+    let fold = ease_in_out(ctx.animate_bool_with_time(suggestions_id().with("fold"), collapsed, 0.22));
+
+    let lang = info.lang;
+    let s = info.s();
+    let home = state.round == crate::auto_ui::ROOT && state.bubbles.iter().all(|b| matches!(b.kind, "enter" | "chat_link"));
+    let chat_unavailable = state.chat_unavailable.is_some_and(|at| at.elapsed().as_secs_f32() < 3.0);
+    if chat_unavailable {
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
+    let requested = state.ball_anchor.map_or_else(
+        || default_ball(viewport, live.menu.primary_actor, &live.menu.avoid),
+        |anchor| ball_center(viewport, anchor),
+    );
+    let intro = state.intro.layout(ctx, lang);
+    let shortcuts = &live.menu.shortcuts;
+    let home_shortcuts = !collapsed && state.round == crate::auto_ui::ROOT && intro.is_none() && !shortcuts.is_empty();
+    let (rows, column) = if let Some((_, size)) = &intro {
+        (Vec::new(), bubble_layout::column(viewport, requested, std::iter::once(*size), 6.0))
+    } else {
+        let room = if state.ball_anchor.is_some() && !collapsed {
+            ((requested - viewport.min).min(viewport.max - requested) * 2.0 - Vec2::splat(12.0)).max(Vec2::ZERO)
+        } else { viewport.size() };
+        let tray_space = if home_shortcuts { SHORTCUT_SIZE + bubble::GAP } else { 0.0 };
+        let (rows, gap) = bubble_layout::measure(ctx, viewport, room - Vec2::new(0.0, tray_space), state, info, home, chat_unavailable);
+        let sizes: Vec<_> = home_shortcuts.then(|| Vec2::new(shortcut_width(shortcuts.len()), SHORTCUT_SIZE))
+            .into_iter().chain(rows.iter().map(|row| row.size)).collect();
+        let column = bubble_layout::column(viewport, requested, sizes.into_iter(), gap);
+        (rows, column)
+    };
+    let corner = column.button;
+    let center = if collapsed && state.ball_anchor.is_some() { requested } else { column.bounds.center() };
+    if state.ball_anchor.is_none() && (live.menu.primary_actor.is_some() || !live.menu.avoid.is_empty()) {
+        state.ball_anchor = Some(normalized_ball(viewport, center));
+    }
+    let button_center = corner.center() + (center - corner.center()) * fold;
+    let button_rect = Rect::from_center_size(button_center, Vec2::splat(bubble::BUTTON));
+    let show_options = !state.intro.showing() && fold < 1.0 && !collapsed;
+
+    // The pointer on the bubbles (or between them) keeps them bright.
+    let tray = home_shortcuts.then(|| column.rows[0]);
+    let reach = if collapsed { button_rect } else { column.bounds };
+    let keyboard_active = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)).is_some_and(|r| reach.contains(r.rect.center()));
+    let had_focus = std::mem::replace(&mut state.had_focus, keyboard_active);
+    if swapping || keyboard_active || ctx.pointer_hover_pos().is_some_and(|p| reach.expand(12.0).contains(p)) {
+        state.touched = now;
+    }
+    let idle = bubble_dim(now - state.touched) < 1.0;
+    if let Some(wait) = bubble_wake(now - state.touched) {
+        // One repaint when the wait is over; none while it lasts.
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait + 0.02));
+    }
+    if swapping {
+        ctx.request_repaint();
+    }
+    let dim = ctx.animate_bool_with_time(suggestions_id().with("idle"), idle, 0.6);
+    let shown = ease_in_out(present) * (1.0 + (bubble_dim(bubble::IDLE) - 1.0) * dim);
+    let usable = round.is_some();
+
+    if !collapsed && round.is_some() && let Some((galley, _)) = intro {
+        if state.intro.draw(ctx, column.rows[0], galley, lang, now) {
+            actions.push(Action::Suggestion(SuggestionRequest::AcknowledgeWelcome { from_panel: false }));
+        }
+    } else if show_options {
+        for (i, ((b, row), rect)) in state.bubbles.iter().zip(rows).zip(column.rows.into_iter().skip(usize::from(home_shortcuts))).enumerate() {
+            let bubble_layout::Row { galley, size, interactive_content } = row;
+            let start = rect.min;
+            // Folding: towards the button, fading.
+            let toward_ball = center - size * 0.5 - start;
+            let pos = start + toward_ball * (fold + (1.0 - fold) * slide.abs() / 25.0);
+            let (clicked, closed) = egui::Area::new(suggestions_id().with(i))
+                .order(egui::Order::Middle)
+                .fixed_pos(pos)
+                .interactable(usable && !collapsed)
+                .show(ctx, |ui| {
+                    ui.set_opacity(shown * swap * (1.0 - fold));
+                    if b.kind == "chat_link" {
+                        (chat_link(ui, suggestions_id().with(i), galley, size, b.label.get(lang)), false)
+                    } else if interactive_content {
+                        if let Some(request) = state.content.draw(ui, b, size, info, &mut shell.tracking)
+                            && usable && !collapsed {
+                            actions.push(Action::Suggestion(request));
+                        }
+                        if state.content.take_import() && usable && !collapsed {
+                            actions.push(Action::ImportModel(0));
+                        }
+                        (false, false)
+                    } else {
+                        suggestion_bubble(ui, suggestions_id().with(i), b, galley, size, lang, s, home)
+                    }
+                })
+                .inner;
+            if !usable || collapsed {
+                continue;
+            }
+            if closed {
+                actions.push(Action::Suggestion(SuggestionRequest::Dismiss { id: b.id.clone(), revision: live.revision }));
+            } else if clicked {
+                state.touched = now;
+                match (b.kind, &b.round, &b.run, &b.prompt) {
+                    ("chat_link", ..) => actions.push(Action::Suggestion(SuggestionRequest::ReturnToChat)),
+                    ("enter", Some(round), ..) => actions.push(Action::Suggestion(SuggestionRequest::Enter { round: round.to_string(), revision: live.revision })),
+                    ("back", ..) => actions.push(Action::Suggestion(SuggestionRequest::Back)),
+                    ("action", _, Some(run), _) => {
+                        actions.push(Action::Suggestion(SuggestionRequest::Run { id: run.id.to_string(), revision: live.revision, choice: run.choice.clone(), from_panel: false }));
+                    }
+                    ("prompt", _, _, Some(prompt)) => {
+                        state.content.select_prompt(b, prompt.get(lang), &state.bubbles);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    // The handle travels between the group centre and its upper left corner.
+    let toggled = egui::Area::new(suggestions_id())
+        .order(egui::Order::Middle)
+        .fixed_pos(button_rect.min)
+        .interactable(round.is_some())
+        .show(ctx, |ui| {
+            ui.set_opacity(shown);
+            let (_, rect) = ui.allocate_space(button_rect.size());
+            let response = ui.interact(rect, suggestions_id().with("toggle"), Sense::click_and_drag());
+            let label = if collapsed { s.auto_ui_unfold } else { s.auto_ui_fold };
+            let hint = match (lang, collapsed) {
+                (Lang::ZhTw, true) => "點選展開，拖曳移動",
+                (Lang::ZhTw, false) => "點選收合，拖曳移動泡泡",
+                (Lang::En, true) => "Click to expand, drag to move",
+                (Lang::En, false) => "Click to collapse, drag to move the bubbles",
+            };
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+            if ui.is_rect_visible(rect) {
+                let painter = ui.painter();
+                let (rect, fill) = glass::button_face(rect, &response);
+                let c = rect.center();
+                let radius = CornerRadius::same(12);
+                painter.add(egui::epaint::Shadow { offset: [0, 3], blur: 12, spread: 0, color: glass::SHADOW }.as_shape(rect, radius));
+                painter.rect_filled(rect, radius, fill);
+                painter.rect_stroke(rect, radius, Stroke::new(1.0, glass::EDGE), egui::StrokeKind::Inside);
+                let stroke = Stroke::new(1.5, glass::ICON);
+                if collapsed {
+                    painter.circle_stroke(c, 7.5, stroke);
+                    painter.circle_filled(c, 3.8, glass::TEXT);
+                } else {
+                    painter.line_segment([c + Vec2::new(-5.0, 2.0), c + Vec2::new(0.0, -3.0)], stroke);
+                    painter.line_segment([c + Vec2::new(0.0, -3.0), c + Vec2::new(5.0, 2.0)], stroke);
+                    painter.line_segment([c + Vec2::new(-5.0, 5.0), c + Vec2::new(5.0, 5.0)], stroke);
+                }
+                if response.has_focus() { painter.rect_stroke(rect.shrink(2.0), CornerRadius::same(10), Stroke::new(1.5, glass::TEXT), egui::StrokeKind::Inside); }
+            }
+            let press = state.ball_drag.as_ref().map(|drag| drag.press);
+            let moved = state.drag_ball(ctx, &response, viewport, column.bounds, center);
+            let clicked = (response.clicked() && !moved).then(|| {
+                if ctx.input(|i| i.pointer.primary_released()) {
+                    press.or(response.interact_pointer_pos()).unwrap_or(rect.center())
+                } else { rect.center() }
+            });
+            let cursor = if moved { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab };
+            response.on_hover_cursor(cursor).on_hover_text(hint);
+            clicked
+        })
+        .inner;
+    if let Some(tray) = tray && usable && fold <= 0.01 {
+        let reduce = shortcuts.iter().any(|s| s.active)
+            && *state.shortcut_reduced_motion.get_or_insert_with(|| bubble_intro::reduced_motion(ctx));
+        if let Some(round) = draw_shortcuts(ctx, tray, shortcuts, lang, shown, now, reduce) {
+            state.touched = now;
+            actions.push(Action::Suggestion(SuggestionRequest::Enter { round: round.into(), revision: live.revision }));
+        }
+    }
+    if let Some(pressed) = toggled && round.is_some() {
+        let resting = normalized_ball(viewport, if collapsed { pressed } else { center });
+        state.ball_anchor = Some(resting);
+        state.touched = now;
+        actions.push(Action::Suggestion(SuggestionRequest::Collapse { collapsed: !collapsed, from_panel: false }));
+    }
+    if usable && !collapsed && !live.menu.path.is_empty() && (had_focus || keyboard_active || ctx.pointer_hover_pos().is_some_and(|p| reach.contains(p)))
+        && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+        actions.push(Action::Suggestion(SuggestionRequest::Back));
+    }
+}
+
+const SHORTCUT_SIZE: f32 = 32.0;
+const SHORTCUT_GAP: f32 = 4.0;
+
+fn shortcut_width(count: usize) -> f32 {
+    (count as f32 * (SHORTCUT_SIZE + SHORTCUT_GAP) - SHORTCUT_GAP).max(0.0)
+}
+
+fn draw_shortcuts(ctx: &egui::Context, tray: Rect, items: &[crate::auto_ui::Shortcut], lang: Lang,
+    opacity: f32, now: f64, reduce: bool) -> Option<&'static str> {
+    let area = suggestions_id().with("shortcuts");
+    egui::Area::new(area).fixed_pos(tray.min).order(egui::Order::Middle).movable(false).show(ctx, |ui| {
+        let (bounds, _) = ui.allocate_exact_size(tray.size(), Sense::hover());
+        let mut clicked = None;
+        for (index, item) in items.iter().enumerate() {
+            let rect = Rect::from_min_size(bounds.min + Vec2::new(index as f32 * (SHORTCUT_SIZE + SHORTCUT_GAP), 0.0), Vec2::splat(SHORTCUT_SIZE));
+            let response = ui.interact(rect, area.with(item.round), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let status = match (lang, item.active) {
+                (Lang::ZhTw, true) => "運作中", (Lang::ZhTw, false) => "閒置",
+                (Lang::En, true) => "Active", (Lang::En, false) => "Idle",
+            };
+            let label = format!("{} · {status}", item.label.get(lang));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
+            let mut painter = ui.painter().clone();
+            painter.set_opacity(opacity * if item.active || response.hovered() || response.has_focus() { 1.0 } else { 0.62 });
+            let (face, fill) = glass::button_face(rect, &response);
+            let corner = CornerRadius::same(if item.active { 8 } else { 16 });
+            painter.rect_filled(face, corner, fill);
+            painter.rect_stroke(face, corner, Stroke::new(1.0, if response.has_focus() { Color32::WHITE } else { glass::EDGE }), egui::StrokeKind::Inside);
+            let icon = Rect::from_center_size(face.center(), Vec2::splat(16.0));
+            if !home_bubble_icon(&painter, item.id, icon, glass::ICON) { bubble_glyph(&painter, item.icon, icon, glass::ICON); }
+            let light = if item.active && !reduce {
+                ctx.request_repaint_after(std::time::Duration::from_millis(60));
+                Color32::from_gray((180.0 + 75.0 * (now * std::f64::consts::PI / 1.6).cos()) as u8)
+            } else if item.active { Color32::WHITE } else { Color32::GRAY };
+            painter.circle_filled(face.right_top() + Vec2::new(-5.5, 5.5), 2.5, light);
+            if response.clicked() { clicked = Some(item.round); }
+            response.on_hover_text(label);
+        }
+        clicked
+    }).inner
+}
+
+fn chat_link(ui: &mut Ui, id: egui::Id, galley: std::sync::Arc<egui::Galley>, size: Vec2, label: &str) -> bool {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let response = ui.interact(rect, id.with("run"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, label));
+    let start = rect.center() - galley.size() * 0.5;
+    if response.hovered() || response.has_focus() {
+        let y = start.y + galley.size().y;
+        ui.painter().hline(start.x..=start.x + galley.size().x, y, Stroke::new(1.0, glass::WEAK));
+    }
+    ui.painter().galley(start, galley, glass::WEAK);
+    response.clicked()
+}
+
+/// One bubble: icon and label (click: what the bubble does), and for a
+/// suggestion a small cross (click: do not show it again). The hint shows
+/// on hover. Whether it was clicked, and whether it was closed.
+fn suggestion_bubble(ui: &mut Ui, id: egui::Id, b: &crate::auto_ui::Bubble, galley: std::sync::Arc<egui::Galley>, size: Vec2, lang: Lang, s: &Strings, home: bool) -> (bool, bool) {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let close_rect = Rect::from_center_size(Pos2::new(rect.right() - 6.0 - bubble::CLOSE / 2.0, rect.center().y), Vec2::splat(bubble::CLOSE + 4.0));
+    let main_rect = if b.dismiss { Rect::from_min_max(rect.min, Pos2::new(close_rect.left(), rect.bottom())) } else { rect };
+    let main = ui.interact(main_rect, id.with("run"), Sense::click());
+    let label = b.label.get(lang);
+    main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    let close = b.dismiss.then(|| {
+        let close = ui.interact(close_rect, id.with("close"), Sense::click());
+        close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{}: {label}", s.auto_ui_dismiss)));
+        close
+    });
+    let close_hovered = close.as_ref().is_some_and(|c| c.hovered());
+    if ui.is_rect_visible(rect) {
+        let hovered = main.hovered() || close_hovered;
+        if hovered {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let painter = ui.painter();
+        let (rect, fill) = glass::button_face(rect, &main);
+        let radius = CornerRadius::same((rect.height() / 2.0) as u8);
+        painter.add(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: glass::SHADOW }.as_shape(rect, radius));
+        painter.rect_filled(rect, radius, fill);
+        painter.rect_stroke(rect, radius, if main.has_focus() { Stroke::new(1.6, glass::TEXT) } else { Stroke::new(1.0, glass::EDGE) }, egui::StrokeKind::Inside);
+        // The light edge along the top of the glass.
+        if !home {
+            painter.line_segment([Pos2::new(rect.left() + 16.0, rect.top() + 1.0), Pos2::new(rect.right() - 16.0, rect.top() + 1.0)], Stroke::new(1.0, glass::SHINE));
+        }
+        let icon_size = if home { rect.height() * 0.43 } else { bubble::ICON };
+        let icon_rect = Rect::from_center_size(Pos2::new(rect.left() + bubble::PAD + icon_size / 2.0, rect.center().y), Vec2::splat(icon_size));
+        let (icon, tint) = (b.icon, if b.kind == "back" { glass::WEAK } else if home { glass::TEXT } else { glass::ICON });
+        let drawn = (home && home_bubble_icon(painter, &b.id, icon_rect, tint)) ||
+            bubble_icon(icon).is_some_and(|role| crate::icons::get(ui.ctx()).is_some_and(|icons| icons.has(role) && icons.paint(ui, role, icon_rect, tint, 0.0)));
+        if !drawn {
+            bubble_glyph(painter, icon, icon_rect, tint);
+        }
+        painter.galley(Pos2::new(icon_rect.right() + 8.0, rect.center().y - galley.size().y / 2.0), galley, glass::TEXT);
+        if b.dismiss {
+            // The cross: quiet until the pointer is on the bubble.
+            let c = close_rect.center();
+            if close_hovered || close.as_ref().is_some_and(|r| r.has_focus()) {
+                painter.circle_filled(c, bubble::CLOSE / 2.0, glass::FILL_HOVER);
+            }
+            let arm = 3.2;
+            let stroke = Stroke::new(1.3, if close_hovered { glass::TEXT } else if hovered { glass::WEAK } else { glass::WEAK.gamma_multiply(0.5) });
+            painter.line_segment([c + Vec2::new(-arm, -arm), c + Vec2::new(arm, arm)], stroke);
+            painter.line_segment([c + Vec2::new(-arm, arm), c + Vec2::new(arm, -arm)], stroke);
+        }
+    }
+    let clicked = main.clicked();
+    let closed = close.as_ref().is_some_and(|c| c.clicked());
+    match (&b.hint, b.kind) {
+        (Some(hint), _) => {
+            main.on_hover_text(hint.get(lang));
+        }
+        _ => {}
+    }
+    if let Some(close) = close {
+        close.on_hover_text(s.auto_ui_dismiss);
+    }
+    (clicked, closed)
 }
 
 /// Render debug views (crate::debug_view): a small toolbar in the 3D
@@ -1061,85 +1695,136 @@ fn top_bar(ui: &mut Ui, shell: &mut Shell, info: &UiInfo, actions: &mut Vec<Acti
         actions.push(Action::ToggleMaximize);
     }
 
-    // Which build this is, in words (正式版 / 開發版 / 測試版; src/build_info.rs).
-    let label = crate::build_info::Identity::this_build().label();
-    let title = match info.model_title {
-        Some(title) => format!("{label} · {title}"),
-        None => label,
-    };
-    ui.painter().text(
-        bar.center(),
-        Align2::CENTER_CENTER,
-        title,
-        FontId::proportional(13.0),
-        t.weak,
-    );
-
     ui.spacing_mut().item_spacing.x = 0.0;
-    ui.horizontal_centered(|ui| {
-        let menu = icon_button(ui, Icon::Menu, shell.left_open, s.tip_left_menu);
-        crate::tutorial::mark_target(ui.ctx(), crate::tutorial::Target::Menu, menu.rect);
-        if menu.clicked() {
-            shell.left_open = !shell.left_open;
-        }
-        let name = info
-            .workspace
-            .map(settings::workspace_name)
-            .unwrap_or_else(|| s.unnamed_workspace.to_string());
-        let label = ui.add(
-            egui::Label::new(RichText::new(format!("  {name}")).color(t.text).size(13.0))
-                .sense(Sense::click())
-                .selectable(false),
-        );
-        if label.clicked() {
-            shell.left_open = true;
-        }
-        label.on_hover_text(s.tip_workspace);
-        if info.unsaved {
-            ui.add(
-                egui::Label::new(RichText::new(format!("  ● {}", s.unsaved)).color(t.weak).size(11.5))
-                    .selectable(false),
-            )
-            .on_hover_text(s.unsaved_tip);
-        }
+    let mut controls = ui.new_child(
+        UiBuilder::new()
+            .id_salt("controls")
+            .max_rect(bar)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    top_bar_controls(&mut controls, shell, info, actions);
 
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if icon_button(ui, Icon::Close, false, s.close).clicked() {
-                actions.push(Action::Close);
-            }
-            let (icon, tip) = if info.maximized {
-                (Icon::Restore, s.restore)
-            } else {
-                (Icon::Maximize, s.maximize)
-            };
-            if icon_button(ui, icon, false, tip).clicked() {
-                actions.push(Action::ToggleMaximize);
-            }
-            if icon_button(ui, Icon::Minimize, false, s.minimize).clicked() {
-                actions.push(Action::Minimize);
-            }
-            ui.add_space(6.0);
-            if icon_button(ui, Icon::Panel, shell.right_open, s.tip_card_panel).clicked() {
-                shell.right_open = !shell.right_open;
-            }
-            let pin = icon_button(ui, Icon::Pin, info.pinned, s.tip_pin);
-            crate::tutorial::mark_target(ui.ctx(), crate::tutorial::Target::Pin, pin.rect);
-            if pin.clicked() {
-                actions.push(Action::Pin(!info.pinned));
-            }
-            let tip = if info.transparent_capable { s.tip_transparent } else { s.transparent_unsupported };
-            let transparent = ui
-                .add_enabled_ui(info.transparent_capable, |ui| icon_button(ui, Icon::Transparent, false, tip))
-                .inner;
-            crate::tutorial::mark_target(ui.ctx(), crate::tutorial::Target::Transparent, transparent.rect);
-            if transparent.clicked() {
-                actions.push(Action::Transparent(true));
-            }
-            if info.reload.available && reload_button(ui, info).clicked() {
-                actions.push(Action::Reload);
-            }
-        });
-    });
+    let mut left = ui.new_child(
+        UiBuilder::new()
+            .id_salt("workspace")
+            .max_rect(bar)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let menu = icon_button(&mut left, Icon::Menu, shell.left_open, s.tip_left_menu);
+    crate::tutorial::mark_target(ui.ctx(), crate::tutorial::Target::Menu, menu.rect);
+    if menu.clicked() {
+        shell.left_open = !shell.left_open;
+    }
+
+    let gap = 8.0;
+    let title_right = controls.min_rect().left() - gap;
+    left.add_space(gap);
+    let workspace_left = left.cursor().left();
+    // A long workspace name can use at most half the space between the buttons.
+    let workspace_width = (title_right - workspace_left) / 2.0;
+    let status = if info.unsaved {
+        let font = FontId::proportional(11.5);
+        let status = ui.painter().layout_no_wrap(format!("● {}", s.unsaved), font.clone(), t.weak);
+        Some(if status.size().x <= workspace_width / 2.0 {
+            status
+        } else {
+            ui.painter().layout_no_wrap("●".to_string(), font, t.weak)
+        })
+    } else {
+        None
+    };
+    let status_width = status.as_ref().map_or(0.0, |galley| galley.size().x + gap);
+    let mut workspace = left.new_child(UiBuilder::new().max_rect(Rect::from_min_max(
+        left.cursor().left_top(),
+        Pos2::new(workspace_left + (workspace_width - status_width).max(0.0), bar.bottom()),
+    )));
+    let name = info
+        .workspace
+        .map(settings::workspace_name)
+        .unwrap_or_else(|| s.unnamed_workspace.to_string());
+    let label = workspace
+        .add(
+            egui::Label::new(RichText::new(&name).color(t.text).size(13.0))
+                .truncate()
+                .sense(Sense::click())
+                .selectable(false)
+                .show_tooltip_when_elided(false),
+        )
+        .on_hover_text(format!("{name}\n{}", s.tip_workspace));
+    if label.clicked() {
+        shell.left_open = true;
+    }
+    left.advance_cursor_after_rect(label.rect);
+    if let Some(status) = status {
+        left.add_space(gap);
+        left.add(egui::Label::new(status).selectable(false)).on_hover_text(s.unsaved_tip);
+    }
+
+    let title_rect = Rect::from_min_max(
+        Pos2::new(left.min_rect().right() + gap, bar.top()),
+        Pos2::new(title_right, bar.bottom()),
+    );
+    if title_rect.width() > 0.0 {
+        // Keep the title centred when it fits, using only the space between the groups.
+        let build = crate::build_info::Identity::this_build().label();
+        let title = match info.model_title {
+            Some(model) => format!("{build} · {model}"),
+            None => build,
+        };
+        let mut job = egui::text::LayoutJob::simple_singleline(title.clone(), FontId::proportional(13.0), t.weak);
+        job.wrap.max_width = title_rect.width();
+        job.wrap.max_rows = 1;
+        job.wrap.break_anywhere = true;
+        let galley = ui.painter().layout_job(job);
+        let x = (bar.center().x - galley.size().x / 2.0)
+            .max(title_rect.left())
+            .min((title_rect.right() - galley.size().x).max(title_rect.left()));
+        let position = Pos2::new(x, bar.center().y - galley.size().y / 2.0);
+        if galley.elided {
+            let text_rect = Rect::from_min_size(position, galley.size()).intersect(title_rect);
+            ui.interact(text_rect, ui.scope_id().with("build-title"), Sense::hover())
+                .on_hover_text(title);
+        }
+        ui.painter().with_clip_rect(title_rect).galley(position, galley, t.weak);
+    }
+}
+
+fn top_bar_controls(ui: &mut Ui, shell: &mut Shell, info: &UiInfo, actions: &mut Vec<Action>) {
+    let s = info.s();
+    if icon_button(ui, Icon::Close, false, s.close).clicked() {
+        actions.push(Action::Close);
+    }
+    let (icon, tip) = if info.maximized {
+        (Icon::Restore, s.restore)
+    } else {
+        (Icon::Maximize, s.maximize)
+    };
+    if icon_button(ui, icon, false, tip).clicked() {
+        actions.push(Action::ToggleMaximize);
+    }
+    if icon_button(ui, Icon::Minimize, false, s.minimize).clicked() {
+        actions.push(Action::Minimize);
+    }
+    ui.add_space(6.0);
+    if icon_button(ui, Icon::Panel, shell.right_open, s.tip_card_panel).clicked() {
+        shell.right_open = !shell.right_open;
+    }
+    let pin = icon_button(ui, Icon::Pin, info.pinned, s.tip_pin);
+    crate::tutorial::mark_target(ui.ctx(), crate::tutorial::Target::Pin, pin.rect);
+    if pin.clicked() {
+        actions.push(Action::Pin(!info.pinned));
+    }
+    let tip = if info.transparent_capable { s.tip_transparent } else { s.transparent_unsupported };
+    let transparent = ui
+        .add_enabled_ui(info.transparent_capable, |ui| icon_button(ui, Icon::Transparent, false, tip))
+        .inner;
+    crate::tutorial::mark_target(ui.ctx(), crate::tutorial::Target::Transparent, transparent.rect);
+    if transparent.clicked() {
+        actions.push(Action::Transparent(true));
+    }
+    if info.reload.available && reload_button(ui, info).clicked() {
+        actions.push(Action::Reload);
+    }
 }
 
 /// "Save changes?" with save (then close), don't save (close), cancel.
@@ -1413,7 +2098,10 @@ fn left_menu(ui: &mut Ui, shell: &mut Shell, info: &UiInfo, actions: &mut Vec<Ac
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.add(
                 egui::Label::new(
-                    RichText::new(crate::icons::LUCIDE_LICENSE)
+                    RichText::new(format!("{}\n\nVMCFacial\n{}\n\nMediaPipe canonical face mesh\n{}",
+                        crate::icons::LUCIDE_LICENSE,
+                        include_str!("../assets/capture-face/LICENSE-VMCFacial"),
+                        include_str!("../assets/capture-face/LICENSE-MediaPipe")))
                         .font(FontId::monospace(10.5))
                         .color(t.weak),
                 )
@@ -1661,6 +2349,11 @@ pub(crate) fn card(
     let (rect, row) = ui.allocate_exact_size(Vec2::new(width, CARD_HEIGHT), Sense::click());
     let open = shell.open_card.as_deref() == Some(key);
     let selected = shell.selected_card.as_deref() == Some(key);
+    if shell.reveal_card.as_deref() == Some(key) {
+        // A suggestion opened this card: bring it into view.
+        row.scroll_to_me(Some(Align::Min));
+        shell.reveal_card = None;
+    }
     let mut state = fold_state(ui, key, open);
     let openness = state.openness(ui.ctx());
     let hovered = row.hovered();
@@ -1982,7 +2675,7 @@ fn card_panel(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            system_row(ui, shell, settings, info);
+            system_row(ui, shell, settings, info, actions);
             character_rows(ui, shell, settings, info, actions);
             scene_rows(ui, shell, settings, info, actions);
             ai_row(ui, shell, settings, info, actions);
@@ -1997,7 +2690,7 @@ fn card_panel(
         });
 }
 
-fn system_row(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &UiInfo) {
+fn system_row(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &UiInfo, actions: &mut Vec<Action>) {
     let s = info.s();
     let on = usize::from(settings.display.msaa);
     let summary = items_summary(s, 3, Some(on));
@@ -2009,7 +2702,7 @@ fn system_row(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &Ui
             "display/language",
             "card.language",
             s.card_language,
-            current.native_name(),
+            &format!("{} · {}", current.native_name(), if info.suggestions.enabled { s.auto_ui_on } else { s.auto_ui_off }),
             None,
             false,
             |ui, _| {
@@ -2030,6 +2723,17 @@ fn system_row(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &Ui
                     })
                     .inner
                 });
+                // Auto UI: the suggestion cards over the 3D view. The
+                // user's own choice, kept in preferences.json (not in the
+                // workspace, not undone).
+                let mut auto_ui = info.suggestions.enabled;
+                if field(ui, s.auto_ui, |ui| switch(ui, &mut auto_ui)).changed() {
+                    actions.push(Action::Suggestion(crate::control::SuggestionRequest::Enable(auto_ui)));
+                }
+                if ui.add_enabled(info.suggestions.remembered > 0, egui::Button::new(RichText::new(s.auto_ui_reset).size(11.5)).small()).clicked() {
+                    actions.push(Action::Suggestion(crate::control::SuggestionRequest::Reset));
+                }
+                note(ui, s.auto_ui_note);
             },
         );
 
@@ -2082,9 +2786,17 @@ fn system_row(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &Ui
                             .color(theme().weak),
                     );
                     if ui.small_button(s.default_button).clicked() {
-                        display.background = crate::render::DEFAULT_BACKGROUND;
+                        display.background = settings::STUDIO_BACKGROUND;
                     }
                     r
+                })
+                .inner
+            });
+            field(ui, s.field_backdrop, |ui| {
+                ui.horizontal(|ui| {
+                    let a = ui.selectable_value(&mut display.backdrop, settings::BACKDROP_STUDIO.to_string(), s.backdrop_studio);
+                    let b = ui.selectable_value(&mut display.backdrop, settings::BACKDROP_FLAT.to_string(), s.backdrop_flat);
+                    a | b
                 })
                 .inner
             });
@@ -3145,6 +3857,15 @@ fn scene_rows(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &Ui
         if visible != settings.scene.visible {
             settings.scene.visible = visible;
         }
+        // The ground under the characters: feet kept on it (foot_ik.rs).
+        let mut grounding = settings.ik.foot_grounding;
+        let value = if grounding { s.ik_on } else { s.ik_off };
+        card(ui, shell, "ik", "card.idle_motion", s.card_ik, value, Some(&mut grounding), false, |ui, _| {
+            note(ui, s.ik_note);
+        });
+        if grounding != settings.ik.foot_grounding {
+            settings.ik.foot_grounding = grounding;
+        }
     });
 
     let preset_text = |preset: &str| match preset {
@@ -3291,7 +4012,8 @@ fn scene_rows(ui: &mut Ui, shell: &mut Shell, settings: &mut Settings, info: &Ui
             if ui.small_button(s.reset_view).clicked() {
                 // A fixed camera goes back to following the whole body.
                 let preset = if is_fixed { "body".to_string() } else { camera.preset.clone() };
-                *camera = camera.with_view(&crate::camera::View::default());
+                let start = crate::camera::Preset::parse(&preset).map(crate::camera::View::start).unwrap_or_else(|_| crate::camera::View::studio());
+                *camera = camera.with_view(&start);
                 camera.preset = preset;
             }
         });
@@ -3903,12 +4625,16 @@ mod tests {
                 restricted: true,
                 custom: false,
             }];
+            let suggestions = fresh_suggestions();
             let info = UiInfo {
                 lang,
                 install_lang: None,
                 models: &models,
+                models_root: None,
+                scenes_root: None,
                 model_title: Some("B"),
                 model_titles: &[Some("B")],
+                model_name: None,
                 outlines: &[],
                 placements: &[],
                 missing_expressions: &[],
@@ -3930,7 +4656,47 @@ mod tests {
                 reload: &reload,
                 agents: &[],
                 agent_marks: &[],
+                suggestions: &suggestions,
             };
+            // Use the same top bar as the live window, including the reload button.
+            let named = UiInfo {
+                workspace: Some("My very long workspace name for character tracking and streaming"),
+                model_title: Some("HairSample Female with a long descriptive model name"),
+                ..info
+            };
+            for width in [560.0, 700.0, 1600.0] {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 800.0))),
+                    ..Default::default()
+                };
+                let full = ctx.run_ui(input, |ui| {
+                    egui::Panel::top("title-bar-test")
+                        .exact_size(TOP_BAR)
+                        .resizable(false)
+                        .frame(Frame::NONE)
+                        .show(ui, |ui| top_bar(ui, &mut shell, &named, &mut Vec::new()));
+                });
+                let labels: Vec<_> = full.shapes.iter().filter_map(|clipped| {
+                    if let egui::Shape::Text(text) = &clipped.shape {
+                        Some(text)
+                    } else {
+                        None
+                    }
+                }).collect();
+                let workspace = labels.iter().find(|text| text.galley.text() == named.workspace.unwrap()).unwrap();
+                let unsaved = labels.iter().find(|text| text.galley.text().starts_with('●')).unwrap();
+                let build = labels.iter().find(|text| text.galley.text().starts_with("Yugodo")).unwrap();
+                let menu_bottom = workspace.visual_bounding_rect().bottom();
+                assert!(workspace.visual_bounding_rect().left() >= 40.0 && menu_bottom <= TOP_BAR);
+                assert!(workspace.visual_bounding_rect().right() <= unsaved.visual_bounding_rect().left());
+                assert!(unsaved.visual_bounding_rect().right() <= build.visual_bounding_rect().left());
+                // Seven 40-point right-hand buttons and the separator.
+                assert!(build.visual_bounding_rect().right() <= width - 286.0);
+                assert_eq!(build.galley.elided, width < 1000.0);
+                assert_eq!(workspace.galley.elided, width < 1000.0);
+                full.drop_without_applying_deltas();
+            }
+
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
                 ..Default::default()
@@ -3968,5 +4734,545 @@ mod tests {
                 assert_eq!(shell.tutorial.as_ref().map(|t| t.step), Some(step), "drawing alone keeps the step");
             }
         }
+    }
+
+    /// What a window that just opened shows (src/auto_ui.rs): five
+    /// suggestions, as a first round of four bubbles.
+    fn fresh_suggestions() -> crate::auto_ui::Snapshot {
+        use crate::auto_ui::{Character, Engine, Facts, Named, SETTLE};
+        let named = |name: &str, title: &str| Named { name: name.into(), title: title.into() };
+        let facts = Facts {
+            character: Character::Shown { rigged: true },
+            model: Some("a/b.vrm".into()),
+            models_available: 3,
+            phone_pairing: true,
+            webcam: true,
+            scenes_available: 2,
+            characters: vec![named("c/d.vrm", "A character with quite a long title"), named("e/f.vrm", "F")],
+            scenes: vec![named("rooms/loft.glb", "loft"), named("park.glb", "park")],
+            cameras: vec![named("0", "Test front camera"), named("1", "Test side camera")],
+            ..Default::default()
+        };
+        let mut engine = Engine::new(Default::default());
+        let start = std::time::Instant::now();
+        engine.update(&facts, start);
+        engine.update(&facts, start + SETTLE);
+        let mut snapshot = engine.snapshot(Lang::En, false);
+        snapshot.menu.collapsed = false;
+        snapshot.menu.welcome_seen = true;
+        assert_eq!(snapshot.suggestions.len(), 5);
+        assert_eq!(snapshot.menu.current().unwrap().bubbles.len(), 5);
+        snapshot
+    }
+
+    /// The same, with the window in another round.
+    fn in_round(mut snapshot: crate::auto_ui::Snapshot, path: &[&'static str]) -> crate::auto_ui::Snapshot {
+        snapshot.menu.path = path.to_vec();
+        snapshot
+    }
+
+    /// What the bubbles looked like after some frames of the whole UI.
+    struct Drawn {
+        /// The round button (none: nothing was drawn).
+        button: Option<Rect>,
+        /// The bubbles of the round, top to bottom.
+        bubbles: Vec<Rect>,
+        intro: Option<Rect>,
+        viewport: Rect,
+        actions: Vec<Action>,
+    }
+
+    /// Frames of the whole UI at a window size: three to settle (an area
+    /// learns its size in the first), then a click at each of `clicks`.
+    fn bubbles_at(suggestions: &crate::auto_ui::Snapshot, shell: &mut Shell, size: Vec2, lang: Lang, clicks: &[Pos2]) -> Drawn {
+        bubbles_with_input(suggestions, shell, size, lang, clicks, None)
+    }
+
+    enum BubbleGesture {
+        Key(egui::Id, egui::Key),
+        Drag { from: Pos2, to: Pos2 },
+        Tap(Pos2),
+        Repaint,
+    }
+
+    fn bubbles_with_input(suggestions: &crate::auto_ui::Snapshot, shell: &mut Shell, size: Vec2, lang: Lang, clicks: &[Pos2], gesture: Option<BubbleGesture>) -> Drawn {
+        let ctx = egui::Context::default();
+        setup(&ctx);
+        let mut settings = Settings::default();
+        settings.language = lang.code().to_string();
+        let perf = PerfStatus::default();
+        let reload = crate::reload::Status::default();
+        let info = UiInfo {
+            lang,
+            install_lang: None,
+            models: &[],
+            models_root: None,
+            scenes_root: None,
+            model_title: Some("B"),
+            model_titles: &[Some("B")],
+            model_name: None,
+            outlines: &[],
+            placements: &[],
+            missing_expressions: &[],
+            scenes: &[],
+            scene_title: None,
+            unsaved: false,
+            pinned: false,
+            transparent_capable: true,
+            workspaces: &[],
+            workspace: None,
+            msaa_supported: &[1, 4],
+            maximized: false,
+            perf: &perf,
+            undo: 0,
+            redo: 0,
+            now: 0.0,
+            tracking: None,
+            bake: None,
+            reload: &reload,
+            agents: &[],
+            agent_marks: &[],
+            suggestions,
+        };
+        let mut viewport = Rect::NOTHING;
+        let mut actions = Vec::new();
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            // The first frames half a second apart, so the round has come in.
+            time += if time < 2.5 { 0.5 } else { 1.0 / 60.0 };
+            let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), time: Some(time), events, ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                let output = draw(ui, shell, &mut settings, &info);
+                viewport = output.viewport;
+                actions.extend(output.actions);
+            })
+            .drop_without_applying_deltas();
+        };
+        for _ in 0..5 {
+            frame(Vec::new());
+        }
+        for &pos in clicks {
+            let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+            frame(vec![egui::Event::PointerMoved(pos)]);
+            frame(vec![button(true)]);
+            frame(vec![button(false)]);
+        }
+        match gesture {
+            Some(BubbleGesture::Key(id, key)) => {
+                ctx.memory_mut(|m| m.request_focus(id));
+                frame(Vec::new());
+                frame(vec![egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: Default::default() }]);
+            }
+            Some(BubbleGesture::Drag { from, to }) => {
+                let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+                frame(vec![egui::Event::PointerMoved(from)]);
+                frame(vec![button(from, true)]);
+                frame(vec![egui::Event::PointerMoved(to)]);
+                frame(vec![]);
+                frame(vec![button(to, false)]);
+                frame(vec![]);
+            }
+            Some(BubbleGesture::Tap(pos)) => {
+                let button = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+                frame(vec![egui::Event::PointerMoved(pos), button(true), button(false)]);
+            }
+            Some(BubbleGesture::Repaint) => {
+                for _ in 0..4 { frame(Vec::new()); }
+            }
+            None => {}
+        }
+        let area = |id: egui::Id| ctx.memory(|m| m.area_rect(id));
+        Drawn { button: area(suggestions_id()), intro: area(suggestions_id().with("intro")), bubbles: (0..8).map_while(|i| area(suggestions_id().with(i))).collect(), viewport, actions }
+    }
+
+    #[test]
+    fn shortcuts_only_open_settings_from_the_expanded_menu() {
+        let mut snap = fresh_suggestions();
+        snap.menu.collapsed = true;
+        let id = crate::auto_ui::Id::TrackBody;
+        snap.menu.shortcuts.push(crate::auto_ui::Shortcut { round: id.round(), id: id.as_str(), icon: id.icon(), label: id.title(), active: true });
+        let key = suggestions_id().with("shortcuts").with(id.round());
+        let result = bubbles_with_input(&snap, &mut Shell::default(), Vec2::new(420.0, 390.0),
+            Lang::ZhTw, &[], Some(BubbleGesture::Key(key, egui::Key::Enter)));
+        assert!(result.actions.is_empty());
+        snap.menu.collapsed = false;
+        let result = bubbles_with_input(&snap, &mut Shell::default(), Vec2::new(420.0, 390.0),
+            Lang::ZhTw, &[], Some(BubbleGesture::Key(key, egui::Key::Enter)));
+        assert_eq!(result.actions, [
+            Action::Suggestion(crate::control::SuggestionRequest::Enter { round: "body".into(), revision: snap.revision }),
+        ]);
+    }
+
+    #[test]
+    fn floating_bubbles_fit_the_view_and_keep_clear_of_the_actor() {
+        let fresh = fresh_suggestions();
+        let rounds = [fresh.clone(), in_round(fresh.clone(), &["talk_ai"]), in_round(fresh.clone(), &["character"]), in_round(fresh.clone(), &["phone"])];
+        for lang in Lang::ALL {
+            for (snapshot, size) in rounds.iter().flat_map(|r| [(r, Vec2::new(560.0, 360.0)), (r, Vec2::new(1280.0, 800.0)), (r, Vec2::new(760.0, 520.0)), (r, Vec2::new(1920.0, 1080.0))]) {
+                let mut snapshot = snapshot.clone();
+                snapshot.menu.avoid = vec![[0.39, 0.08, 0.64, 1.0]];
+                let drawn = bubbles_at(&snapshot, &mut Shell::default(), size, lang, &[]);
+                let view = drawn.viewport;
+                let rect_on_view = |x, y| view.min + Vec2::new(x * view.width(), y * view.height());
+                let actor = Rect::from_min_max(rect_on_view(0.39, 0.08), rect_on_view(0.64, 1.0));
+                let button = drawn.button.unwrap();
+                assert_eq!(drawn.bubbles.len(), snapshot.menu.current().unwrap().bubbles.len());
+                if snapshot.menu.path.is_empty() {
+                    assert_eq!(drawn.bubbles.len(), 5);
+                    let first = drawn.bubbles[0];
+                    for r in &drawn.bubbles[..4] {
+                        assert!((r.size() - first.size()).length() <= 1.5);
+                    }
+                    let link = drawn.bubbles[4];
+                    assert!(link.width() < first.width() && link.height() < first.height());
+                } else { assert!((3..=4).contains(&drawn.bubbles.len())); }
+                assert!(drawn.actions.is_empty());
+                assert!(view.contains_rect(button));
+                assert_eq!(button.size(), Vec2::splat(bubble::BUTTON));
+                for (index, rect) in drawn.bubbles.iter().enumerate() {
+                    assert!(view.contains_rect(*rect) && !rect.intersects(actor), "{lang:?} {size:?} {rect:?}");
+                    assert!(!rect.intersects(button));
+                    assert!(drawn.bubbles[..index].iter().all(|other| !rect.intersects(*other)));
+                }
+            }
+            // The smallest window with the card panel open: too narrow,
+            // nothing is drawn rather than something over the character.
+            let mut shell = Shell::default();
+            shell.right_open = true;
+            let drawn = bubbles_at(&fresh, &mut shell, Vec2::new(560.0, 360.0), lang, &[]);
+            if let Some(button) = drawn.button {
+                assert!(drawn.viewport.expand(1.0).contains_rect(button), "{lang:?}: {button:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn bubble_group_moves_when_the_actor_is_on_the_left() {
+        let size = Vec2::new(1280.0, 800.0);
+        let mut snapshot = fresh_suggestions();
+        snapshot.menu.avoid = vec![[0.0, 0.0, 0.6, 1.0]];
+        let drawn = bubbles_at(&snapshot, &mut Shell::default(), size, Lang::En, &[]);
+        let safe_x = drawn.viewport.left() + drawn.viewport.width() * 0.6;
+        assert!(drawn.bubbles.iter().all(|r| r.left() > safe_x));
+        assert!(drawn.button.unwrap().left() > safe_x);
+    }
+
+    #[test]
+    fn keyboard_selects_a_focused_bubble_and_backs_out_of_its_round() {
+        use crate::control::SuggestionRequest;
+        let root = fresh_suggestions();
+        let key = |s: &crate::auto_ui::Snapshot, k| bubbles_with_input(s, &mut Shell::default(), Vec2::new(880.0, 640.0), Lang::En, &[], Some(BubbleGesture::Key(suggestions_id().with(0usize).with("run"), k))).actions;
+        assert_eq!(key(&root, egui::Key::Enter), [Action::Suggestion(SuggestionRequest::Enter { round: "phone".into(), revision: root.revision })]);
+        let chat = |snapshot: &crate::auto_ui::Snapshot| {
+            let index = snapshot.menu.current().unwrap().bubbles.iter().position(|b| b.kind == "chat_link").unwrap();
+            bubbles_with_input(snapshot, &mut Shell::default(), Vec2::new(880.0, 640.0), Lang::ZhTw, &[],
+                Some(BubbleGesture::Key(suggestions_id().with(index).with("run"), egui::Key::Enter))).actions
+        };
+        assert_eq!(chat(&root), [Action::Suggestion(SuggestionRequest::ReturnToChat)]);
+        assert_eq!(chat(&in_round(root.clone(), &["phone"])), [Action::Suggestion(SuggestionRequest::ReturnToChat)]);
+        assert_eq!(key(&in_round(root, &["framing"]), egui::Key::Escape), [Action::Suggestion(SuggestionRequest::Back)]);
+    }
+
+    #[test]
+    fn column_is_centered_beside_the_shoulder_and_fits_at_edges() {
+        use crate::auto_ui::PrimaryActor;
+        let size = Vec2::new(760.0, 520.0);
+        let mut root = fresh_suggestions();
+        root.menu.primary_actor = Some(PrimaryActor { bounds: [0.42, 0.1, 0.73, 0.95], shoulders: Some([0.50, 0.30, 0.64]) });
+        let mut shell = Shell::default();
+        let initial = bubbles_at(&root, &mut shell, size, Lang::ZhTw, &[]);
+        let handle = initial.button.unwrap();
+        let center = initial.bubbles.iter().fold(handle, |group, row| group.union(*row)).center();
+        let view = initial.viewport;
+        let group_height = initial.bubbles.last().unwrap().bottom() - handle.top();
+        let expected_y = (view.top() + view.height() * 0.30).max(view.top() + 6.0 + group_height / 2.0);
+        assert!((center.y - expected_y).abs() < 1.5, "{center:?} vs {expected_y} in {view:?}");
+        assert!(center.x < view.left() + view.width() * 0.50);
+        assert!(initial.bubbles.iter().all(|r| (r.left() - handle.left()).abs() < 1.0));
+        assert!(initial.bubbles.windows(2).all(|rows| rows[0].bottom() < rows[1].top()));
+        assert!(handle.bottom() < initial.bubbles[0].top());
+        root.menu.primary_actor.as_mut().unwrap().shoulders = Some([0.01, 0.46, 0.13]);
+        root.menu.collapsed = true;
+        let followed = bubbles_at(&root, &mut shell, size, Lang::ZhTw, &[]).button.unwrap().center();
+        assert!(followed.distance(center) < 1.5, "handle must stay still when the primary shoulder moves");
+        root.menu.collapsed = false;
+        for anchor in [Vec2::ZERO, Vec2::X, Vec2::Y, Vec2::splat(1.0)] {
+            for round in [root.clone(), in_round(root.clone(), &["phone"])] {
+                let mut shell = Shell::default();
+                shell.auto_ui.ball_anchor = Some(anchor);
+                let drawn = bubbles_at(&round, &mut shell, Vec2::new(560.0, 360.0), Lang::ZhTw, &[]);
+                let button = drawn.button.unwrap();
+                assert!(drawn.viewport.contains_rect(button));
+                for (i, rect) in drawn.bubbles.iter().enumerate() {
+                    assert!(drawn.viewport.contains_rect(*rect) && !button.intersects(*rect), "{anchor:?} {:?} {i}: {rect:?} vs {button:?} in {:?}", round.menu.path, drawn.viewport);
+                    assert!(drawn.bubbles[..i].iter().all(|r| !r.intersects(*rect)));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_bubble_asks_the_engine_for_the_next_round_and_opens_nothing() {
+        use crate::control::SuggestionRequest;
+        let size = Vec2::new(1280.0, 800.0);
+        let fresh = fresh_suggestions();
+        let revision = fresh.revision;
+        let at = |snapshot: &crate::auto_ui::Snapshot, i: usize| -> Pos2 {
+            let rect = bubbles_at(snapshot, &mut Shell::default(), size, Lang::En, &[]).bubbles[i];
+            Pos2::new(rect.left() + 40.0, rect.center().y)
+        };
+        let click = |snapshot: &crate::auto_ui::Snapshot, pos: Pos2| -> (Vec<SuggestionRequest>, Shell) {
+            let mut shell = Shell::default();
+            let drawn = bubbles_at(snapshot, &mut shell, size, Lang::En, &[pos]);
+            let requests = drawn
+                .actions
+                .into_iter()
+                .map(|action| match action {
+                    Action::Suggestion(request) => request,
+                    _ => panic!("only suggestion requests come from the bubbles"),
+                })
+                .collect();
+            (requests, shell)
+        };
+        let (requests, shell) = click(&fresh, at(&fresh, 0));
+        assert_eq!(requests, [SuggestionRequest::Enter { round: "phone".into(), revision }]);
+        assert!(shell.open_card.is_none() && !shell.right_open);
+        let (requests, _) = click(&fresh, at(&fresh, 3));
+        assert_eq!(requests, [SuggestionRequest::Enter { round: "scene".into(), revision }]);
+        let (requests, _) = click(&fresh, at(&fresh, 4));
+        assert_eq!(requests, [SuggestionRequest::ReturnToChat]);
+        let second = bubbles_at(&fresh, &mut Shell::default(), size, Lang::En, &[]).bubbles[1];
+        let (requests, _) = click(&fresh, Pos2::new(second.right() - 15.0, second.center().y));
+        assert_eq!(requests, [SuggestionRequest::Enter { round: "body".into(), revision }]);
+
+        let character = in_round(fresh.clone(), &["character"]);
+        let picker = bubbles_at(&character, &mut Shell::default(), size, Lang::En, &[]).bubbles[0];
+        // The picker is a grid card: a title row, then tiles left to right.
+        let first_tile = egui::pos2(picker.left() + 30.0, picker.top() + 70.0);
+        let (requests, _) = click(&character, first_tile);
+        assert_eq!(requests, [SuggestionRequest::Run { id: "change_character".into(), revision, choice: Some("c/d.vrm".into()), from_panel: false }]);
+        let second_tile = egui::pos2(picker.center().x, picker.top() + 70.0);
+        let (requests, _) = click(&character, second_tile);
+        assert_eq!(requests, [SuggestionRequest::Run { id: "change_character".into(), revision, choice: Some("e/f.vrm".into()), from_panel: false }]);
+        let (requests, _) = click(&character, at(&character, 3));
+        assert_eq!(requests, [SuggestionRequest::Back]);
+
+        let body = in_round(fresh.clone(), &["body"]);
+        let device = bubbles_at(&body, &mut Shell::default(), size, Lang::En, &[]).bubbles[0];
+        let control_y = device.bottom() - 27.0;
+        let next_device = egui::pos2(device.right() - 16.0, control_y);
+        let drawn = bubbles_at(&body, &mut Shell::default(), size, Lang::En, &[next_device]);
+        assert!(drawn.actions.is_empty(), "browsing the camera list does not start capture");
+        let drawn = bubbles_at(&body, &mut Shell::default(), size, Lang::En, &[next_device, egui::pos2(device.center().x, control_y)]);
+        assert_eq!(drawn.actions, vec![Action::Suggestion(SuggestionRequest::Run { id: "track_body".into(), revision, choice: Some("1".into()), from_panel: false })]);
+        let scene = in_round(fresh.clone(), &["scene"]);
+        let preview = bubbles_at(&scene, &mut Shell::default(), size, Lang::En, &[]).bubbles[0];
+        assert_eq!(click(&scene, egui::pos2(preview.left() + 30.0, preview.top() + 70.0)).0, [SuggestionRequest::Run { id: "change_scene".into(), revision, choice: Some("rooms/loft.glb".into()), from_panel: false }]);
+
+        let phone = in_round(fresh.clone(), &["phone"]);
+        let (requests, shell) = click(&phone, at(&phone, 1));
+        assert_eq!(requests, [SuggestionRequest::Run { id: "pair_phone".into(), revision, choice: Some("start".into()), from_panel: false }]);
+        assert!(!shell.right_open && shell.open_card.is_none());
+
+        let mut talk = in_round(fresh.clone(), &["talk_ai"]);
+        talk.chat_available = true;
+        let bubbles = bubbles_at(&talk, &mut Shell::default(), size, Lang::En, &[]).bubbles;
+        let confirm = egui::pos2(bubbles[0].center().x, bubbles[0].bottom() - 16.0);
+        let drawn = bubbles_at(&talk, &mut Shell::default(), size, Lang::En, &[bubbles[1].center(), confirm]);
+        let prompt = talk.menu.current().unwrap().bubbles[1].prompt.as_ref().unwrap().get(Lang::En);
+        assert_eq!(drawn.actions, vec![Action::Suggestion(SuggestionRequest::Chat { text: prompt.to_owned() })]);
+        talk.chat_available = false;
+        let drawn = bubbles_at(&talk, &mut Shell::default(), size, Lang::En, &[bubbles[1].center(), confirm]);
+        assert!(drawn.actions.is_empty(), "offline copy stays local");
+    }
+
+    #[test]
+    fn first_open_keeps_the_handle_and_offers_a_keyboard_or_pointer_next_before_choices() {
+        let size = Vec2::new(760.0, 520.0);
+        let mut fresh = fresh_suggestions();
+        fresh.menu.welcome_seen = false;
+        let first = bubbles_at(&fresh, &mut Shell::default(), size, Lang::ZhTw, &[]);
+        assert!(first.bubbles.is_empty() && first.button.is_some());
+        let intro = first.intro.unwrap();
+        let next = Pos2::new(intro.center().x, intro.bottom() - 15.0);
+        let clicked = bubbles_at(&fresh, &mut Shell::default(), size, Lang::ZhTw, &[next]);
+        let id = suggestions_id().with("intro").with("next");
+        let keyboard = bubbles_with_input(&fresh, &mut Shell::default(), size, Lang::ZhTw, &[], Some(BubbleGesture::Key(id, egui::Key::Enter)));
+        for result in [clicked, keyboard] {
+            assert_eq!(result.actions, [Action::Suggestion(crate::control::SuggestionRequest::AcknowledgeWelcome { from_panel: false })]);
+            assert!(result.button.is_some());
+        }
+    }
+
+    #[test]
+    fn an_off_center_press_centers_the_visible_welcome_prompt_and_choice_bounds() {
+        for size in [Vec2::new(1000.0, 720.0), Vec2::new(420.0, 390.0)] {
+            let mut round = fresh_suggestions();
+            round.menu.welcome_seen = false;
+            round.menu.collapsed = true;
+            let mut shell = Shell::default();
+            let folded = bubbles_at(&round, &mut shell, size, Lang::ZhTw, &[]);
+            let click = folded.button.unwrap().center() + Vec2::new(8.0, -6.0);
+            let open = bubbles_at(&round, &mut shell, size, Lang::ZhTw, &[click]);
+            assert!(matches!(open.actions.as_slice(), [Action::Suggestion(crate::control::SuggestionRequest::Collapse { collapsed: false, .. })]));
+            round.menu.collapsed = false;
+            let welcome = bubbles_at(&round, &mut shell, size, Lang::ZhTw, &[]);
+            let dialogue = welcome.intro.unwrap();
+            assert!((dialogue.height() - 72.0).abs() < 1.0);
+            assert!(welcome.button.unwrap().union(dialogue).center().distance(click) < 1.0);
+            let next = Pos2::new(dialogue.center().x, dialogue.bottom() - 15.0);
+            let menu = bubbles_with_input(&round, &mut shell, size, Lang::ZhTw, &[next], Some(BubbleGesture::Repaint));
+            assert!(!shell.auto_ui.intro.showing() && !menu.bubbles.is_empty());
+            let group = menu.bubbles.iter().fold(menu.button.unwrap(), |bounds, entry| bounds.union(*entry));
+            assert!(group.center().distance(click) < 1.0);
+            println!("stage {size:?}, press {click:?}, visible center {:?}, error {:.3} pt", group.center(), group.center().distance(click));
+        }
+    }
+
+    #[test]
+    fn a_quick_tap_and_keyboard_open_at_their_own_centers() {
+        let size = Vec2::new(760.0, 520.0);
+        for keyboard in [false, true] {
+            let mut round = fresh_suggestions();
+            round.menu.collapsed = true;
+            let mut shell = Shell::default();
+            let handle = bubbles_at(&round, &mut shell, size, Lang::En, &[]).button.unwrap();
+            let (input, expected) = if keyboard {
+                (BubbleGesture::Key(suggestions_id().with("toggle"), egui::Key::Space), handle.center())
+            } else {
+                let press = handle.center() + Vec2::new(9.0, 6.0);
+                (BubbleGesture::Tap(press), press)
+            };
+            let clicked = bubbles_with_input(&round, &mut shell, size, Lang::En, &[], Some(input));
+            assert!(matches!(clicked.actions.as_slice(), [Action::Suggestion(crate::control::SuggestionRequest::Collapse { collapsed: false, .. })]));
+            round.menu.collapsed = false;
+            let menu = bubbles_at(&round, &mut shell, size, Lang::En, &[]);
+            let bounds = menu.bubbles.iter().fold(menu.button.unwrap(), |r, row| r.union(*row));
+            assert!(bounds.center().distance(expected) <= 1.0, "keyboard={keyboard}, {bounds:?}, expected {expected:?}");
+        }
+    }
+
+    #[test]
+    fn the_round_button_folds_the_bubbles_away_and_brings_them_back() {
+        use crate::control::SuggestionRequest;
+        let size = Vec2::new(1280.0, 800.0);
+        let fresh = fresh_suggestions();
+        let open = bubbles_at(&fresh, &mut Shell::default(), size, Lang::ZhTw, &[]);
+        let button = open.button.unwrap();
+        let drawn = bubbles_at(&fresh, &mut Shell::default(), size, Lang::ZhTw, &[button.center()]);
+        assert!(matches!(drawn.actions[..], [Action::Suggestion(SuggestionRequest::Collapse { collapsed: true, from_panel: false })]));
+        // Folded (the engine remembers it): only the button, where it was.
+        let mut folded = fresh.clone();
+        folded.menu.collapsed = true;
+        let drawn = bubbles_at(&folded, &mut Shell::default(), size, Lang::ZhTw, &[]);
+        assert!(drawn.bubbles.is_empty(), "{:?}", drawn.bubbles);
+        let folded_button = drawn.button.unwrap();
+        let group = open.bubbles.iter().fold(button, |r, row| r.union(*row));
+        assert!(folded_button.center().distance(group.center()) < 1.0);
+        let drawn = bubbles_at(&folded, &mut Shell::default(), size, Lang::ZhTw, &[folded_button.center()]);
+        assert!(matches!(drawn.actions[..], [Action::Suggestion(SuggestionRequest::Collapse { collapsed: false, from_panel: false })]));
+        // A click where a bubble would be does nothing while folded.
+        let drawn = bubbles_at(&folded, &mut Shell::default(), size, Lang::ZhTw, &[open.bubbles[0].center()]);
+        assert!(drawn.actions.is_empty());
+    }
+
+    #[test]
+    fn dragging_the_expanded_handle_moves_the_choices_and_tapping_still_collapses() {
+        use crate::control::SuggestionRequest;
+        let size = Vec2::new(940.0, 640.0);
+        let mut open = fresh_suggestions();
+        open.menu.avoid = vec![[0.40, 0.05, 0.61, 1.0]];
+        let mut shell = Shell::default();
+        let initial = bubbles_at(&open, &mut shell, size, Lang::En, &[]);
+        let center = initial.button.unwrap().center();
+        let target = initial.viewport.right_top() + Vec2::new(-initial.bubbles[0].width()-12.0, 150.0);
+        let moved = bubbles_with_input(&open, &mut shell, size, Lang::En, &[], Some(BubbleGesture::Drag { from: center, to: target }));
+        assert!(moved.actions.is_empty(), "dragging does not toggle the group or activate any choice");
+        assert!(moved.button.unwrap().center().distance(target) < 1.0);
+        assert_eq!(moved.bubbles.len(), initial.bubbles.len());
+        let safe_x = initial.viewport.left() + initial.viewport.width() * 0.61;
+        assert!(moved.bubbles.iter().all(|r| r.left() > safe_x && initial.viewport.contains_rect(*r)));
+
+        let selected = bubbles_at(&open, &mut shell, size, Lang::En, &[moved.bubbles[0].center()]);
+        assert_eq!(selected.actions, [Action::Suggestion(SuggestionRequest::Enter { round: "phone".into(), revision: open.revision })]);
+        let tap = bubbles_with_input(&open, &mut shell, size, Lang::En, &[], Some(BubbleGesture::Drag { from: target, to: target + Vec2::new(2.0, 0.0) }));
+        assert_eq!(tap.actions, [Action::Suggestion(SuggestionRequest::Collapse { collapsed: true, from_panel: false })]);
+    }
+
+    #[test]
+    fn dragging_the_folded_ball_sets_a_clamped_anchor_without_expanding() {
+        use crate::control::SuggestionRequest;
+        let size = Vec2::new(940.0, 640.0);
+        let open = fresh_suggestions();
+        let mut folded = open.clone();
+        folded.menu.collapsed = true;
+        let mut shell = Shell::default();
+        let initial = bubbles_at(&folded, &mut shell, size, Lang::En, &[]);
+        let center = initial.button.unwrap().center();
+        let offset = Vec2::new(4.0, 3.0);
+        let drag = |s: &mut Shell, from, to| bubbles_with_input(&folded, s, size, Lang::En, &[], Some(BubbleGesture::Drag { from, to }));
+        let tap = drag(&mut shell, center, center + Vec2::new(2.0, 0.0));
+        assert_eq!(tap.actions, [Action::Suggestion(SuggestionRequest::Collapse { collapsed: false, from_panel: false })]);
+        assert!(shell.auto_ui.ball_anchor.is_some());
+        // The preceding tap established its own opening point. Drag the
+        // handle from its current painted centre, maintaining the grab offset.
+        let center = bubbles_at(&folded, &mut shell, size, Lang::En, &[]).button.unwrap().center();
+        let dest = initial.viewport.center() + Vec2::new(160.0, -110.0);
+        let moved = drag(&mut shell, center + offset, dest + offset);
+        assert!(moved.actions.is_empty());
+        assert!(moved.button.unwrap().center().distance(dest) < 1.0);
+        let anchor = shell.auto_ui.ball_anchor.unwrap();
+        let expanded = bubbles_at(&open, &mut shell, size, Lang::En, &[]);
+        assert!(expanded.bubbles.iter().all(|r| expanded.viewport.contains_rect(*r) && !r.intersects(expanded.button.unwrap())));
+        let group = expanded.bubbles.iter().fold(expanded.button.unwrap(), |r, row| r.union(*row));
+        assert!(group.center().distance(dest) < 1.0);
+        let resized = bubbles_at(&folded, &mut shell, Vec2::new(650.0, 440.0), Lang::En, &[]);
+        let resized_menu = bubbles_at(&open, &mut shell, Vec2::new(650.0, 440.0), Lang::En, &[]);
+        let bounds = resized_menu.bubbles.iter().fold(resized_menu.button.unwrap(), |r, row| r.union(*row));
+        assert!(resized.button.unwrap().center().distance(bounds.center()) < 1.5);
+        assert!(resized.viewport.contains_rect(bounds));
+        assert_eq!(shell.auto_ui.ball_anchor, Some(anchor));
+        let clipped = drag(&mut shell, dest, initial.viewport.max + Vec2::splat(90.0));
+        assert!(clipped.actions.is_empty() && clipped.viewport.contains_rect(clipped.button.unwrap()));
+        let edge = clipped.button.unwrap().center();
+        let press = edge + Vec2::splat(bubble::BUTTON * 0.45);
+        let _ = bubbles_at(&folded, &mut shell, size, Lang::En, &[press]);
+        let expanded = bubbles_at(&open, &mut shell, size, Lang::En, &[]);
+        let bounds = expanded.bubbles.iter().fold(expanded.button.unwrap(), |r, b| r.union(*b));
+        assert!(bounds.center().distance(press) <= 1.0, "{bounds:?} press {press:?}");
+        assert!(expanded.viewport.contains_rect(bounds));
+    }
+
+    #[test]
+    fn the_bubbles_dim_to_half_after_a_few_idle_seconds_and_wake_on_the_pointer() {
+        assert_eq!(bubble_dim(0.0), 1.0);
+        assert_eq!(bubble_dim(bubble::IDLE - 0.1), 1.0);
+        assert!((bubble_dim(bubble::IDLE + 5.0) - 0.5).abs() < 1e-6);
+        // Time alone: one repaint is asked for when the wait is over.
+        assert_eq!(bubble_wake(1.0), Some(bubble::IDLE - 1.0));
+        assert_eq!(bubble_wake(bubble::IDLE + 1.0), None, "dimmed: nothing more to repaint");
+    }
+
+    #[test]
+    fn no_suggestion_bubbles_are_drawn_without_a_round_when_off_or_over_the_tutorial() {
+        let size = Vec2::new(1280.0, 800.0);
+        let fresh = fresh_suggestions();
+        let none = crate::auto_ui::Snapshot::default();
+        let drawn = |snapshot: &crate::auto_ui::Snapshot, shell: &mut Shell| {
+            let drawn = bubbles_at(snapshot, shell, size, Lang::En, &[]);
+            (drawn.button, drawn.bubbles.len())
+        };
+        assert_eq!(drawn(&none, &mut Shell::default()), (None, 0));
+        // Switched off, the engine publishes no round.
+        let off = crate::auto_ui::Snapshot { enabled: false, ..fresh.clone() };
+        assert_eq!(drawn(&off, &mut Shell::default()), (None, 0));
+        let mut shell = Shell::default();
+        shell.tutorial = Some(crate::tutorial::Tutorial::new(Lang::En));
+        assert_eq!(drawn(&fresh, &mut shell), (None, 0));
+        let mut shell = Shell::default();
+        shell.close_prompt = true;
+        assert_eq!(drawn(&fresh, &mut shell), (None, 0));
+        let (button, bubbles) = drawn(&fresh, &mut Shell::default());
+        assert!(button.is_some() && bubbles == 5);
     }
 }

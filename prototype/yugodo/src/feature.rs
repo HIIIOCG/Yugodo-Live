@@ -175,6 +175,8 @@ pub struct Prop {
     pub yaw: Num,
     #[serde(default = "one")]
     pub scale: Num,
+    /// A `mesh` part without `size` gets the size its recipe builds.
+    #[serde(deserialize_with = "crate::modeling::parts_with_sizes")]
     pub parts: Vec<Part>,
     /// Groups that turn with a character's body.
     #[serde(default)]
@@ -213,11 +215,17 @@ pub enum Shape {
     /// A detailed piece built in code (`prefab`: office_chair, monstera…),
     /// stretched to `size`, one material per slot; see `crate::prefab`.
     Prefab,
+    /// Modelled by the AI from a recipe (`mesh`: a base shape and
+    /// operations, in metres), see `crate::modeling`. `size` may be left
+    /// out: it is what the recipe builds.
+    Mesh,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub shape: Shape,
+    /// Required except on `mesh` parts (see [`Prop::parts`]).
+    #[serde(default)]
     pub size: [f32; 3],
     /// Centre of the shape.
     #[serde(default)]
@@ -902,6 +910,14 @@ fn validate_prop(prop: &Prop, keys: &[String]) -> Res<()> {
 
 /// Part `i` of a prop: size, colours, material numbers, its lamp, prefab.
 fn validate_part(part: &Part, i: usize, keys: &[String], w: &dyn Fn(&str) -> String) -> Res<()> {
+    // A recipe that fails says which step and why (before the size check,
+    // which a failed recipe's missing size would trip).
+    match (&part.shape, &part.geom.mesh) {
+        (Shape::Mesh, Some(r)) => crate::modeling::check(r).map_err(|e| w(&format!("part {i}: {e}")))?,
+        (Shape::Mesh, None) => return Err(w(&format!("part {i}: shape mesh needs \"mesh\": {{\"base\": ..., \"ops\": [...]}}"))),
+        (_, Some(_)) => return Err(w(&format!("part {i}: \"mesh\" goes with shape \"mesh\""))),
+        _ => {}
+    }
     let finite = part.size.iter().chain(&part.pos).chain(&part.rot).all(|v| v.is_finite());
     if !finite || part.size.iter().any(|&s| s <= 0.0 || s > 50.0) {
         return Err(w(&format!("part {i}: sizes 0–50 m, finite numbers")));

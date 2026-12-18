@@ -91,6 +91,7 @@ fn the_character_sits_and_the_seat_turns_with_the_body() {
                     &gpu,
                     &gm,
                     place,
+                    &yugodo::ground::FlatGround::default(),
                 );
             }
             let at = |b| anim.bone_position(b, &gm, place).unwrap();

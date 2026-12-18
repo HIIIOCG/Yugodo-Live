@@ -22,8 +22,12 @@
 
 pub mod agents;
 pub mod animate;
+pub mod auto_ui;
+pub mod bubble_preview;
+mod bubble_chat;
 /// Which build this is (version, channel, commit) and each channel's ports.
 pub mod build_info;
+pub mod chat_target;
 pub mod camera;
 pub mod catalog;
 /// Clipping, measured: a character's skinned vertices against prop parts.
@@ -32,8 +36,10 @@ pub mod control;
 /// Render debug views: clay, light channels, IDs (see that file).
 pub mod debug_view;
 pub mod feature;
+pub mod foot_ik;
 /// Baked global illumination of the feature props (an irradiance volume).
 pub mod gi_bake;
+pub mod ground;
 pub mod glb;
 pub mod gltf;
 pub mod i18n;
@@ -43,6 +49,7 @@ pub mod light;
 pub mod measure;
 pub mod merge;
 pub mod model;
+pub mod modeling;
 /// The motion check: every state of a character's motion, verified
 /// against the scene off screen; and the pose search that fixes it.
 pub mod motion_check;
@@ -53,6 +60,7 @@ pub mod orbit;
 pub mod output;
 /// The chat panel's direct line: tickets, allowed origins, live picture.
 pub mod panel_direct;
+pub(crate) mod panel_lifetime;
 pub mod reload;
 pub mod render;
 pub mod roam;
@@ -73,9 +81,12 @@ pub mod tray;
 pub mod shapes;
 #[cfg(windows)]
 pub mod spout;
+mod capture_preview;
+mod face_take;
 pub mod tracking;
 pub mod tracking_capture;
 pub mod tracking_ui;
+pub mod tree;
 pub mod tutorial;
 pub mod ui;
 pub mod vertex_ao;

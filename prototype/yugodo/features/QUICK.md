@@ -45,8 +45,8 @@
 
 | 欄位 | 說明 |
 |---|---|
-| `shape` 必填 | `box`、`rounded_box`（`radius`）、`cylinder`（直立）、`cone`（`top` 頂底比）、`capsule`、`sphere`、`half_sphere`、`torus`、`wedge`、`tube`（`wall`）、`prefab`、`model`。曲面可加 `segments` 3–64 |
-| `size` 必填 | [x,y,z] m，每邊 0–50；形狀剛好填滿這個方框 |
+| `shape` 必填 | `box`、`rounded_box`（`radius`）、`cylinder`（直立）、`cone`（`top` 頂底比）、`capsule`、`sphere`、`half_sphere`、`torus`、`wedge`、`tube`（`wall`）、`prefab`、`model`、`mesh`（自己建模：`"mesh": {"base": …, "ops": […]}`，細節要 `feature:自己建模`；建之前用 `POST /api/mesh` 量）。曲面可加 `segments` 3–64 |
+| `size` 必填 | [x,y,z] m，每邊 0–50；形狀剛好填滿這個方框（`mesh` 可省略） |
 | `pos` / `rot` | 方框中心 m／XYZ 度，物件座標 |
 | `color` | `RRGGBB`（可加 `#`），預設 `808080` |
 | `material` | `wood`、`wood_dark`、`lacquer`、`fabric`、`leather`、`carpet`、`plaster`、`concrete`、`marble`、`paper`、`rubber`、`plastic_glossy`、`ceramic_glossy`、`metal_painted`、`metal_brushed`、`metal_polished`、`chrome`、`mirror`、`glass_clear`、`glass_frosted`、`sheer`。寫了它，`metallic`/`roughness` 由材質決定 |

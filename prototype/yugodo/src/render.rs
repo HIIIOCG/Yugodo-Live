@@ -171,6 +171,8 @@ pub use lamp_fx::{Halo, Lamp, MAX_SHADOW_LAMPS};
 // Sky, distance haze and light shafts over the city (see atmosphere.rs).
 #[path = "atmosphere.rs"]
 mod atmosphere;
+#[path = "stage.rs"]
+pub mod stage;
 
 // Ray-traced sunlight on the feature props (see rt_props.rs).
 #[path = "rt_props.rs"]
@@ -728,6 +730,16 @@ pub struct Gpu {
     /// Sky, distance haze and light shafts (see atmosphere.rs), made on
     /// first use.
     atmosphere: Option<atmosphere::Atmosphere>,
+    /// The studio stage (backdrop gradient and grid floor, stage.rs), made
+    /// on first use.
+    stage: Option<stage::Stage>,
+    /// The window's stage look: set by the window each frame (none: the
+    /// plain background colour).
+    pub stage_look: Option<stage::StageLook>,
+    /// Draw the stage in offscreen pictures too: set by the window around
+    /// its own still picture of the 3D area (`/api/window/frame.png` when
+    /// the settings just changed), so that one matches the window.
+    pub stage_offscreen: bool,
     /// The sun's colour this frame (golden hour), for the PBR lights.
     sun_color: Vec3,
     /// Which props stand still (they cast into the city shadow map).
@@ -1771,6 +1783,9 @@ impl Gpu {
             shadow_pipeline: None,
             city_shadow_pipeline: None,
             atmosphere: None,
+            stage: None,
+            stage_look: None,
+            stage_offscreen: false,
             sun_color: Vec3::ONE,
             city_tracker: Default::default(),
             shadow_mode: ShadowMode::from_env(),
@@ -3406,7 +3421,14 @@ impl Gpu {
         // The sun's colour (golden hour) for the MToon globals and PBR lights.
         // Golden only over a city (last frame used the city shadow map), so
         // a lone character keeps its white light.
-        self.sun_color = if self.city_tracker.active { atmosphere::sun_color(post, light.direction()) } else { Vec3::ONE };
+        self.sun_color = if self.city_tracker.active {
+            atmosphere::sun_color(post, light.direction())
+        } else if self.stage_look.is_some() {
+            // The studio stage's key light: a little cool.
+            stage::KEY_COLOR
+        } else {
+            Vec3::ONE
+        };
         // Ray-traced sunlight and reflections on the props (rt_props.rs):
         // this frame's TLAS, before the bind groups that hold it (the window
         // and single pictures; screens and probes reuse it).
@@ -3484,6 +3506,24 @@ impl Gpu {
             ),
             None => return Err("render targets are missing".to_string()),
         };
+        // The studio stage behind a lone character (stage.rs): the window
+        // only, no scene file, no feature props (their city map), no sky.
+        let stage_look = self.stage_look.filter(|_| {
+            (matches!(slot, Slot::Window) || (matches!(slot, Slot::Offscreen) && self.stage_offscreen))
+                && !self.transparent
+                && debug_view == 0
+                && scene_pass.is_none()
+                && shadow_plan.city_view_proj == Mat4::IDENTITY
+        });
+        if let Some(look) = &stage_look {
+            let stage = self.stage.get_or_insert_with(|| stage::Stage::new(&self.device, &self.shadow_layout));
+            stage.prepare(&self.device, samples);
+            stage.write(&self.queue, look, &camera, subject, models, (scene_width, scene_height));
+        }
+        // The stage's dark gradient shows rings in 8 bits: dithered when
+        // the picture is encoded (fx, +-0.5 of a step).
+        let dithered = stage_look.filter(|_| !post.dither).map(|_| fx::Settings { dither: true, ..post.clone() });
+        let post = dithered.as_ref().unwrap_or(post);
         let pipelines = &self.pipelines[&pipeline_samples];
         let pbr_pipelines = self.pbr_pipelines.get(&pipeline_samples);
         let Some(targets) = &self.targets[slot as usize] else {
@@ -3821,6 +3861,9 @@ impl Gpu {
             let blended_steps = blended
                 .iter()
                 .map(|&(m, i, _, scene)| if scene { Step::SceneBlended(m, i) } else { Step::Mesh(m, i) });
+            if let (Some(_), Some(stage)) = (&stage_look, &self.stage) {
+                stage.draw(&mut pass, samples, &shadow_plan.mtoon_group);
+            }
             for step in solid.chain(scene_steps).chain(blended_steps) {
                 let (m, index) = match (step, &scene_pass) {
                     (Step::Mesh(m, index), _) => (m, index),
@@ -4538,6 +4581,7 @@ impl Gpu {
         scene: &WindowScene<'_>,
         overlay: Option<&mut dyn Overlay>,
     ) -> Res<DrawReport> {
+        self.stage_look = scene.stage;
         guarded("drawing the window", || {
             self.draw_window_inner(presenter, frame, scene, overlay)
         })
@@ -4813,6 +4857,9 @@ pub struct WindowScene<'a> {
     pub light: &'a Lighting,
     /// Scene background, sRGB.
     pub background: [u8; 3],
+    /// The studio stage behind the characters (stage.rs); none: the plain
+    /// background colour.
+    pub stage: Option<stage::StageLook>,
     /// Wanted MSAA sample count; rounded down to one the adapter supports.
     pub samples: u32,
     /// Where the scene goes: x, y, width, height in physical pixels.

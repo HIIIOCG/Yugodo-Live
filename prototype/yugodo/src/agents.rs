@@ -55,6 +55,9 @@ pub struct JoinRequest {
     /// Kind and version, for example `AI_AGENT` (`claude-code_2-1-330_agent`).
     #[serde(default)]
     pub agent: Option<String>,
+    /// Exact conversation to reopen after a user gesture in this window.
+    #[serde(default)]
+    pub chat_url: Option<String>,
     /// The conversation's id (Claude Code: `CLAUDE_CODE_SESSION_ID`).
     #[serde(default)]
     pub session: Option<String>,
@@ -77,6 +80,8 @@ pub struct JoinRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Author {
     pub id: String,
+    #[serde(skip)]
+    chat_url: Option<String>,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
@@ -158,6 +163,7 @@ pub struct Badge {
 pub struct Registry {
     agents: Vec<Agent>,
     joins: u64,
+    last_chat: Option<String>,
 }
 
 pub type Shared = Arc<Mutex<Registry>>;
@@ -180,6 +186,41 @@ fn clean(text: Option<String>, field: &str, max: usize) -> Res<Option<String>> {
     Ok((!text.is_empty()).then_some(text))
 }
 
+/// Resolve under the registry lock, then release it before calling the OS.
+pub(crate) fn return_to_chat(agents: &Shared, open: impl FnOnce(&str) -> Res<()>) -> Result<(), (u16, String)> {
+    let target = lock(agents).last_chat().map(str::to_owned)
+        .ok_or_else(|| (409, "No exact chat is registered for the last operator.".to_owned()))?;
+    open(&target).map_err(|error| (503, error))
+}
+
+/// Open only the registered conversation, using the OS URI handler directly.
+pub(crate) fn open_chat(url: &str) -> Res<()> {
+    if !crate::chat_target::valid(url) {
+        return Err("Invalid chat address.".into());
+    }
+    #[cfg(windows)]
+    {
+        use std::ptr::null;
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+        // ShellExecute's default verb dispatches the URI to its registered handler.
+        let result = unsafe { ShellExecuteW(std::ptr::null_mut(), null(), target.as_ptr(), null(), null(), SW_SHOWNORMAL) };
+        if result as isize <= 32 {
+            return Err(format!("Could not open the registered chat (OS code {}).", result as isize));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let program = if cfg!(target_os = "macos") { "/usr/bin/open" } else { "xdg-open" };
+        let status = std::process::Command::new(program).arg(url).status()
+            .map_err(|e| format!("Could not open the registered chat: {e}"))?;
+        if !status.success() {
+            return Err("No application opened the registered chat.".into());
+        }
+    }
+    Ok(())
+}
+
 fn hex(color: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", color[0], color[1], color[2])
 }
@@ -192,6 +233,7 @@ impl Agent {
     fn author(&self) -> Author {
         Author {
             id: self.id.clone(),
+            chat_url: self.request.chat_url.clone(),
             name: self.request.name.clone(),
             session: self.request.session.clone(),
             host_session: self.request.host_session.clone(),
@@ -228,7 +270,11 @@ impl Registry {
     /// its id.
     pub fn join(&mut self, request: JoinRequest, now: Instant) -> Res<AgentView> {
         let name = clean(Some(request.name), "name", MAX_NAME)?.ok_or("name is empty")?;
+        if request.chat_url.as_deref().is_some_and(|url| !crate::chat_target::valid(url)) {
+            return Err("chat_url must identify an exact Codex, ChatGPT or Claude chat".into());
+        }
         let request = JoinRequest {
+            chat_url: request.chat_url,
             name,
             agent: clean(request.agent, "agent", MAX_TEXT)?,
             session: clean(request.session, "session", MAX_TEXT)?,
@@ -248,6 +294,7 @@ impl Registry {
             let old = std::mem::take(&mut agent.request);
             agent.request = JoinRequest {
                 name: request.name,
+                chat_url: request.chat_url.or(old.chat_url),
                 agent: request.agent.or(old.agent),
                 session: request.session,
                 host_session: request.host_session.or(old.host_session),
@@ -296,6 +343,16 @@ impl Registry {
         agent.seen = now;
         agent.requests += 1;
         Some(agent.author())
+    }
+
+    /// Snapshot the target at the time of the change, independently of later
+    /// joins, reads, expiry or departure. An unidentified writer clears it.
+    pub fn operated(&mut self, author: Option<&Author>) {
+        self.last_chat = author.and_then(|author| author.chat_url.clone());
+    }
+
+    pub fn last_chat(&self) -> Option<&str> {
+        self.last_chat.as_deref()
     }
 
     pub fn leave(&mut self, id: &str) -> bool {
@@ -450,6 +507,28 @@ mod tests {
             session: session.map(str::to_string),
             ..JoinRequest::default()
         }
+    }
+
+    #[test]
+    fn joining_or_reading_never_redirects_an_existing_return_target() {
+        let now = Instant::now();
+        let mut registry = Registry::default();
+        let exact = "codex://threads/11111111-1111-4111-8111-111111111111";
+        let mut same = request("Codex", Some("working"));
+        same.chat_url = Some(exact.into());
+        let id = registry.join(same.clone(), now).unwrap().id;
+        let active = registry.touch(&id, now).unwrap();
+        registry.operated(Some(&active));
+        same.chat_url = Some("https://example.com".into());
+        assert!(registry.join(same.clone(), now).is_err());
+        same.chat_url = None;
+        registry.join(same, now).unwrap();
+        registry.join(request("Another AI", Some("reader")), now).unwrap();
+        registry.list(now);
+        registry.leave(&id);
+        assert_eq!(registry.last_chat(), Some(exact));
+        assert!(serde_json::to_value(&active).unwrap().get("chat_url").is_none());
+        assert!(open_chat("file:///tmp/anything").is_err());
     }
 
     #[test]

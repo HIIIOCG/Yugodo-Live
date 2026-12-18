@@ -100,6 +100,7 @@ step "copied $count data files"
 
 cp "$viewer/target/dist/yugodo" "$viewer/target/dist/yugodo-mcp" "$app/Contents/MacOS/"
 ln -s ../Resources/models "$app/Contents/MacOS/models"
+cp "$viewer/assets/app-icon/yugodo.icns" "$res/yugodo.icns"  # App icon, made by docs/brand/2026-12-11/make_assets.py
 
 commit="$(git -C "$repo" rev-parse --short HEAD)"
 version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$viewer/Cargo.toml" | head -n 1)"
@@ -115,6 +116,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>Yugodo Live</string>
   <key>CFBundleIdentifier</key><string>live.yugodo.viewer</string>
   <key>CFBundleExecutable</key><string>yugodo</string>
+  <key>CFBundleIconFile</key><string>yugodo</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version:-0.0.0}</string>
   <key>CFBundleVersion</key><string>${commit}</string>

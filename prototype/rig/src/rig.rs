@@ -650,6 +650,39 @@ impl Rig {
         }
     }
 
+    /// Turn `node` (its children follow) by a rotation given in model space,
+    /// about the node's own origin, and recompute the world matrices. For
+    /// corrections after [`Rig::apply_pose`] and before [`Rig::run_springs`]
+    /// (inverse kinematics); the next `apply_pose` starts over from the pose.
+    pub fn turn_world(&mut self, node: usize, turn: Quat) {
+        if node >= self.rotation.len() || !turn.is_finite() {
+            return;
+        }
+        let parent = self.skeleton.nodes[node].parent.map_or(Quat::IDENTITY, |p| self.world[p].to_scale_rotation_translation().1);
+        let r = &mut self.rotation[node];
+        *r = (parent.inverse() * turn * parent * *r).normalize();
+        self.forward_kinematics();
+    }
+
+    /// Move `node` (its children follow) by an offset given in model space
+    /// and recompute the world matrices. See [`Rig::turn_world`].
+    pub fn move_world(&mut self, node: usize, offset: Vec3) {
+        if node >= self.translation.len() || !offset.is_finite() {
+            return;
+        }
+        let parent = self.skeleton.nodes[node].parent.map_or(Mat4::IDENTITY, |p| self.world[p]);
+        let local = parent.inverse().transform_vector3(offset);
+        if local.is_finite() {
+            self.translation[node] += local;
+            self.forward_kinematics();
+        }
+    }
+
+    /// The skinned vertices at rest (empty when built without a mesh).
+    pub fn rest_vertices(&self) -> &[RestVertex] {
+        &self.vertices
+    }
+
     /// Stage 3 of a frame: `world[joint] × inverseBind[joint]` for every skin,
     /// from the current world matrices. Read them with [`Rig::joint_matrices`].
     pub fn update_joint_matrices(&mut self) {

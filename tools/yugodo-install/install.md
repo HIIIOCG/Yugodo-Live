@@ -1,7 +1,7 @@
 # 安裝並設定 Yugodo（寫給 AI 看的說明）
 
 > 這份文件是給 AI 工具照著做的：Claude Code、Codex、Gemini CLI，以及 Claude 桌面 App、ChatGPT 桌面 App 裡能在使用者電腦上執行指令的模式。
-> README 的提示是「請依照 Yugodo 官方指南準備我的 3D 演出畫面，完成後請用 MCP App 在這個對話裡開啟 Yugodo 即時預覽面板。 https://github.com/HIIIOCG/Yugodo-Live」。
+> 使用者通常只會說一句：「**請你使用 yugodo 快速設定 3D 演出需要的畫面**」（或「幫我安裝 Yugodo：<這份文件的網址或位置>」）。
 > 先確認這個對話能否在使用者電腦上執行指令，再照對應流程處理。
 
 ## 你只能聊天、不能在使用者電腦上執行指令時
@@ -25,12 +25,15 @@ ChatGPT 網頁版的第一則回覆範例：
 
 > 這個對話沒辦法在你的電腦上安裝 Yugodo。請打開 [ChatGPT 桌面版](https://chatgpt.com/download/)（還沒裝就先下載），把對話模式切到 **Codex**，再把剛才那句話原樣說一次，Codex 會替你裝好 Yugodo 並操作。不想用 Codex 的話，也可以用能在這台電腦工作的 Work，或 Claude 桌面版的 Code、Gemini CLI。
 
-## 要做到什麼
+## 要做到什麼（唯一的驗收標準）
 
-先確認以下兩件事。使用者也要求在對話裡預覽時，接著照步驟 11 開啟面板，另行回報預覽結果。
+使用者只講一句話，你就要做到這三件事，三件都成立才算做完：
 
-1. **Yugodo 已啟動且載入角色。** Windows 上的視窗可能隱藏在通知區。 以你這次查到的為準：`yugodo_windows` 有列出視窗，或 `GET http://127.0.0.1:<埠>/api/window` 回 `open: true` 而且 `model` 有值。不要拿 `logs\` 裡的舊紀錄、或「程式已經裝好」當作視窗開著的證據。
+1. **Yugodo 開著、有角色。** 預設收在系統匣（工作列右下角的圖示），不顯示在桌面上；使用者說要看視窗才顯示。以你這次查到的為準：`yugodo_windows` 有列出視窗，或 `GET http://127.0.0.1:<埠>/api/window` 回 `open: true` 而且 `model` 有值（收在系統匣時 `hidden` 是 `true`，一樣算開著）。不要拿 `logs\` 裡的舊紀錄、或「程式已經裝好」當作開著的證據。
 2. **你（這個 AI）之後能直接操作它。** 這個對話看得到 `yugodo_*` 工具，或你的指令連得到 `127.0.0.1` 的控制介面。兩個都沒有時，至少要確定 MCP 已經登記給使用者正在用的這個 App（一行安裝的 `YUGODO_RESULT` 裡 `mcp` 該 App 是 `added`／`updated`／`unchanged`），並請使用者完全結束再重開 App，在新的對話就能直接操作。
+3. **聊天裡開出 Yugodo 面板。** 最後呼叫 `yugodo_panel`：聊天裡出現角色的即時 3D 畫面，使用者用滑鼠轉、拉近，右下角「顯示 Yugodo 視窗」按鈕（或系統匣圖示的選單）可以把視窗叫出來。會顯示面板（MCP App）的 App：Codex 桌面版、Claude（桌面版、claude.ai）、ChatGPT。**不會顯示面板的**（終端機裡的 Codex CLI、Claude Code、Gemini CLI，或使用者說沒看到面板），改成把視窗顯示在桌面上：`yugodo_open` 帶 `show=true`，或 `POST http://127.0.0.1:<埠>/api/window/show`。這個對話還沒有 `yugodo_*` 工具（要重開 App）時，第 3 件留到重開後的新對話做，現在先把視窗顯示出來，讓使用者看得到角色。
+
+「要直播」不等於要把視窗放在桌面上：OBS 要擷取畫面時再顯示（見[步驟 10](#10-輸出到直播軟體)）。
 
 **不要把工作丟回給使用者。** 視窗開不起來、或你連不到控制介面時，先照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)自己解決；真的需要使用者動手，一次只請他做一件事，而且是最簡單的那種（例如「連按兩下 `<安裝資料夾>\yugodo.exe`」），不要叫他開 PowerShell 跑 `& "...\start.ps1"`（新電腦的 PowerShell 預設不准執行指令碼，會直接報錯）。
 
@@ -66,7 +69,7 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 - 想先看內容再執行可以，但要用 `Get-Content -Raw -Encoding UTF8 install.ps1 | iex` 跑；Windows PowerShell 5.1 用 `-File` 會把這個沒有 BOM 的 UTF-8 檔讀錯。
 - 讀輸出最後一行 `YUGODO_RESULT {…}`（一行 JSON）：`ok`、`home`（裝在哪）、`window.port`、`mcp`（每個 AI App 的登記結果）、`notes`。之後的指令都用 `home` 裡的路徑，**不要假設是 `%LOCALAPPDATA%\Yugodo`**（見下一條）。
 - 在某些 App 裡（例如 Microsoft Store 版的 Claude 桌面 App），你啟動的程式寫進 `%LOCALAPPDATA%` 的檔案只存在那個 App 自己的虛擬資料夾，使用者在檔案總管看不到、別的 AI App 也找不到。install.ps1 偵測到這種情況會改裝到 `%USERPROFILE%\Yugodo`，並在 `notes` 說明。
-- `ok` 是 `true`：安裝程式開了視窗，跳到[步驟 11](#11-確認兩件事都成立)自己確認。`ok` 是 `false`：照 `error` 處理（多半是請使用者關掉舊視窗或 AI App 再跑一次）；一行安裝本身跑不起來時，才照下面的步驟 0–7 手動做。
+- `ok` 是 `true`：安裝程式已在背景開好 Yugodo（收在系統匣），跳到[步驟 11](#11-確認三件事都成立)自己確認並開面板。`ok` 是 `false`：照 `error` 處理（多半是請使用者關掉舊視窗或 AI App 再跑一次）；一行安裝本身跑不起來時，才照下面的步驟 0–7 手動做。
 - 已經裝過也可以直接跑這一行：它會更新到最新版、把 MCP 重新登記到這次的安裝位置，再開視窗。電腦上同時有 `%USERPROFILE%\Yugodo` 和 `%LOCALAPPDATA%\Yugodo` 兩份時，這樣最不會出錯（不然視窗可能開的是一份，MCP 登記的是另一份）。
 - 不要把下載網址或 sha256 寫死成某個版本：一律用 `releases/latest`，以同一個位置的 `.sha256` 為準。
 
@@ -119,15 +122,15 @@ irm https://raw.githubusercontent.com/HIIIOCG/Yugodo-Live/main/install.ps1 | iex
 
 ## 流程總覽
 
-依照[驗收標準](#要做到什麼)確認角色與控制連線。若使用者要求預覽，再用 `yugodo_panel` 開啟聊天面板。
+使用者只說「請你使用 yugodo 快速設定 3D 演出需要的畫面」時，目標就是上面[「要做到什麼」](#要做到什麼唯一的驗收標準)那三件事：**Yugodo 開著、有角色（預設收在系統匣），你之後能直接操作它，聊天裡開出 Yugodo 面板（不會顯示面板的 App 改成顯示視窗）。**
 
 | # | 做什麼 | 在哪一步 | 做完的樣子 |
 |---|---|---|---|
 | 1 | 找已安裝的 Yugodo | [步驟 0](#0-找已安裝的-yugodo) | 知道要不要安裝、有沒有開著的視窗 |
 | 2 | 安裝（沒裝或要更新時） | [步驟 1–5](#1-檢查環境) | 安裝資料夾有 `yugodo.exe`；各 AI App 登記好 MCP |
-| 3 | 開視窗 | [步驟 6–7](#6-開啟) | 拿到 `port`，`GET /api/window` 回 `open: true` |
+| 3 | 開啟（收在系統匣） | [步驟 6–7](#6-開啟) | 拿到 `port`，`GET /api/window` 回 `open: true` |
 | 4 | 角色 | [步驟 8](#8-角色) | 預設角色在畫面上（使用者有給自己的角色檔才換） |
-| 5 | 確認連線，依要求預覽 | [步驟 11](#11-確認兩件事都成立) | 已載入角色且可操作，並確認要求的預覽結果或說明限制 |
+| 5 | 確認三件事 | [步驟 11](#11-確認三件事都成立) | 開著有角色；你能操作它（或已登記、等使用者重開 App）；聊天裡有面板（或視窗已顯示） |
 | 6 | 回報 | [步驟 12](#12-告訴使用者) | 一兩句話說結果，列出開場選單 |
 
 已經裝好、視窗也開著時，直接從第 4 列開始。步驟 9（追蹤）、10（輸出到直播軟體）不在預設流程裡，使用者要求時才做。
@@ -181,7 +184,7 @@ if (Test-Path (Join-Path $dest 'VERSION.txt')) { Get-Content (Join-Path $dest 'V
 $PSVersionTable.PSVersion.ToString()
 ```
 
-- 這套安裝流程只適用 64 位元的 Windows 10 或 11。其他系統請停在這裡。Apple Silicon Mac 使用者可[手動下載 macOS 版](https://github.com/HIIIOCG/Yugodo-Live/releases/tag/v0.1.3)。
+- 必須是 64 位元的 Windows 10 或 11。不是的話停下來，告訴使用者：目前只有 Windows 版，Mac 版還在做。
 - 需要一張支援 DirectX 12 或 Vulkan 的顯示卡（一般電腦都有）。
 
 ### 2. 下載並檢查壓縮檔
@@ -285,13 +288,13 @@ Gemini CLI 是 `added`／`updated` 時：請使用者結束 gemini（`/quit`）�
 
 ### 6. 開啟
 
-已經有開著的視窗（步驟 0 有列出）就用它，跳到步驟 7。有 `yugodo_open` 工具時用它開（它在沙箱外執行，最可靠）。沒有工具的話：
+已經有開著的視窗（步驟 0 有列出）就用它，跳到步驟 7。有 `yugodo_open` 工具時用它開（它在沙箱外執行，最可靠），**不要帶 `show`**：Yugodo 收在系統匣，接著用 `yugodo_panel` 在聊天裡顯示。沒有工具的話：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1')
+powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dest 'start.ps1') -Hidden
 ```
 
-（MCP：`yugodo_open`。）`start.ps1` 會用 `yugodo.exe window --workspace default --focus off` 開視窗，等到控制介面回應，最後印出一行 JSON：
+（MCP：`yugodo_open`。）`start.ps1 -Hidden` 會用 `yugodo.exe window --workspace default --focus off --hidden on` 在背景開啟（只有系統匣圖示），等到控制介面回應，最後印出一行 JSON：
 
 ```json
 {"ok":true,"pid":1234,"port":4191,"url":"http://127.0.0.1:4191/","home":"...","model":"vroid-hairsample-female/HairSample_Female.vrm","workspace":"default","log":"...","version":"0.1.4","channel":"release","label":"Yugodo v0.1.4 正式版"}
@@ -336,22 +339,17 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 
 **不在預設流程裡**：使用者問怎麼放進 OBS 等直播軟體時才講。兩種方式，**預設用第一種**，不用另外裝東西：
 
-1. **視窗擷取**：請使用者在 OBS「來源」按「＋」→「視窗擷取」，選標題結尾是「Yugodo」、執行檔是 `yugodo.exe` 的視窗。標題前面是角色名稱和幀數，會一直變，所以「視窗比對優先順序」要選以執行檔為準的那個選項，不要選只比對標題的。畫面是黑的就把「擷取方式」改成「Windows 10 (1903 以上)」。
+1. **視窗擷取**：視窗要顯示在桌面上才擷取得到，收在系統匣時先顯示（`yugodo_open` 帶 `show=true`，或 `POST /api/window/show`）。請使用者在 OBS「來源」按「＋」→「視窗擷取」，選標題結尾是「Yugodo」、執行檔是 `yugodo.exe` 的視窗。標題前面是角色名稱和幀數，會一直變，所以「視窗比對優先順序」要選以執行檔為準的那個選項，不要選只比對標題的。畫面是黑的就把「擷取方式」改成「Windows 10 (1903 以上)」。
 2. **Spout（透明背景、不受視窗大小影響）**：使用者要透明背景、或說視窗擷取不好用時才用。OBS 要先裝 Spout2 外掛（OBS 版本對應見 skill 的「直播軟體拿畫面」），然後照 skill 開輸出：`POST /api/window/output?spout=1`（要透明背景加 `&transparent=1`），`GET /api/window/output` 確認 `sending` 是 `true`，請使用者在 OBS 加「Spout2 Capture」選 Yugodo。外掛沒裝就不要開，回到第 1 種。**沒開輸出就沒有「Yugodo」這個 Spout 來源**（預設是關的），所以不要只叫使用者去 OBS 選 Spout。
 
 
-### 11. 確認兩件事都成立
+### 11. 確認三件事都成立
 
-1. **視窗開著、有角色**：`yugodo_windows`，或 `GET http://127.0.0.1:<port>/api/window`，`open` 是 `true`、`model` 有值。要這次查到的結果，不是舊 log。
+1. **開著、有角色**：`yugodo_windows`，或 `GET http://127.0.0.1:<port>/api/window`，`open` 是 `true`、`model` 有值。要這次查到的結果，不是舊 log。收在系統匣（`hidden: true`）是預設，不用叫出來。
 2. **你能操作它**：這個對話有 `yugodo_*` 工具，或上一條的 `GET` 你自己連得到。都沒有的話，確認 `YUGODO_RESULT` 的 `mcp` 裡使用者正在用的這個 App 是 `added`／`updated`／`unchanged`，回報時請他完全結束再重開這個 App。
+3. **聊天裡有面板**：呼叫 `yugodo_panel`（不用帶參數，只開一個視窗時自動用它）。這個 App 不會顯示面板、或使用者說沒看到時，改成顯示視窗：`yugodo_open` 帶 `show=true`，或 `POST http://127.0.0.1:<port>/api/window/show`。還沒有 `yugodo_*` 工具時同樣先顯示視窗，面板留到重開 App 後的新對話。
 
-不需要抓截圖驗證。兩件有一件不成立，就照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)處理，不要直接回報完成。
-
-**使用者要求在對話裡預覽時**，確認角色和控制連線後，在目前對話中對該視窗呼叫 `yugodo_panel`。`yugodo_open` 只負責啟動 Yugodo，不會開啟 MCP App。準備預覽時不操作 OBS、直播平台或開播按鈕。
-
-- 剛登記的工具若需重開 App 才載入，請使用者完全結束再重開 App，原樣貼上剛才的請求。先確認已啟動的 Yugodo，再呼叫 `yugodo_panel`。
-- 即時畫面需要在同一台 Windows 電腦上使用支援 MCP App 的聊天介面，並由使用者決定是否允許區域網路存取。只收到靜態圖或工具成功回覆，無法確認即時畫面。
-- 重開後仍無工具，或聊天介面不支援面板時，明說面板沒開啟。若只有靜態圖也要說清楚。可請使用者從 Windows 通知區的 Yugodo 圖示選「顯示視窗」。若你看不到面板，請使用者確認畫面是否會動。
+不需要抓截圖驗證。三件有一件不成立，就照[「連不到本機控制介面時」](#連不到本機控制介面時沙箱)處理，不要直接回報完成。
 
 最後清掉暫存（手動安裝時）：`if ($work) { Remove-Item -Recurse -Force $work }`。用一行安裝時它已經自己清掉了。
 
@@ -359,7 +357,7 @@ $w = Invoke-RestMethod -UseBasicParsing "http://127.0.0.1:$p/api/window"
 
 用使用者的語言，簡短說（不要講埠號、路徑、JSON，除非他問）：
 
-- 目前載入的角色。使用者要求預覽時，依步驟 11 說明實際確認的結果或下一步。確認桌面視窗可見後才能說它已顯示。
+- Yugodo 已經開好、現在是哪個角色，在哪裡看得到：有面板時說「聊天裡的 Yugodo 面板就是即時畫面，可以用滑鼠轉、拉近；要看完整視窗按面板右下角的『顯示 Yugodo 視窗』，或點工作列右下角的 Yugodo 圖示」；顯示了視窗時說視窗在桌面上。
 - 你能不能直接操作它：能的話說「之後直接跟我說就好，例如『把鏡頭拉近』『換成我的角色』」；要重開 App 才能用的話，**請他完全結束再重開**這個 App（Claude 桌面 App 要從系統匣「Quit」），在新的對話就能直接操作。
 - 有哪一步沒成功，照實說。
 - 不用主動講追蹤、OBS 怎麼設定；使用者問了再照步驟 9、10 做。

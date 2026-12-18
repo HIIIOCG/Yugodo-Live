@@ -91,7 +91,7 @@ Mac 上 Ctrl 的快捷鍵也可以用 Command。左選單「設定 → 快捷鍵
 
 視窗一打開時左選單和右側卡片面板都是收起的，畫面只有頂列和角色；按頂列兩端的鈕（或 Ctrl+B、Ctrl+J）才打開。
 
-- **頂列**：左邊是左選單鈕和目前的工作資料夾名稱，中間是標題，右邊是重新載入鈕（開發用，見「重新載入」）、透明模式、釘選、右側面板鈕、最小化、最大化、關閉。空白處拖曳移動視窗、連按兩下最大化；視窗四邊可以拉大小。
+- **頂列**：左邊是左選單鈕和目前的工作資料夾名稱，中間是標題，右邊是重新載入鈕（開發用，見「重新載入」）、透明模式、釘選、右側面板鈕、最小化、最大化、關閉。視窗縮窄時，工作資料夾名稱和標題會縮短，滑鼠停在文字上可看完整內容。空白處拖曳移動視窗、連按兩下最大化；視窗四邊可以拉大小。
 - **左選單**（可收合）：「新增工作資料夾」「開啟資料夾…」「儲存」三行；「編輯」和「設定」是下拉選單（編輯：復原、重做；設定：快捷鍵、重新整理清單，主題和顯示卡後端先灰色）；下面是工作資料夾清單，可以整段收起，點一下就切過去。
 - **右側卡片面板**（可收合，左緣拖曳改寬度；拖到比最小寬度還窄會收起）：一行一個分類，分類可以整行收起。每張卡片平常一行（圖示、名稱、目前的值、總開關），點一下在原地展開細項，同時只展開一張。還沒做的功能是灰色卡片，點開寫著打算做什麼。
   - 系統／畫面：**語言**（English／繁體中文）、**畫質**（抗鋸齒開關與 2×／4×／8×、背景色、垂直同步；Bloom、動態模糊、升頻灰色）、**透明模式**。Shader 改成每個角色各一張卡片，見「後製」。
@@ -113,7 +113,7 @@ Mac 上 Ctrl 的快捷鍵也可以用 Command。左選單「設定 → 快捷鍵
 - 「儲存」把目前的狀態寫回這個資料夾。切換工作資料夾是一步，可以復原。
 - 左選單的清單是最近開過的資料夾（記在 `preferences.json`，最多 12 個）加上 `workspaces` 資料夾裡的子資料夾。repo 附兩個範例：`workspaces/default`、`workspaces/face-closeup`。
 - 介面語言不屬於工作資料夾。
-- `preferences.json` 寫在 `workspaces` 旁邊，列在 `.gitignore` 裡。
+- `preferences.json` 寫在 `workspaces` 旁邊，列在 `.gitignore` 裡。裡面有介面語言、最近的資料夾和自動介面的記憶（`auto_ui`：開關、關掉的建議、做完的設定、泡泡有沒有收起來）。環境變數 `YUGODO_PREFERENCES=<檔案>` 改用另一個檔（測試視窗用）。
 
 ## 角色動起來
 
@@ -145,6 +145,25 @@ Mac 上 Ctrl 的快捷鍵也可以用 Command。左選單「設定 → 快捷鍵
 - **效能顯示多兩行**：「動作」是角色 0 每張的姿勢、飄動、joint 矩陣（這三項由 `rig.update` 自己量好回傳，姿勢只算一次）、蒙皮（重填並上傳調色盤；GPU 上的蒙皮算在 GPU 時間裡）、表情各花多少毫秒，和用了幾個 morph target。「工作流」是實際每秒幾拍，以及 `flow` 在工作流執行緒上量的每拍時間：最近一拍、最近 120 拍的平均與最長，和落後時跳過的拍數。同樣的數字在 `GET /api/window/perf`（`pose_ms`、`spring_ms`、`joints_ms`、`skin_ms`、`expression_ms`、`flow_pulse_ms`、`flow_pulse_avg_ms`、`flow_pulse_max_ms`、`flow_skipped`）。
 - **定住畫面**：`POST /api/window/animation?run=0` 讓角色停在目前的姿勢（工作流照跑），`run=1` 繼續；`tools\check-window.ps1` 逐點比對時用它。
 - 實測（RTX 5080、垂直同步）：三個 CC0 角色和工作室角色都穩定每秒 60 張，工作流 60 拍／秒；HairSample_Female 每張姿勢 0.003、飄動 0.02、joint 矩陣 0.002、蒙皮 0.05～0.13、表情 0.003 毫秒，GPU 0.05～0.06 毫秒；工作流每拍平均 0.03 毫秒（最長約 0.2）、沒有跳拍；工作室角色飄動 0.28、蒙皮 0.32 毫秒、GPU 0.09 毫秒。
+
+### 腳貼地（地面與腳部 IK）
+
+動作（待機、走動、追蹤）把骨架擺好之後，每一格再把腳對到地面，彈簧骨（頭髮、裙子）在這之後才算。程式在 `src/ground.rs`、`src/foot_ik.rs`，接在 `CharacterAnim::pose_rig`。
+
+- **地面**：`ground::Ground` trait：`height_at(x, z)`（世界座標，公尺）、`normal_at(x, z)`、`cast_down(點)`（往下的射線）；後兩個有預設實作，從 `height_at` 算。現在只有 `FlatGround`（y = 0，攝影棚地板的高度）。之後的地形、高度圖只要實作這個 trait 交給 `CharacterAnim::update`，IK 的程式不用改（測試用一個斜坡驗過）。
+- **哪些骨頭**：用 VRM 的人形骨架對應表找左右的 UpperLeg／LowerLeg／Foot（VRM 0.x 和 1.0 一樣，不看骨頭名字）。缺一根的那條腿跳過，兩條都不完整就整個不做。鞋底從模型自己量：靜止姿勢下跟著腳（和腳趾）骨頭的頂點，最低的地方是鞋底，前後兩端各往內 12% 是「腳跟」和「前腳掌」兩個接觸點（厚底鞋、高跟鞋都量得到）。
+- **每一格做什麼**：
+  1. 腳跟和前腳掌各往下打一條射線，知道鞋底離地多高。
+  2. 兩端都靠近地面時，把腳掌轉到地面的法線（最多 50°）；踮腳（一端高）時維持動作的角度。
+  3. 鞋底在地面下：當格抬回地面。離地不到腿長的 3.75%（腿長 75 cm 時 2.8 cm）：拉到地面踩實；到 9.4%（7 cm）之間平滑交還給動作，更高的腳（抬腳、跳）不管。
+  4. 腳的新位置腿伸不到（超過腿長的 99.9%；動作本來更直就照動作）時，骨盆往下，最多腿長的 30%，約 0.1 秒跟上。
+  5. 大腿、小腿用解析式的兩骨 IK 轉到腳踝的新位置：膝蓋維持動作原本彎的那一側，腿幾乎打直時朝大腿自己的正面彎（pole）。腳掌用自己的旋轉，不被腿帶著轉。
+- **不會跳**：每一步都是姿勢的連續函數；開關切換 0.25 秒淡入淡出；往下貼地約 0.04 秒跟上。
+- **不作用的時候**：角色套著功能包的姿勢（坐沙發等，那些由穿模檢查和 `motion-fit` 負責；穿模檢查用的探針也不套），走動的角色坐下時依比例淡出。
+- **開關**：設定 `ik.foot_grounding`（預設開；舊工作資料夾沒有這欄也是開）。面板「場景」那一列的「腳貼地」卡片；節點 `ik` 的 `foot_grounding`（`POST /api/window/node?id=ik&param=foot_grounding`，body `true`／`false`），或設定 patch `{"ik":{"foot_grounding":false}}`。
+- **量**：`GET /api/window` 的 `characters[N].feet`：`grounding`（套用多少，0–1）、`pelvis_drop`（骨盆降了幾公尺）、`soles`（左、右鞋底最低點離地幾公尺，負的是在地面下）。開著時兩隻腳應該是 0。
+- **攝影棚地板**：腳貼地開著時，舞台的地板、影子和接觸陰影都用地面的高度（0）；關掉時照舊用角色靜止時的鞋底高度。
+- **還沒有**：水平方向的鎖腳（防滑步）、地形。
 
 ## 即時追蹤（身體 webcam／VMC、臉部 VMC／iPhone／OpenSeeFace）
 
@@ -179,6 +198,7 @@ OpenSeeFace（127.0.0.1:11573）─┤   （VRM 表情／ARKit 52＋頭、眼）
     - **診斷**（卡片狀態列下方，也在 `GET /api/window` 的 `tracking.face["0"].vmc`、`tracking.body["0"].vmc`）：`listening`、`packets_per_second`、`packets`、`sender`、`since_last_packet_ms`、`recent_addresses`、`blend_names`、`matched`（「送來的名稱 -> 標準名稱」）、`unknown`、`head_pose`、`eye_pose`、`pings`（VMCFacial 找電腦的訊息數）。臉部卡片每收到一次 `Blend/Apply` 才送出一格（VMCFacial 一格拆成 3 個封包，不會一格送三次）；從來沒有 `Apply` 的送出端每個封包都送。注意：VMCFacial 臉部追丟時會改送待機動畫，所以「上一包多久前」看不出追丟。
     - ARKit 名稱經 `tracking::arkit_to_vrm` 轉成 VRM 預設表情（角色沒有 perfect sync 表情時）：眨眼、`aa/ih/ou/ee/oh`、喜怒哀驚，以及視線 `lookLeft/Right/Up/Down`（`eyeLookOut/In/Up/Down`）。角色的 VRM 有 ARKit 名稱的自訂表情（perfect sync）時直接用，不另外推。
   - **iPhone：iFacialMocap／Facemotion3d**：在 UDP 49983 收資料（所有介面，手機走 Wi‑Fi），沒收到資料時每 2 秒送一次 iFacialMocap 的握手，第一次 Windows 防火牆會詢問。Facemotion3d 用它的「iFacialMocap 相容」模式。
+    - **左右鏡像**：手機追蹤時，Data Preview 的開關會讓灰臉與角色一起切換左右方向，預設開啟。工作流中的臉部鏡像也會同步反映在這個開關和兩個畫面。
     - **手機 IP 留空＝自動找**（2026-12-03 起的預設）：握手送到 255.255.255.255 和這台電腦每個私人網段的廣播位址（例如 192.168.1.255），第一支送來臉部資料的手機就用它（卡片和 `face.phone` 顯示它的 IP）；它安靜超過 3 秒後，別支手機也可以接手。App 裡自己填了電腦 IP 主動送來的也一樣收。填了 IP 就和以前一樣只採用那支。
     - **配對畫面**：選 iPhone 時卡片顯示 QR code（iFacialMocap 的 App Store 頁 `https://apps.apple.com/app/id1489470545`，掃了可以安裝或按「打開」）和大字的電腦 IP（有手機時挑和它同網段那張網卡，沒有時挑第一個私人網段），接上後換成「已接上 iPhone …」。兩個 App 都沒有可以帶入 IP 的 URL scheme 或 QR 配對（查證和來源見 `docs/LOG/2026-12-03_iphone-qr-pairing.md`），所以 QR code 只負責打開 App，接上靠自動找。程式在 `src/phone_pair.rs`（QR 用 `qrcodegen` crate）。
     - **AI 一句話叫出來**：`POST /api/window/tracking/iphone/pair?row=0` 切到 iPhone、開始自動找、打開卡片，回 `qr_text`、`qr_svg`、`pc_address`、`user_steps`、`face`（目前狀態）；`GET` 同網址只查狀態，`?stop=1` 中斷；`GET /api/window/tracking/iphone/qr.svg` 是 QR code 圖。

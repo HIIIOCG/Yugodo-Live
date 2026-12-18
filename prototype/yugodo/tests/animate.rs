@@ -95,6 +95,7 @@ fn the_idle_clip_moves_every_cc0_model_without_flipping_it() {
                 &gpu,
                 &gpu_model,
                 glam::Mat4::IDENTITY,
+                &yugodo::ground::FlatGround::default(),
             );
             assert!(times.pose_ms.is_finite() && times.skin_ms.is_finite());
             if frame % 30 != 0 {
@@ -158,7 +159,7 @@ fn expressions_move_morph_targets_on_the_gpu() {
         ..View::default()
     };
     let mut render = |expressions: Option<&BTreeMap<String, f32>>, gpu: &mut Gpu| {
-        let times = anim.update(None, None, None, expressions, 0.0, gpu, &gpu_model, glam::Mat4::IDENTITY);
+        let times = anim.update(None, None, None, expressions, 0.0, gpu, &gpu_model, glam::Mat4::IDENTITY, &yugodo::ground::FlatGround::default());
         let frame = gpu
             .render_lit(&gpu_model, &view, &Lighting::default(), 256, 256, DEFAULT_BACKGROUND)
             .unwrap();

@@ -90,6 +90,9 @@ pub enum Command {
     Input(Vec<InputStep>),
     /// Set one parameter of one node: id, parameter, value.
     Node(String, String, serde_json::Value, Reply),
+    /// Set several values of the tree as one step: `<node id>.<param>` and
+    /// value, in order (src/tree.rs). Answers one line per value as stored.
+    Set(Vec<(String, serde_json::Value)>, Reply),
     /// Switch to a workspace of the left menu, by name or folder.
     Workspace(String, Reply),
     /// The object list of character row N (JSON), or, with (key, shown),
@@ -102,6 +105,8 @@ pub enum Command {
     /// Close the window: `true` without asking (unsaved changes are
     /// dropped), `false` as the close button does (asks when unsaved).
     Close(bool),
+    /// The last panel disconnected and its reload grace period elapsed.
+    LastPanelClosed,
     /// Rebuild from source and swap the window for the new build (as the
     /// reload button does).
     Reload,
@@ -149,9 +154,15 @@ pub enum Command {
     /// The tray menu's quit: as the close button (asks when there are
     /// unsaved changes, showing the window to ask).
     TrayQuit,
+    /// A click on a suggestion card, or the Auto UI switch
+    /// (`POST /api/window/suggestions/action`, `/panel/suggestions/action`;
+    /// src/auto_ui.rs). Checked and carried out on the window thread.
+    Suggestion(SuggestionRequest, Sender<SuggestionReply>),
     /// A command sent by a registered AI (`X-Agent`): the undo steps it
     /// makes, and its injected mouse, are attributed to that AI.
     As(crate::agents::Author, Box<Command>),
+    /// Keep human panel gestures out of AI chat ownership while preserving history attribution.
+    PanelGesture(Box<Command>),
 }
 
 impl Command {
@@ -178,11 +189,13 @@ impl Command {
             Command::Tutorial(_) => "tutorial",
             Command::Input(_) => "input",
             Command::Node(..) => "node",
+            Command::Set(..) => "set",
             Command::Workspace(..) => "workspace",
             Command::Objects(..) => "objects",
             Command::Transparent(_) => "transparent",
             Command::Pin(_) => "pin",
             Command::Close(_) => "close",
+            Command::LastPanelClosed => "panel/detached",
             Command::Reload => "reload",
             Command::ImportModel(..) => "model/import",
             Command::Animate(_) => "animation",
@@ -198,9 +211,50 @@ impl Command {
             Command::Pointer(_) => "pointer",
             Command::ShowWindow => "show",
             Command::TrayQuit => "quit",
-            Command::As(_, inner) => inner.kind(),
+            Command::Suggestion(..) => "suggestion",
+            Command::As(_, inner) | Command::PanelGesture(inner) => inner.kind(),
         }
     }
+}
+
+/// What can be asked of the suggestion bubbles. There is nothing else: no
+/// command text, no path, no file name goes through here.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SuggestionRequest {
+    /// An explicit local UI gesture. The caller cannot choose a URL.
+    ReturnToChat,
+    Visit { round: String, revision: u64 },
+    AcknowledgeWelcome { from_panel: bool },
+    Chat { text: String },
+    ReplaceBubbles { revision: u64, options: Vec<crate::auto_ui::AiOption> },
+    /// Do what the card offers. `revision` is the list the click was made
+    /// in (an older one is refused). `choice`, for a card that asks the
+    /// user to pick: a name from the window's own lists (a character, a
+    /// scene) or one of the card's fixed values; anything else is refused.
+    /// `from_panel`: clicked in the chat panel, so a card whose setup is in
+    /// the window brings the window forward.
+    Run { id: String, revision: u64, choice: Option<String>, from_panel: bool },
+    /// Close the card (remembered).
+    Dismiss { id: String, revision: u64 },
+    /// Show the closed and finished cards again.
+    Reset,
+    /// The Auto UI switch.
+    Enable(bool),
+    /// Go into a round of the window's bubbles (`revision` as for `Run`).
+    Enter { round: String, revision: u64 },
+    /// One round back in the window's bubbles.
+    Back,
+    /// Fold the bubbles into their button (`true`) or unfold them: the
+    /// window's, or the chat panel's own (`from_panel`). Remembered.
+    Collapse { collapsed: bool, from_panel: bool },
+}
+
+/// The window's answer: an HTTP status and a JSON body that always holds
+/// the suggestions as they are afterwards (`suggestions`).
+#[derive(Debug, Clone)]
+pub struct SuggestionReply {
+    pub status: u16,
+    pub body: serde_json::Value,
 }
 
 /// `POST /api/window/crowd`: how many, which model (none: character 1's),
@@ -607,10 +661,7 @@ impl ViewPatch {
         // of it: the fixed camera in use, or the picture on screen.
         let base = view.preset.fixed().or(current);
         if self.reset {
-            *view = View {
-                preset: if view.preset.fixed().is_some() { Preset::Body } else { view.preset },
-                ..View::default()
-            };
+            *view = View::start(if view.preset.fixed().is_some() { Preset::Body } else { view.preset });
         }
         if let Some(preset) = self.preset {
             view.preset = preset;
@@ -673,7 +724,7 @@ impl LightPatch {
     /// elevation is limited by [`Lighting::from_angles`].
     pub fn apply(&self, light: &mut Lighting) {
         if self.reset {
-            *light = Lighting::default();
+            *light = Lighting::studio();
         }
         let azimuth = self.azimuth.filter(|v| v.is_finite());
         let elevation = self.elevation.filter(|v| v.is_finite());
@@ -872,6 +923,22 @@ pub struct CharacterStatus {
     /// no scene), "hint" / "search" (found in the scene), "outside" (the
     /// scene has nowhere to stand: in front of it). None while not loaded.
     pub spot: Option<String>,
+    /// Its feet on the ground (foot grounding, src/foot_ik.rs); none
+    /// without a rig or without legs.
+    pub feet: Option<FeetStatus>,
+}
+
+/// A character's feet as last posed.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct FeetStatus {
+    /// How much of the foot grounding is applied: 0 off (switched off, or
+    /// in a feature's pose) … 1 on.
+    pub grounding: f64,
+    /// How far the grounding lowers the pelvis, metres.
+    pub pelvis_drop: f64,
+    /// Lowest point of the left and of the right sole above the ground,
+    /// metres (negative: under it); none for a leg the model lacks.
+    pub soles: [Option<f64>; 2],
 }
 
 /// The state of the window's user interface.
@@ -966,10 +1033,10 @@ impl Default for WindowStatus {
             cpu_ms: 0.0,
             present_ms: 0.0,
             frames: 0,
-            view: ViewStatus::from(&View::default()),
+            view: ViewStatus::from(&View::studio()),
             views: Default::default(),
             shot: None,
-            light: LightStatus::from(&Lighting::default()),
+            light: LightStatus::from(&Lighting::studio()),
             skipped: None,
             last_error: None,
             viewport: [0; 4],
@@ -1009,10 +1076,27 @@ pub struct WindowLink {
     wake: Arc<dyn Fn() + Send + Sync>,
     status: Arc<Mutex<WindowStatus>>,
     published: Arc<Mutex<Published>>,
+    suggestions: Arc<Mutex<crate::auto_ui::Snapshot>>,
+    pub(crate) chat: crate::bubble_chat::Shared,
     agents: crate::agents::Shared,
+    pub(crate) panels: crate::panel_lifetime::Shared,
 }
 
 impl WindowLink {
+    /// The suggestion cards as last published (src/auto_ui.rs).
+    pub fn suggestions(&self) -> crate::auto_ui::Snapshot {
+        self.suggestions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    pub(crate) fn capture_row(&self, round: &str) -> Option<usize> {
+        let snapshot = self.suggestions.lock().unwrap_or_else(|e| e.into_inner());
+        snapshot.menu.round(round)?;
+        snapshot.menu.capture_row
+    }
+
     /// The AIs that joined (shared with the window loop).
     pub fn agents(&self) -> &crate::agents::Shared {
         &self.agents
@@ -1045,10 +1129,20 @@ pub struct WindowEnd {
     pub commands: Receiver<Command>,
     status: Arc<Mutex<WindowStatus>>,
     published: Arc<Mutex<Published>>,
+    suggestions: Arc<Mutex<crate::auto_ui::Snapshot>>,
+    pub(crate) chat: crate::bubble_chat::Shared,
     pub agents: crate::agents::Shared,
+    pub(crate) panels: crate::panel_lifetime::Shared,
 }
 
 impl WindowEnd {
+    pub fn publish_suggestions(&self, snapshot: crate::auto_ui::Snapshot) {
+        *self
+            .suggestions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = snapshot;
+    }
+
     pub fn publish(&self, status: WindowStatus) {
         *lock(&self.status) = status;
     }
@@ -1066,20 +1160,29 @@ pub fn link(wake: impl Fn() + Send + Sync + 'static) -> (WindowLink, WindowEnd) 
     let (sender, commands) = channel();
     let status = Arc::new(Mutex::new(WindowStatus::default()));
     let published = Arc::new(Mutex::new(Published::default()));
+    let chat = crate::bubble_chat::Shared::default();
+    let suggestions = Arc::new(Mutex::new(crate::auto_ui::Snapshot::default()));
     let agents = crate::agents::shared();
+    let panels = crate::panel_lifetime::Shared::default();
     (
         WindowLink {
             sender,
             wake: Arc::new(wake),
             status: status.clone(),
             published: published.clone(),
+            suggestions: suggestions.clone(),
+            chat: chat.clone(),
             agents: agents.clone(),
+            panels: panels.clone(),
         },
         WindowEnd {
             commands,
             status,
             published,
+            suggestions,
+            chat,
             agents,
+            panels,
         },
     )
 }
@@ -1229,7 +1332,8 @@ mod tests {
             ..LightPatch::default()
         }
         .apply(&mut light);
-        assert_eq!(light, Lighting::default());
+        // Reset: the window's starting light (the studio stage).
+        assert_eq!(light, Lighting::studio());
         LightPatch {
             reset: true,
             azimuth: Some(180.0),
@@ -1240,7 +1344,7 @@ mod tests {
         assert_eq!(status.azimuth.abs(), 180.0);
         assert_eq!(
             status.elevation,
-            LightStatus::from(&Lighting::default()).elevation
+            LightStatus::from(&Lighting::studio()).elevation
         );
     }
 

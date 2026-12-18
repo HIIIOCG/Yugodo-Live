@@ -15,10 +15,13 @@ Yugodo 是一個在使用者電腦上執行的視窗程式，同時在 `127.0.0.
 |---|---|
 | `yugodo_windows` | 列出開著的視窗（埠、pid、角色）；只開一個視窗時不用先叫它，直接用要用的工具 |
 | `yugodo_open` | 開視窗（不搶焦點），已經開著就不重開 |
-| `yugodo_status`、`yugodo_models`、`yugodo_settings` | 讀狀態（預設是摘要，`full: true` 才有效能數字）、角色清單、設定 |
-| `yugodo_set_settings` | 改設定（`patch` 是 JSON merge patch）；不是設定的欄位會被擋下並列出來 |
-| `yugodo_set_character`、`yugodo_camera`、`yugodo_light`、`yugodo_animation` | 換角色、鏡頭、光、動作定住／繼續 |
-| `yugodo_screenshot` | 抓 3D 畫面回來看（預設 768 寬）。鏡頭、光、設定、復原改完會自己附一張小預覽，不用再叫它；換角色後、要看細節或使用者要圖時才用 |
+| `yugodo_status` | 舞台卡，動手前先讀：台上有什麼（量到的姿勢、鏡頭拍到什麼、光、`!` 開頭的問題）、可以載入的角色和身高、每個值現在多少。`full: true` 是含效能數字的原始狀態 |
+| `yugodo_models` | 角色清單，每個附身高（公尺） |
+| `yugodo_find`、`yugodo_set` | 找參數：`q` 給一個詞或使用者的整句話，回路徑、現在的值、範圍、往上調會怎樣。設值：`values` 是 `{"路徑": 值, …}`，一次設多個算一步復原 |
+| `yugodo_suggestions` | 讀視窗現在給使用者的建議（自動介面：連手機做臉部追蹤、用 webcam 捕捉身體動作、換角色、換場景、預覽構圖…），每個附一句使用者可以說的話；`menu` 是使用者看到的泡泡（首次收在主角肩側圓球，點開後顯示操作及返回最近操作者的「與 AI 對話」文字連結）。使用者問「接下來可以做什麼」時用。只讀 |
+| `yugodo_bubbles` | 根據使用者剛才說的話更新舞台選項。先讀建議取得 revision，再送兩至三個含 label 和 round 或 prompt 的選項 |
+| `yugodo_set_character`、`yugodo_camera`、`yugodo_light`、`yugodo_animation` | 換角色、鏡頭、光（方向、冷暖 `warmth`、亮度 `brightness`）、動作定住／繼續 |
+| `yugodo_screenshot` | 抓 3D 畫面回來看（預設 768 寬）。會改畫面的工具改完都回量測表（台上現在的樣子寫成數字，`!` 開頭的是問題），拿數字對照使用者要的就好；要看細節或使用者要圖時才用 |
 | `yugodo_undo` | 復原（`redo: true` 重做） |
 | `yugodo_feature` | 送出或取代功能包（家具、物件、姿勢、動作），附小圖和穿模檢查結果 |
 | `yugodo_help` | 內建說明：topic `api` 是所有控制介面路徑，`feature` 是功能包精簡說明，`feature:<標題>` 是完整說明的一節 |
@@ -58,13 +61,14 @@ $rel = Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'yugodo' } 
 ## 開啟
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$yh\start.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$yh\start.ps1" -Hidden
 ```
 
+- `-Hidden`：在背景開啟，只有系統匣圖示；接著在聊天裡用 `yugodo_panel` 開面板給使用者看。使用者說要看視窗、或這個 App 不會顯示面板時才顯示（`POST /api/window/show`，或 `yugodo_open` 帶 `show=true`）。
 - 預設 `--focus off`：開視窗但不搶鍵盤焦點。要切到別的工作資料夾加 `-Workspace <名稱>`。
 - 它會等到控制介面回應，印出一行 JSON：`{"ok":true,"pid":…,"port":4191,"url":"http://127.0.0.1:4191/",…}`。之後的指令都用這個 `port`。
 - 失敗時 `ok` 是 `false`，`error` 和 `log_tail` 說明原因，完整記錄在 `logs\`。
-- 有 `yugodo_open` 工具時優先用它：MCP 伺服器在 App 的沙箱外執行。你的指令在沙箱裡（例如 ChatGPT 的「Work with ChatGPT」、Codex 預設權限）時，可能連不到 `127.0.0.1`，你開的程式也可能在指令結束時被關掉。
+- 有 `yugodo_open` 工具時優先用它（不帶 `show`，收在系統匣），再呼叫 `yugodo_panel`：MCP 伺服器在 App 的沙箱外執行。你的指令在沙箱裡（例如 ChatGPT 的「Work with ChatGPT」、Codex 預設權限）時，可能連不到 `127.0.0.1`，你開的程式也可能在指令結束時被關掉。
 - 視窗有沒有開，以這次 `yugodo_windows` 或 `GET /api/window` 的結果為準；`logs\` 裡的舊紀錄不算。
 - 真的要請使用者自己開時，請他「連按兩下 `<安裝資料夾>\yugodo.exe`」，不要叫他在 PowerShell 跑 `& "...\start.ps1"`（新電腦預設不准執行指令碼）。
 
@@ -86,15 +90,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$yh\start.ps1"
 
 | 要做的事 | 指令 |
 |---|---|
-| 狀態（模型、視角、光、工作資料夾、錯誤） | `GET /api/window` |
-| 模型清單 | `GET /api/models`（`name` 是 `models` 底下的相對路徑） |
+| 舞台卡（台上有什麼、可載入的角色和身高、每個值現在多少） | `GET /api/window/stage` |
+| 原始狀態（模型、視角、光、工作資料夾、錯誤、效能） | `GET /api/window` |
+| 模型清單 | `GET /api/models`（`name` 是 `models` 底下的相對路徑，`height` 是身高） |
 | 換模型 | `POST /api/window/model?name=vroid-hairsample-female/HairSample_Female.vrm` |
 | 加入使用者給的 `.vrm` | `POST /api/window/model/import?path=<完整路徑>&row=<行>` |
 | 鏡頭 | `POST /api/window/view?preset=body\|face&yaw=&pitch=&dist=&panx=&pany=&panz=&reset=1` |
-| 光的方向（度） | `POST /api/window/light?az=&el=&reset=1` |
+| 光：方向（度）、冷暖（−1 到 +1，正的偏暖）、亮度（級數，正的變亮） | `POST /api/window/light?az=&el=&warmth=&brightness=&reset=1` |
+| 找參數 | `GET /api/window/find?q=<一個詞或整句話>`：回 `路徑 = 現在的值 (範圍) — 往上調會怎樣` |
+| 一次設多個值（一步復原） | `POST /api/window/set`，body `{"display/quality.contrast": 1.3, "character/0/model.yaw": 30}` |
 | 動作定住／繼續 | `POST /api/window/animation?run=0\|1` |
-| 全部設定 | `GET /api/window/settings`；改用 JSON merge patch：`POST /api/window/settings`，例如 `{"camera":{"yaw":30}}` |
-| 節點與參數 | `GET /api/window/nodes`；`POST /api/window/node?id=&param=`（body 是 JSON 值） |
+| 全部設定的原始 JSON | `GET /api/window/settings`；改用 JSON merge patch：`POST /api/window/settings`，例如 `{"camera":{"yaw":30}}` |
+| 改一個節點參數 | `POST /api/window/node?id=&param=`（body 是 JSON 值） |
 | 復原／重做 | `POST /api/window/undo`、`POST /api/window/redo`；紀錄 `GET /api/window/history` |
 | 切工作資料夾 | `POST /api/window/workspace?name=` |
 | 抓畫面（只有 3D 區，不含介面） | `GET /api/window/frame.png` |

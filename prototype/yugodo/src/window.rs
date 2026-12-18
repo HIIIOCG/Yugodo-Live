@@ -95,6 +95,9 @@ pub struct Options {
     pub hidden: bool,
 }
 
+/// The character a window starts with when none is named (the one the
+/// installer ships).
+const DEFAULT_MODEL: &str = "vroid-hairsample-female/HairSample_Female.vrm";
 /// Two left presses this close together are a double click.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 const DOUBLE_CLICK_PIXELS: f64 = 6.0;
@@ -114,6 +117,8 @@ const PREFERENCES: &str = "preferences.json";
 const INSTALL_LANGUAGE: &str = "install-language.txt";
 /// Recent workspace folders remembered.
 const RECENT: usize = 12;
+/// How often the suggestion rules look at the window (src/auto_ui.rs).
+const AUTO_UI_EVERY: Duration = Duration::from_millis(250);
 /// Characters stand this many times the tallest one's height apart ...
 const CHARACTER_SPACING: f32 = 0.45;
 /// ... and at least this far (metres).
@@ -603,6 +608,21 @@ struct Preferences {
     install_language: Option<String>,
     /// Workspace folders, most recent first.
     recent: Vec<String>,
+    /// Auto UI: its switch, the suggestion cards the user closed and the
+    /// setups that are finished (src/auto_ui.rs).
+    auto_ui: crate::auto_ui::Memory,
+}
+
+/// Where preferences.json is: beside the workspaces folder, or the file
+/// `YUGODO_PREFERENCES` names (a test window keeps its own, so it neither
+/// reads nor changes what the user chose).
+fn preferences_path(workspaces_dir: &Path) -> PathBuf {
+    if let Some(path) = std::env::var_os("YUGODO_PREFERENCES").filter(|path| !path.is_empty()) {
+        return PathBuf::from(path);
+    }
+    workspaces_dir
+        .parent()
+        .map_or_else(|| PathBuf::from(PREFERENCES), |dir| dir.join(PREFERENCES))
 }
 
 impl Preferences {
@@ -882,6 +902,7 @@ struct Viewer {
     input_queue: VecDeque<InputStep>,
     /// The AI whose command is being carried out (`X-Agent`).
     actor: Option<crate::agents::Author>,
+    panel_gesture: bool,
     /// The AI whose injected input is being carried out: the undo steps it
     /// causes, and the cursor, are its.
     input_actor: Option<crate::agents::Author>,
@@ -998,6 +1019,13 @@ struct Viewer {
     /// Interface scale to simulate (`YUGODO_UI_SCALE=1` shows the UI as
     /// on a 100 % screen, with the 1x icons), whatever the screen's own.
     ui_scale: Option<f32>,
+    /// Auto UI: the rules that pick the suggestion cards (src/auto_ui.rs),
+    /// when they last looked at the window, and the list as last published
+    /// (what the cards over the 3D view are drawn from).
+    auto_ui: crate::auto_ui::Engine,
+    auto_ui_checked: Option<Instant>,
+    feature_tip_until: Option<Instant>,
+    auto_ui_shown: crate::auto_ui::Snapshot,
 }
 
 impl Viewer {
@@ -1018,8 +1046,8 @@ impl Viewer {
             failed_models: HashSet::new(),
             framing: None,
             steady: None,
-            view: View::default(),
-            lighting: Lighting::default(),
+            view: View::studio(),
+            lighting: Lighting::studio(),
             committed: settings.clone(),
             saved_state: settings.clone(),
             settings,
@@ -1031,6 +1059,7 @@ impl Viewer {
             pending_textures: egui::TexturesDelta::default(),
             input_queue: VecDeque::new(),
             actor: None,
+            panel_gesture: false,
             input_actor: None,
             drawn: None,
             settled: 0,
@@ -1056,9 +1085,7 @@ impl Viewer {
             drag_origin: None,
             window_drag: None,
             window_drags: 0,
-            preferences: workspaces_dir
-                .parent()
-                .map_or_else(|| PathBuf::from(PREFERENCES), |dir| dir.join(PREFERENCES)),
+            preferences: preferences_path(&workspaces_dir),
             viewport: [0; 4],
             workspaces: Vec::new(),
             prefs: Preferences::default(),
@@ -1099,6 +1126,10 @@ impl Viewer {
                 .ok()
                 .and_then(|v| v.parse::<f32>().ok())
                 .filter(|v| v.is_finite() && (0.5..=4.0).contains(v)),
+            auto_ui: crate::auto_ui::Engine::new(Default::default()),
+            auto_ui_checked: None,
+            feature_tip_until: None,
+            auto_ui_shown: Default::default(),
             tracking: crate::tracking::Hub::new(),
             reloader: crate::reload::Reloader::new(),
             reload_error: None,
@@ -1238,6 +1269,7 @@ impl Viewer {
         let mut start = Settings::default();
         start.display.vsync = self.options.vsync;
         self.prefs = Preferences::load(&self.preferences);
+        self.auto_ui = crate::auto_ui::Engine::new(self.prefs.auto_ui.clone());
         let language = self
             .prefs
             .language
@@ -1282,7 +1314,14 @@ impl Viewer {
             start.flow = Some(self.default_flow(&base));
         }
         if start.characters[0].model.is_none() {
-            start.characters[0].model = self.models.first().cloned();
+            // The bundled sample character when it is there (the studio
+            // stage's default), else the first model in the folder.
+            start.characters[0].model = self
+                .models
+                .iter()
+                .find(|m| m.eq_ignore_ascii_case(DEFAULT_MODEL))
+                .or(self.models.first())
+                .cloned();
         }
         if start.characters[0].model.is_none() {
             let error = "no .vrm files in the models folder".to_string();
@@ -1329,6 +1368,8 @@ impl Viewer {
                 self.tray = None;
             }
         }
+        self.end.panels.lock().unwrap_or_else(|e| e.into_inner()).managed = self.hidden
+            && std::env::var_os("YUGODO_PANEL_OWNED").is_some_and(|v| v == "1");
         // A hidden window gets no redraw requests on some platforms, so the
         // first frame is drawn here.
         self.frame();
@@ -1495,6 +1536,8 @@ impl Viewer {
         let spots = self.scene_spots(count, tallest, widest, &avoid);
         let (frame, frame_yaw) = self.scene_frame();
         let held = self.anim_held;
+        let dragging = self.char_drag.is_some();
+        let mut jump = false;
         for &index in &placed {
             let placement = self.settings.characters.get(index).and_then(|c| c.placement);
             let Some(cast) = self.cast[index].as_mut() else { continue };
@@ -1520,10 +1563,18 @@ impl Viewer {
                     ((Vec3::new(x - middle_x, 0.0, 0.0), 0.0), "row")
                 }
             };
-            cast.spot = spot;
+            let was = std::mem::replace(&mut cast.spot, spot);
             cast.arranged = cast.reach;
             if cast.placed && cast.offset == offset && cast.yaw == yaw {
                 continue;
+            }
+            // Put somewhere else by a setting (to or from a place given by
+            // hand; not dragged with the mouse, not the row closing up):
+            // the camera goes with it at once instead of travelling there
+            // for seconds, so the next frame and the next measurement show
+            // the framing as it stays.
+            if cast.placed && (spot == "hand" || was == "hand") && !dragging {
+                jump = true;
             }
             cast.offset = offset;
             cast.yaw = yaw;
@@ -1537,8 +1588,9 @@ impl Viewer {
                 lock_gpu(gpu).place_at(&cast.shown.gpu_model, place);
             }
         }
-        if placed != self.layout {
-            // A different set of characters: frame them at once.
+        if placed != self.layout || jump {
+            // A different set of characters, or one put somewhere else:
+            // frame them at once.
             self.framing = None;
             self.layout = placed;
         }
@@ -1816,8 +1868,12 @@ impl Viewer {
             }
         }
         self.merged_props.still = still_now;
-        let mut changed = false;
+        // A feature that is gone takes its merged model with it: the list
+        // on the GPU is sent again, or the removed props stay in the
+        // picture (and keep the exposure metering on).
+        let had = self.merged_props.features.len();
         self.merged_props.features.retain(|f, _| still_members.contains_key(f));
+        let mut changed = self.merged_props.features.len() != had;
         for (feature, members) in &still_members {
             let signature = {
                 use std::hash::{Hash, Hasher};
@@ -2333,6 +2389,7 @@ impl Viewer {
             view_proj: camera.view_proj,
             fov_y_deg: camera.fov_y.to_degrees(),
             light: Some(self.lighting.direction()),
+            grade: Some(crate::tree::light_grade(&self.snapshot())),
             scenery: self.stage.as_ref().map(|s| s.name.clone()),
             characters,
             things,
@@ -3066,7 +3123,7 @@ impl Viewer {
             roam: None,
         });
         if reset_view {
-            self.view = View::default();
+            self.view = View::studio();
         }
         self.camera = None;
         self.framing = None;
@@ -3100,6 +3157,9 @@ impl Viewer {
         };
         if self.history.record_by(self.change_source, author.clone(), &self.committed, &now) {
             self.status_dirty = true;
+            if !self.panel_gesture && (self.change_source == "ai" || author.is_some() || self.injecting) {
+                crate::agents::lock(&self.end.agents).operated(author.as_ref());
+            }
             if let (Some(author), Some((entry, _))) = (&author, self.history.list().last()) {
                 crate::agents::lock(&self.end.agents).note_action(&author.id, &entry.label, Some(&entry.changes), Instant::now());
             }
@@ -3230,6 +3290,7 @@ impl Viewer {
             let model = &cast.shown.gpu_model;
             let place = cast.place();
             if let Some(anim) = &mut cast.anim {
+                anim.foot_grounding = self.settings.ik.foot_grounding;
                 if !self.anim_held {
                     // Row `index` reads character `index` of the workflow.
                     let pose = snapshot.as_ref().and_then(|s| s.pose(index as u32));
@@ -3257,6 +3318,7 @@ impl Viewer {
                         &gpu,
                         model,
                         place,
+                        &ground(),
                     ));
                 }
                 subjects.push(anim.framing(model, place));
@@ -3634,6 +3696,12 @@ impl Viewer {
                     visible: self.row_visible(index),
                     moving: cast.as_ref().is_some_and(|c| c.anim.is_some()),
                     spot: cast.as_ref().map(|c| c.spot.to_string()),
+                    feet: cast.as_ref().and_then(|c| {
+                        let (grounding, pelvis_drop, soles) = c.anim.as_ref()?.feet_status(&c.shown.gpu_model, c.place(), &ground())?;
+                        // Millimetres; no -0.
+                        let mm = |v: f32| (v as f64 * 1000.0).round() / 1000.0 + 0.0;
+                        Some(crate::control::FeetStatus { grounding: mm(grounding), pelvis_drop: mm(pelvis_drop), soles: soles.map(|s| s.map(mm)) })
+                    }),
                     offset: cast.as_ref().map_or([0.0; 3], |c| {
                         c.offset.to_array().map(|v| (v * 1000.0).round() / 1000.0)
                     }),
@@ -3764,8 +3832,20 @@ impl Viewer {
 
     // -- Commands from the control interface ---------------------------------
 
+    fn operated_if(&self, changed: bool) {
+        if changed && !self.panel_gesture {
+            crate::agents::lock(&self.end.agents).operated(self.actor.as_ref());
+        }
+    }
+
     fn handle_commands(&mut self) {
         while let Ok(command) = self.end.commands.try_recv() {
+            self.actor = None;
+            self.panel_gesture = matches!(command, Command::PanelGesture(_));
+            let command = match command {
+                Command::PanelGesture(inner) => *inner,
+                other => other,
+            };
             // A change from the AI is its own undo step: finish the user's
             // pending step first.
             // The chat panel's mouse is the user's hand, as in the window:
@@ -3781,6 +3861,11 @@ impl Viewer {
                 }
                 Command::TrayQuit => {
                     self.tray_quit();
+                    continue;
+                }
+                // The user's click on a suggestion card in the chat panel.
+                Command::Suggestion(request, reply) => {
+                    let _ = reply.send(self.control_suggestion(request));
                     continue;
                 }
                 command => command,
@@ -3810,19 +3895,31 @@ impl Viewer {
                 }
                 Command::Light(patch) => patch.apply(&mut self.lighting),
                 Command::Crowd(request, reply) => {
-                    let _ = reply.send(self.set_crowd(request));
+                    let changed = request.count > 0 || self.crowd.is_some();
+                    let result = self.set_crowd(request);
+                    self.operated_if(changed && result.is_ok());
+                    let _ = reply.send(result);
                     continue;
                 }
                 Command::Pet(request, reply) => {
-                    let _ = reply.send(self.set_pet(request));
+                    let changed = request.on || self.pet.is_some();
+                    let result = self.set_pet(request);
+                    self.operated_if(changed && result.is_ok());
+                    let _ = reply.send(result);
                     continue;
                 }
                 Command::IphonePair(row, on, reply) => {
-                    let _ = reply.send(self.pair_iphone(row, on));
+                    let changed = on || self.tracking.status().face.get(&row).is_some_and(|face| face.running);
+                    let result = self.pair_iphone(row, on);
+                    self.operated_if(changed && result.is_ok());
+                    let _ = reply.send(result);
                     continue;
                 }
                 Command::Traffic(request, reply) => {
-                    let _ = reply.send(self.set_traffic(request));
+                    let changed = request.on || self.traffic.is_some();
+                    let result = self.set_traffic(request);
+                    self.operated_if(changed && result.is_ok());
+                    let _ = reply.send(result);
                     continue;
                 }
                 Command::Vsync(on) => {
@@ -3833,7 +3930,10 @@ impl Viewer {
                     }
                 }
                 Command::TextureStream(request, reply) => {
-                    let _ = reply.send(self.texture_stream_command(request));
+                    let changed = request.reset || request.apply || request.auto.is_some_and(|on| on != self.streaming.auto) || request.budget_mb.is_some_and(|mb| mb.clamp(16,8192) != self.streaming.budget_mb);
+                    let result = self.texture_stream_command(request);
+                    self.operated_if(changed && result.is_ok());
+                    let _ = reply.send(result);
                     continue;
                 }
                 Command::Output(patch, reply) => {
@@ -3877,8 +3977,13 @@ impl Viewer {
                 Command::Feature(feature, reply) => {
                     let mut target = self.snapshot();
                     let id = feature.id.clone();
+                    let added = !target.features.iter().any(|feature| feature.id == id);
                     let result = target.upsert_feature(*feature).map(|()| {
                         self.restore(&target, false);
+                        if added {
+                            self.feature_tip_until = Some(Instant::now() + Duration::from_secs(3));
+                            self.auto_ui_publish();
+                        }
                         format!("feature {id} is on")
                     });
                     let _ = reply.send(result);
@@ -3904,27 +4009,34 @@ impl Viewer {
                     let _ = reply.send(result);
                 }
                 Command::Undo(reply) => {
-                    let _ = reply.send(self.undo());
+                    let result = self.undo();
+                    self.operated_if(result.is_ok());
+                    let _ = reply.send(result);
                     self.status_dirty = true;
                     continue;
                 }
                 Command::Redo(reply) => {
-                    let _ = reply.send(self.redo());
+                    let result = self.redo();
+                    self.operated_if(result.is_ok());
+                    let _ = reply.send(result);
                     self.status_dirty = true;
                     continue;
                 }
                 Command::Overlay(mode) => {
+                    self.operated_if(self.shell.overlay != mode.min(2));
                     self.shell.overlay = mode.min(2);
                     self.status_dirty = true;
                     continue;
                 }
                 Command::Tutorial(open) => {
+                    let previous = self.shell.tutorial.clone();
                     self.shell.tutorial = open.map(|(step, lang)| {
                         let lang = lang.unwrap_or_else(|| crate::tutorial::start_lang(self.install_lang(), self.lang()));
                         let mut tour = crate::tutorial::Tutorial::new(lang);
                         tour.step = step.min(crate::tutorial::STEPS.len() - 1);
                         tour
                     });
+                    self.operated_if(previous != self.shell.tutorial);
                     if self.shell.tutorial.is_some() && self.floating.is_some() {
                         // Its card is not shown in transparent mode.
                         self.leave_floating();
@@ -3933,20 +4045,26 @@ impl Viewer {
                     continue;
                 }
                 Command::Transparent(on) => {
+                    let previous = self.floating.is_some();
                     if on {
                         self.enter_floating();
                     } else {
                         self.leave_floating();
                     }
+                    self.operated_if(previous != self.floating.is_some());
                     continue;
                 }
                 Command::Pin(on) => {
+                    self.operated_if(self.pinned != on);
                     self.set_pinned(on);
                     continue;
                 }
                 Command::Bake(request) => {
                     if let Some(gpu) = &self.gpu {
-                        lock_gpu(gpu).bake_request(request);
+                        let mut gpu = lock_gpu(gpu);
+                        let before = gpu.bake_status();
+                        gpu.bake_request(request);
+                        self.operated_if(before != gpu.bake_status());
                     }
                     continue;
                 }
@@ -3967,6 +4085,14 @@ impl Viewer {
                     self.tray_quit();
                     continue;
                 }
+                Command::Suggestion(request, reply) => {
+                    let _ = reply.send(self.control_suggestion(request));
+                    continue;
+                }
+                Command::LastPanelClosed => {
+                    self.close_panel_renderer();
+                    continue;
+                }
                 Command::Close(now) => {
                     if now {
                         self.quit = true;
@@ -3975,7 +4101,7 @@ impl Viewer {
                     }
                     continue;
                 }
-                Command::As(..) => {
+                Command::As(..) | Command::PanelGesture(..) => {
                     // Not nested by the HTTP side.
                     continue;
                 }
@@ -3994,6 +4120,7 @@ impl Viewer {
                         let now = self.snapshot();
                         merged = self.history.amend(self.actor.as_ref().map(|a| a.id.as_str()), &now);
                         if merged {
+                            self.operated_if(self.committed != now);
                             self.committed = now;
                             self.status_dirty = true;
                         }
@@ -4019,14 +4146,17 @@ impl Viewer {
                     continue;
                 }
                 Command::Workspace(key, reply) => {
+                    let previous = self.workspace.clone();
                     let result = match self.find_workspace(&key) {
                         Some(folder) => self.load_workspace(&folder),
                         None => Err(format!("no workspace {key} in the list")),
                     };
+                    self.operated_if(result.is_ok() && previous != self.workspace);
                     let _ = reply.send(result);
                     continue;
                 }
                 Command::Animate(run) => {
+                    self.operated_if(self.anim_held == run);
                     self.anim_held = !run;
                     self.status_dirty = true;
                     continue;
@@ -4048,12 +4178,21 @@ impl Viewer {
                         });
                     let _ = reply.send(result);
                 }
+                Command::Set(pairs, reply) => {
+                    let base = self.snapshot();
+                    let result = crate::tree::set(&base, &pairs, |row| self.placement_of(row)).map(|(target, lines)| {
+                        self.restore(&target, false);
+                        lines.join("\n")
+                    });
+                    let _ = reply.send(result);
+                }
             }
             self.change_source = "ai";
             self.commit(true);
             self.status_dirty = true;
         }
         self.actor = None;
+        self.panel_gesture = false;
     }
 
     /// Where the camera of `view` is right now, as a camera anchored in the
@@ -4172,7 +4311,11 @@ impl Viewer {
         {
             return Ok(frame);
         }
-        lock_gpu(gpu).render_scene(
+        // With the studio stage, as the window draws it.
+        let mut gpu = lock_gpu(gpu);
+        gpu.stage_look = self.stage_look();
+        gpu.stage_offscreen = true;
+        let frame = gpu.render_scene(
             &models,
             &subject,
             &self.view,
@@ -4182,7 +4325,16 @@ impl Viewer {
             self.settings.display.background,
             self.settings.display.samples(),
             &self.settings.post(),
-        )
+        );
+        gpu.stage_offscreen = false;
+        frame
+    }
+
+    /// The studio stage behind the characters: no scene file shown (feature
+    /// props switch it off in the renderer, which knows about their shadow
+    /// map). The floor is the ground's when the feet are kept on it.
+    fn stage_look(&self) -> Option<render::stage::StageLook> {
+        stage_look(&self.settings, self.stage.is_some())
     }
 
     /// `/api/window/output`: change the picture output's settings (a JSON
@@ -4203,6 +4355,7 @@ impl Viewer {
             }
             let wanted: crate::output::OutputSettings = serde_json::from_value(value).map_err(|e| format!("bad output settings: {e}"))?;
             wanted.check()?;
+            self.operated_if(wanted != current);
             lock_gpu(&gpu).output.set(wanted);
             self.status_dirty = true;
         }
@@ -4468,7 +4621,10 @@ impl Viewer {
             let agents = crate::agents::lock(&self.end.agents);
             (agents.badges(Instant::now()), agents.marks(Instant::now()))
         };
+        let bubble_scenes_dir = scenery::scenes_dir(&self.options.models_dir);
         let info = UiInfo {
+            models_root: Some(&self.options.models_dir),
+            scenes_root: Some(&bubble_scenes_dir),
             agents: &agent_badges,
             agent_marks: &agent_marks,
             reload: &reload_status,
@@ -4483,6 +4639,7 @@ impl Viewer {
                 .flatten()
                 .filter(|_| self.row_visible(0)),
             model_titles: &model_titles,
+            model_name: self.auto_ui_row().and_then(|r| self.cast[r].as_ref()).map(|c| c.shown.name.as_str()),
             outlines: &outlines,
             placements: &placements,
             missing_expressions: &missing_expressions,
@@ -4502,6 +4659,7 @@ impl Viewer {
             undo: self.history.can_undo(),
             redo: self.history.can_redo(),
             now: self.started.elapsed().as_secs_f64(),
+            suggestions: &self.auto_ui_shown,
         };
         let shell_before = (
             self.shell.left_open,
@@ -4622,6 +4780,22 @@ impl Viewer {
                 self.status_dirty = true;
             }
             Action::Tracking(request) => self.track(request),
+            Action::Suggestion(request) => {
+                let returning = matches!(request, crate::control::SuggestionRequest::ReturnToChat);
+                if returning && self.injecting {
+                    return;
+                }
+                let chat = matches!(request, crate::control::SuggestionRequest::Chat { .. });
+                let reply = self.suggestion_request(request);
+                if reply.status != 200 {
+                    if returning {
+                        self.shell.auto_ui.chat_return_unavailable();
+                    }
+                    eprintln!("warning: suggestion: {}", reply.body["error"].as_str().unwrap_or("refused"));
+                } else if chat {
+                    self.shell.auto_ui.confirm_chat_handoff();
+                }
+            }
             Action::Bake(request) => {
                 if let Some(gpu) = &self.gpu {
                     lock_gpu(gpu).bake_request(request);
@@ -5298,41 +5472,57 @@ impl Viewer {
     /// The character under a point of the window (physical): the visible
     /// one whose box on screen contains it, the smallest when several do.
     fn pick_character(&self, at: PhysicalPosition<f64>) -> Option<usize> {
-        let camera = self.camera?;
         let [vx, vy, vw, vh] = self.viewport;
-        let mut best: Option<(usize, f64)> = None;
-        for (row, cast) in self.cast.iter().enumerate() {
-            let Some(cast) = cast else { continue };
-            if !self.row_visible(row) {
-                continue;
-            }
-            let subject = cast.shown.gpu_model.subject.transformed(cast.place());
-            let (mut lo, mut hi) = (glam::DVec2::splat(f64::INFINITY), glam::DVec2::splat(f64::NEG_INFINITY));
+        let point = egui::pos2((at.x as f32 - vx as f32) / vw.max(1) as f32, (at.y as f32 - vy as f32) / vh.max(1) as f32);
+        self.character_screen_bounds(false).into_iter()
+            .filter(|(_, rect)| rect.contains(point))
+            .min_by(|(_, a), (_, b)| a.area().total_cmp(&b.area()))
+            .map(|(row, _)| row)
+    }
+
+    /// Unclipped character boxes in normalized viewport coordinates. The
+    /// bubble layout also counts a head box: if every corner touches the
+    /// body in a close shot, prefer the one that still leaves the face clear.
+    fn character_screen_bounds(&self, include_heads: bool) -> Vec<(usize, egui::Rect)> {
+        let Some(camera) = self.camera else { return Vec::new() };
+        let project = |min: Vec3, max: Vec3| {
+            let mut rect = egui::Rect::NOTHING;
             for i in 0..8 {
                 let corner = Vec3::new(
-                    if i & 1 == 0 { subject.min.x } else { subject.max.x },
-                    if i & 2 == 0 { subject.min.y } else { subject.max.y },
-                    if i & 4 == 0 { subject.min.z } else { subject.max.z },
+                    if i & 1 == 0 { min.x } else { max.x },
+                    if i & 2 == 0 { min.y } else { max.y },
+                    if i & 4 == 0 { min.z } else { max.z },
                 );
                 let clip = camera.view_proj * corner.extend(1.0);
                 if clip.w <= 1e-4 {
                     continue;
                 }
                 let ndc = clip.truncate() / clip.w;
-                let p = glam::DVec2::new(
-                    vx as f64 + (ndc.x as f64 * 0.5 + 0.5) * vw as f64,
-                    vy as f64 + (0.5 - ndc.y as f64 * 0.5) * vh as f64,
-                );
-                lo = lo.min(p);
-                hi = hi.max(p);
+                rect.extend_with(egui::pos2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5));
             }
-            let inside = at.x >= lo.x && at.x <= hi.x && at.y >= lo.y && at.y <= hi.y;
-            let area = (hi.x - lo.x) * (hi.y - lo.y);
-            if inside && best.is_none_or(|(_, a)| area < a) {
-                best = Some((row, area));
+            rect
+        };
+        let mut boxes = Vec::new();
+        for (row, cast) in self.cast.iter().enumerate() {
+            let Some(cast) = cast else { continue };
+            if !self.row_visible(row) { continue; }
+            let place = cast.place();
+            let subject = cast.shown.gpu_model.subject.transformed(place);
+            let rect = project(subject.min, subject.max);
+            if rect.is_positive() {
+                boxes.push((row, rect));
+            }
+            if include_heads && let Some(head) = cast.anim.as_ref()
+                .and_then(|anim| anim.bone_position(rig::HumanoidBone::Head, &cast.shown.gpu_model, place))
+                .or(subject.head)
+            {
+                let radius = (subject.max.y - subject.min.y) * 0.09;
+                let center = head + Vec3::Y * (radius * 0.4);
+                let rect = project(center - Vec3::splat(radius), center + Vec3::splat(radius));
+                if rect.is_positive() { boxes.push((row, rect)); }
             }
         }
-        best.map(|(row, _)| row)
+        boxes
     }
 
     /// The reload button: start a build (the window hands over to the new
@@ -5469,9 +5659,373 @@ impl Viewer {
         self.status_dirty = true;
     }
 
+    // -- Auto UI: the suggestion bubbles (src/auto_ui.rs) ---------------------
+
+    /// The character the suggestion cards are about: the first row that is
+    /// loaded and shown.
+    fn auto_ui_row(&self) -> Option<usize> {
+        (0..self.cast.len()).find(|&row| self.cast[row].is_some() && self.row_visible(row))
+    }
+
+    /// Read live stage facts and the device names the user explicitly enumerated.
+    fn auto_ui_facts(&self) -> crate::auto_ui::Facts {
+        use crate::auto_ui::{Character, Facts, Source};
+        let row = self.auto_ui_row();
+        let character = match row {
+            Some(row) => Character::Shown { rigged: self.cast[row].as_ref().is_some_and(|c| c.anim.is_some()) },
+            None if self.cast.iter().any(Option::is_some) => Character::Hidden,
+            None => Character::None,
+        };
+        // A worker that runs is not yet tracking: usable motion is frames
+        // arriving now.
+        let source = |status: Option<&crate::tracking::SourceStatus>| match status {
+            Some(st) if st.error.is_some() => Source::Error,
+            Some(st) if st.running && !st.waiting && st.fps > 0.0 => Source::Receiving,
+            Some(st) if st.running => Source::Waiting,
+            _ => Source::Off,
+        };
+        let tracking = self.tracking.status();
+        let tracked = row.unwrap_or(0);
+        let hundredths = |value: f32| (value * 100.0).round() as i32;
+        let view = &self.view;
+        let preset = match view.preset {
+            Preset::Body => 0,
+            Preset::Face => 1,
+            Preset::Fixed(_) => 2,
+        };
+        Facts {
+            loading: self.stage_loading.is_some(),
+            character,
+            model: row.and_then(|row| self.cast[row].as_ref()).map(|c| c.shown.name.clone()),
+            models_available: self.model_entries.len(),
+            face: source(tracking.face.get(&tracked)),
+            body: match tracking.body.get(&tracked) {
+                Some(st) if st.webcam && source(Some(st)) == Source::Receiving && !crate::tracking::slot(tracked).body_is_fresh() => Source::Waiting,
+                status => source(status),
+            },
+            webcam_source: tracking.body.get(&tracked).is_some_and(|st| st.webcam),
+            phone_pairing: true,
+            // Webcam capture is Media Foundation (src/tracking_capture.rs).
+            webcam: cfg!(target_os = "windows"),
+            scene: self.stage.as_ref().filter(|_| self.settings.scene.visible).map(|stage| stage.name.clone()),
+            props: !self.props.is_empty(),
+            scenes_available: self.scenes.len(),
+            view: [
+                preset,
+                hundredths(view.yaw_degrees),
+                hundredths(view.pitch_degrees),
+                hundredths(view.distance * 10.0),
+                hundredths(view.pan.x * 10.0),
+                hundredths(view.pan.y * 10.0),
+                hundredths(view.pan.z * 10.0),
+            ],
+            // The one on stage stays in the list: the picker marks it.
+            characters: self.model_entries.iter()
+                .map(|entry| crate::auto_ui::Named { name: entry.name.clone(), title: entry.title.clone() }).collect(),
+            scenes: self.scenes.iter().filter(|name| !self.stage.as_ref().is_some_and(|stage| &stage.name == *name))
+                .map(|name| crate::auto_ui::Named {
+                    name: name.clone(), title: Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name).to_owned()
+                }).collect(),
+            cameras: tracking.cameras.iter().enumerate().map(|(i, name)| crate::auto_ui::Named { name: i.to_string(), title: name.clone() }).collect(),
+            pairing: tracking.face.get(&tracked).is_some_and(|face| (face.running || face.error.is_some()) && face.label.starts_with("iFacialMocap")),
+        }
+    }
+
+    /// Run the suggestion rules, a few times a second (`force`: now), and
+    /// publish the list. A handful of comparisons; no drawing, no readback.
+    fn auto_ui_tick(&mut self, force: bool) {
+        let now = Instant::now();
+        if !force && self.auto_ui_checked.is_some_and(|at| now.duration_since(at) < AUTO_UI_EVERY) {
+            return;
+        }
+        self.auto_ui_checked = Some(now);
+        let facts = self.auto_ui_facts();
+        self.auto_ui.update(&facts, now);
+        self.auto_ui_publish();
+    }
+
+    /// Save what the rules want remembered, and hand the list to the
+    /// control interface and the cards over the 3D view.
+    fn auto_ui_publish(&mut self) {
+        if self.auto_ui.take_unsaved() {
+            self.prefs.auto_ui = self.auto_ui.memory().clone();
+            // Another window may have saved since this one read the file:
+            // only this part of it is replaced.
+            let mut file: Preferences = std::fs::read_to_string(&self.preferences)
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or_else(|| self.prefs.clone());
+            file.auto_ui = self.prefs.auto_ui.clone();
+            file.save(&self.preferences);
+        }
+        let mut snapshot = self.auto_ui.snapshot(self.lang(), self.hidden);
+        snapshot.feature_tip = snapshot.enabled && self.feature_tip_until.is_some_and(|until| Instant::now() < until);
+        snapshot.chat_available = crate::bubble_chat::lock(&self.end.chat).available(Instant::now());
+        let view = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        let boxes = self.character_screen_bounds(true);
+        let quantize = |v: f32| (v * 512.0).round() / 512.0;
+        snapshot.menu.capture_row = self.auto_ui_row();
+        snapshot.menu.primary_actor = snapshot.menu.capture_row.and_then(|row| {
+            let (_, body) = boxes.iter().find(|(index, _)| *index == row)?;
+            if !body.intersects(view) { return None; }
+            let cast = self.cast[row].as_ref()?;
+            let projected_bone = |bone| {
+                let point = cast.anim.as_ref()?.bone_position(bone, &cast.shown.gpu_model, cast.place())?;
+                let clip = self.camera?.view_proj * point.extend(1.0);
+                (clip.w > 1e-4).then(|| egui::pos2(0.5 + clip.x / clip.w * 0.5, 0.5 - clip.y / clip.w * 0.5))
+            };
+            let shoulders = projected_bone(rig::HumanoidBone::LeftUpperArm)
+                .zip(projected_bone(rig::HumanoidBone::RightUpperArm))
+                .map(|(a, b)| [a.x.min(b.x), (a.y + b.y) * 0.5, a.x.max(b.x)].map(quantize));
+            Some(crate::auto_ui::PrimaryActor { bounds: [body.left(), body.top(), body.right(), body.bottom()].map(quantize), shoulders })
+        });
+        snapshot.menu.avoid = boxes.into_iter().filter_map(|(_, rect)| {
+            let rect = rect.intersect(view);
+            // Ignore subpixel camera drift when publishing renderer-independent bounds.
+            rect.is_positive().then(|| [rect.min.x, rect.min.y, rect.max.x, rect.max.y].map(quantize))
+        }).collect();
+        // A tracked head nods and turns all the time; the bubbles sized from
+        // these boxes kept resizing with it. Keep what was shown until a box
+        // moves clearly (2% of the view), e.g. the camera reframes.
+        const SLACK: f32 = 0.02;
+        let near = |a: &[f32], b: &[f32]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= SLACK);
+        let shown = &self.auto_ui_shown.menu;
+        if snapshot.menu.avoid.len() == shown.avoid.len()
+            && snapshot.menu.avoid.iter().zip(&shown.avoid).all(|(a, b)| near(a, b))
+        {
+            snapshot.menu.avoid = shown.avoid.clone();
+        }
+        if let (Some(now), Some(was)) = (&mut snapshot.menu.primary_actor, &shown.primary_actor)
+            && near(&now.bounds, &was.bounds)
+            && match (&now.shoulders, &was.shoulders) {
+                (Some(a), Some(b)) => near(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+        {
+            *now = was.clone();
+        }
+        if snapshot != self.auto_ui_shown {
+            self.end.publish_suggestions(snapshot.clone());
+            self.auto_ui_shown = snapshot;
+        }
+    }
+
+    fn control_suggestion(&mut self, request: crate::control::SuggestionRequest) -> crate::control::SuggestionReply {
+        use crate::control::SuggestionRequest;
+        let changes_menu = matches!(request, SuggestionRequest::ReplaceBubbles { .. });
+        let runs_action = matches!(request, SuggestionRequest::Run { from_panel: false, .. });
+        let previous = self.auto_ui.revision();
+        let reply = self.suggestion_request(request);
+        let changed = ["changed", "requested", "starting", "pairing"].iter().any(|key| reply.body.get(key).is_some());
+        self.operated_if(reply.status == 200 && (changes_menu && self.auto_ui.revision() != previous || runs_action && changed));
+        reply
+    }
+
+    /// A click on a suggestion bubble (into a round, back, a leaf's
+    /// action), closing one, folding the bubbles away, "show suggestions
+    /// again" or the Auto UI switch: from the bubbles over the 3D view,
+    /// the chat panel or the control interface. Everything is checked
+    /// here, on the window thread, against the menu and the lists of
+    /// characters and scenes as they are at this moment.
+    fn suggestion_request(&mut self, request: crate::control::SuggestionRequest) -> crate::control::SuggestionReply {
+        use crate::control::{SuggestionReply, SuggestionRequest};
+        use serde_json::json;
+        let now = Instant::now();
+        self.auto_ui_tick(true);
+        let refused = |refusal: crate::auto_ui::Refusal| (refusal.status(), refusal.message().to_string());
+        let outcome = match request {
+            SuggestionRequest::Visit { round, revision } => self.auto_ui.visit(&round, revision)
+                .map(|()| json!({ "visited": round })).map_err(refused),
+            SuggestionRequest::AcknowledgeWelcome { from_panel } => {
+                self.auto_ui.acknowledge_welcome(from_panel);
+                Ok(json!({ "welcome_seen": true }))
+            }
+            SuggestionRequest::ReturnToChat => crate::agents::return_to_chat(&self.end.agents, crate::agents::open_chat)
+                .map(|()| json!({"opened": true})),
+            SuggestionRequest::Chat { text } => crate::bubble_chat::lock(&self.end.chat)
+                .offer(&text, now).map(|()| json!({"queued": true})).map_err(|msg| (409, msg.to_string())),
+            SuggestionRequest::ReplaceBubbles { revision, options } => self.auto_ui.replace_options(revision, options, now)
+                .map(|()| json!({"revision": self.auto_ui.revision()})).map_err(|(code, msg)| (code, msg.to_string())),
+            SuggestionRequest::Enable(on) => {
+                self.auto_ui.set_enabled(on, now);
+                Ok(json!({ "enabled": on }))
+            }
+            SuggestionRequest::Reset => {
+                self.auto_ui.reset(now);
+                Ok(json!({ "reset": true }))
+            }
+            SuggestionRequest::Dismiss { id, revision } => match self.auto_ui.check(&id, revision) {
+                Ok(id) => {
+                    self.auto_ui.dismiss(id, now);
+                    Ok(json!({ "dismissed": id.as_str() }))
+                }
+                Err(refusal) => Err(refused(refusal)),
+            },
+            SuggestionRequest::Run { id, revision, choice, from_panel } => match self.auto_ui.check_run(&id, revision) {
+                Ok(id) => self.run_suggestion(id, choice.as_deref(), from_panel, now),
+                Err(refusal) => Err(refused(refusal)),
+            },
+            SuggestionRequest::Enter { round, revision } => match self.auto_ui.enter(&round, revision) {
+                Ok(()) => {
+                    if crate::auto_ui::Id::ALL.iter().any(|id| id.round() == round) {
+                        let _ = self.auto_ui.visit(&round, revision);
+                    }
+                    if round == crate::auto_ui::Id::TrackBody.round() {
+                        self.tracking.handle(crate::tracking::Request::ListCameras);
+                    }
+                    Ok(json!({ "path": self.auto_ui.path() }))
+                },
+                Err(refusal) => Err(refused(refusal)),
+            },
+            SuggestionRequest::Back => {
+                self.auto_ui.back();
+                Ok(json!({ "path": self.auto_ui.path() }))
+            }
+            SuggestionRequest::Collapse { collapsed, from_panel } => {
+                self.auto_ui.set_collapsed(from_panel, collapsed);
+                Ok(json!({ "collapsed": collapsed }))
+            }
+        };
+        // What the action changed is part of the answer.
+        self.auto_ui_tick(true);
+        self.status_dirty = true;
+        let suggestions = serde_json::to_value(&self.auto_ui_shown).unwrap_or_default();
+        match outcome {
+            Ok(mut body) => {
+                body["ok"] = json!(true);
+                body["suggestions"] = suggestions;
+                SuggestionReply { status: 200, body }
+            }
+            Err((status, error)) => SuggestionReply { status, body: json!({ "error": error, "suggestions": suggestions }) },
+        }
+    }
+
+    /// Apply explicitly selected bubble actions. Browsing and listing never
+    /// starts tracking, changes assets or opens the full settings panel.
+    fn run_suggestion(&mut self, id: crate::auto_ui::Id, choice: Option<&str>, from_panel: bool, now: Instant) -> Result<serde_json::Value, (u16, String)> {
+        use crate::auto_ui::{FRAMING_BODY, FRAMING_FACE, FRAMING_KEEP, Id};
+        use crate::tracking::{BodySource, FaceSource, Request};
+        use serde_json::json;
+        let row = self.auto_ui_row().unwrap_or(0);
+        match (id, choice) {
+            (Id::PairPhone, Some("start")) => {
+                self.shell.tracking.select_iphone_auto(row);
+                self.track(Request::StartFace { character: row, source: FaceSource::Phone(None) });
+                self.status_dirty = true;
+                Ok(json!({ "row": row, "pairing": { "waiting": true, "pc_address": crate::phone_pair::pc_address(None) } }))
+            }
+            (Id::PairPhone, Some("stop")) => {
+                if !self.tracking.status().face.get(&row).is_some_and(|st| st.running && st.label.starts_with("iFacialMocap")) {
+                    return Err((409, "this character is not looking for an iPhone".into()));
+                }
+                self.track(Request::StopFace { character: row });
+                Ok(json!({"row":row, "pairing":{"waiting":false}}))
+            }
+            (Id::PairPhone, Some(_)) => Err((400, "choose start or stop for iPhone pairing".into())),
+            (Id::TrackBody, Some("list")) => {
+                self.tracking.handle(Request::ListCameras);
+                let status = self.tracking.status();
+                if let Some(error) = status.camera_error { return Err((409, error)); }
+                let options: Vec<_> = status.cameras.into_iter().enumerate().map(|(i,name)| json!({"name":i.to_string(),"title":name})).collect();
+                Ok(json!({ "options": options }))
+            }
+            (Id::TrackBody, Some("stop")) => {
+                if !self.tracking.status().body.get(&row).is_some_and(|st| st.running && st.webcam) {
+                    return Err((409, "this character has no running webcam".into()));
+                }
+                self.track(Request::StopBody { character: row });
+                Ok(json!({"row":row, "stopped":true}))
+            }
+            (Id::TrackBody, Some(camera)) => {
+                let old = self.tracking.status();
+                let index: usize = camera.parse().map_err(|_| (400, "select a listed webcam".to_owned()))?;
+                let name = old.cameras.get(index).ok_or_else(|| (409, "refresh the webcam list".to_owned()))?.clone();
+                self.tracking.handle(Request::ListCameras);
+                if self.tracking.status().cameras.get(index) != Some(&name) { return Err((409, "the webcam list changed; select again".into())); }
+                self.shell.tracking.select_webcam(row);
+                self.track(Request::StartBody { character: row, source: BodySource::Camera { index, name: name.clone() } });
+                self.status_dirty = true;
+                Ok(json!({ "row":row, "camera":name, "starting":true }))
+            }
+            (Id::PairPhone | Id::TrackBody | Id::AddCharacter | Id::ChangeCharacter | Id::ChangeScene, None) => {
+                if !from_panel {
+                    self.auto_ui.enter(id.round(), self.auto_ui.revision()).map_err(|err| (err.status(),err.message().into()))?;
+                }
+                Ok(json!({ "round": id.round() }))
+            }
+            (Id::AddCharacter | Id::ChangeCharacter, Some(name)) => {
+                if !self.model_entries.iter().any(|entry| entry.name == name) {
+                    return Err((400, format!("no character named {name} in the list (GET /api/models)")));
+                }
+                let row = if id == Id::AddCharacter { self.settings.characters.iter().position(|c| c.model.is_none()).unwrap_or(0) } else { row };
+                self.commit(true);
+                let mut target = self.snapshot();
+                let Some(slot) = target.characters.get_mut(row) else {
+                    return Err((409, format!("character row {row} does not exist")));
+                };
+                slot.model = Some(name.to_string());
+                slot.visible = true;
+                self.failed_models.clear();
+                // As choosing a model in the character card does.
+                self.restore(&target, true);
+                self.change_source = "panel";
+                self.commit(true);
+                if !self.cast.get(row).and_then(Option::as_ref).is_some_and(|c| c.shown.name == name) {
+                    return Err((409, self.last_error.clone().unwrap_or_else(|| format!("{name} could not be loaded"))));
+                }
+                if id == Id::ChangeCharacter {
+                    self.auto_ui.complete(id, now);
+                }
+                Ok(json!({ "changed": { "character": name }, "row": row }))
+            }
+            (Id::ChangeScene, Some(name)) => {
+                if !self.scenes.iter().any(|scene| scene == name) {
+                    return Err((400, format!("no scene named {name} in the list (`scenes` of GET /api/window)")));
+                }
+                self.commit(true);
+                let mut target = self.snapshot();
+                target.scene.file = Some(name.to_string());
+                target.scene.visible = true;
+                self.failed_models.remove(&format!("scene:{name}"));
+                self.restore(&target, false);
+                self.change_source = "panel";
+                self.commit(true);
+                // Scene loading is asynchronous. A successful arrival is noticed by
+                // the engine; a failed import must leave the picker available to retry.
+                if self.stage.as_ref().is_some_and(|stage| stage.name == name) {
+                    Ok(json!({ "changed": { "scene": name } }))
+                } else if self.stage_loading.as_ref().is_some_and(|(pending, _)| pending == name) {
+                    Ok(json!({ "requested": { "scene": name }, "loading": true }))
+                } else {
+                    Err((409, self.last_error.clone().unwrap_or_else(|| format!("{name} could not be loaded"))))
+                }
+            }
+            // The card over the 3D view and the panel show the choices
+            // themselves; asked without one, say what they are.
+            (Id::CheckFraming, None) => Ok(json!({ "choices": [FRAMING_BODY, FRAMING_FACE, FRAMING_KEEP] })),
+            (Id::CheckFraming, Some(choice)) => {
+                let preset = match choice {
+                    FRAMING_BODY => Some(Preset::Body),
+                    FRAMING_FACE => Some(Preset::Face),
+                    FRAMING_KEEP => None,
+                    _ => return Err((400, format!("choice must be {FRAMING_BODY}, {FRAMING_FACE} or {FRAMING_KEEP}"))),
+                };
+                if let Some(preset) = preset {
+                    self.commit(true);
+                    orbit::set_preset(&mut self.view, preset);
+                    self.change_source = "panel";
+                    self.commit(true);
+                }
+                self.auto_ui.complete(id, now);
+                Ok(json!({ "changed": { "framing": choice } }))
+            }
+        }
+    }
+
     /// Bring the window back from the tray (or forward): shown, on the
     /// taskbar, not minimised, in front with the keyboard focus.
     fn show_window(&mut self) {
+        self.end.panels.lock().unwrap_or_else(|e| e.into_inner()).managed = false;
         let Some(window) = self.window.clone() else { return };
         if self.hidden {
             crate::tray::cloak(&window, false);
@@ -5533,6 +6087,30 @@ impl Viewer {
         } else {
             self.quit = true;
         }
+    }
+
+    /// Decide on the window thread after preceding edits have been applied.
+    /// Holding the lease lock commits the close decision before another panel
+    /// can register. A failed save leaves the scene open and recoverable.
+    fn close_panel_renderer(&mut self) {
+        let shared = self.end.panels.clone();
+        let mut panels = shared.lock().unwrap_or_else(|e| e.into_inner());
+        if !self.hidden || !panels.ready(Instant::now()) { return; }
+        if self.unsaved() {
+            match settings::save_panel_recovery(&self.workspaces_dir, &self.flow_dir(), self.snapshot()) {
+                Ok(folder) => self.remember_workspace(&folder),
+                Err(error) => {
+                    eprintln!("warning: panel autosave failed: {error}");
+                    self.last_error = Some(error);
+                    drop(panels);
+                    self.show_window();
+                    self.request_close();
+                    return;
+                }
+            }
+        }
+        panels.managed = false;
+        self.quit = true;
     }
 
     fn save_workspace(&mut self, folder: &Path) {
@@ -5643,6 +6221,7 @@ impl Viewer {
         self.poll_reload();
         self.poll_stage();
         self.poll_streaming();
+        self.auto_ui_tick(false);
         // Test input marks the whole frame, including the UI pass that turns
         // a drag on the top bar into a window move, so that nothing it
         // causes reaches the system.
@@ -5818,6 +6397,7 @@ impl Viewer {
             view: &view,
             light: &self.lighting,
             background: self.settings.display.background,
+            stage: stage_look(&self.settings, self.stage.is_some()),
             samples: self.settings.display.samples(),
             viewport: self.viewport,
             crop,
@@ -6135,7 +6715,7 @@ impl Viewer {
             Key::Character("1") => orbit::set_preset(&mut self.view, Preset::Body),
             Key::Character("2") => orbit::set_preset(&mut self.view, Preset::Face),
             Key::Character("r" | "R") | Key::Named(NamedKey::Home) => orbit::reset(&mut self.view),
-            Key::Character("l" | "L") => self.lighting = Lighting::default(),
+            Key::Character("l" | "L") => self.lighting = Lighting::studio(),
             Key::Character("v" | "V") => {
                 let mut target = self.snapshot();
                 target.display.vsync = !target.display.vsync;
@@ -6813,7 +7393,7 @@ impl ApplicationHandler<()> for Viewer {
     }
 
     /// A command arrived from the HTTP thread.
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
         if self.can_draw() {
             // The next frame picks it up.
             self.request_redraw();
@@ -6821,6 +7401,7 @@ impl ApplicationHandler<()> for Viewer {
             // Nothing is being drawn (minimised or hidden): answer here.
             self.handle_commands();
             self.publish();
+            if self.quit { event_loop.exit(); }
         }
     }
 
@@ -6861,6 +7442,69 @@ impl ApplicationHandler<()> for Viewer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_returns_to_the_last_successful_operator_even_after_leave() {
+        use crate::agents::{JoinRequest, lock};
+        use crate::control::{LightPatch, SuggestionRequest};
+
+        let (link, end) = control::link(|| {});
+        let registry = link.agents().clone();
+        let empty = std::env::temp_dir().join(format!("yugodo-no-models-chat-test-{}", std::process::id()));
+        let options = Options {
+            models_dir: empty.join("models"), model: None, width: 400, height: 240, vsync: false,
+            workspace: None, focus: false, track_video: None, track_face: None, resume: None, hidden: true,
+        };
+        let mut viewer = Viewer::new(options, link.clone(), end, empty.join("workspaces"));
+        let register = |session: &str, target: Option<&str>| {
+            let now = Instant::now();
+            let mut registry = lock(&registry);
+            let view = registry.join(JoinRequest { name: session.into(), session: Some(session.into()),
+                chat_url: target.map(str::to_owned), ..Default::default() }, now).unwrap();
+            registry.touch(&view.id, now).unwrap()
+        };
+        let first_url = "codex://threads/11111111-1111-4111-8111-111111111111";
+        let second_url = "https://claude.ai/chat/22222222-2222-4222-8222-222222222222";
+        let first = register("first", Some(first_url));
+        let second = register("second", Some(second_url));
+        let aim = |azimuth| Command::Light(LightPatch { azimuth: Some(azimuth), ..Default::default() });
+        let run = |viewer: &mut Viewer, cmd| {
+            link.send(cmd).unwrap();
+            viewer.handle_commands();
+        };
+        let last = || lock(&registry).last_chat().map(str::to_owned);
+        assert_eq!(last(), None);
+        run(&mut viewer, Command::As(first.clone(), Box::new(aim(crate::light::STUDIO_AZIMUTH))));
+        assert_eq!(last(), None);
+        run(&mut viewer, Command::As(first.clone(), Box::new(aim(47.0))));
+        assert_eq!(last().as_deref(), Some(first_url));
+        let (discard, _) = std::sync::mpsc::channel();
+        run(&mut viewer, Command::As(second.clone(), Box::new(Command::Frames(discard))));
+        assert_eq!(last().as_deref(), Some(first_url));
+        let (reply, result) = std::sync::mpsc::channel();
+        run(&mut viewer, Command::As(second.clone(), Box::new(Command::Undo(reply))));
+        assert!(result.recv().unwrap().is_ok());
+        assert_eq!(last().as_deref(), Some(second_url));
+        let (reply, result) = std::sync::mpsc::channel();
+        run(&mut viewer, Command::As(first.clone(), Box::new(Command::Workspace("unknown".into(), reply))));
+        assert!(result.recv().unwrap().is_err());
+        run(&mut viewer, Command::PanelGesture(Box::new(Command::As(first.clone(), Box::new(aim(61.0))))));
+        assert!(lock(&registry).leave(&second.id));
+        assert_eq!(last().as_deref(), Some(second_url));
+        crate::agents::return_to_chat(&registry, |url| {
+            assert_eq!(url, second_url);
+            Ok(())
+        }).unwrap();
+        assert_eq!(crate::agents::return_to_chat(&registry, |_| Err("no handler".into())).unwrap_err().0, 503);
+        let unknown = register("third", None);
+        run(&mut viewer, Command::As(unknown, Box::new(aim(-19.0))));
+        assert_eq!(last(), None);
+        assert_eq!(viewer.suggestion_request(SuggestionRequest::ReturnToChat).status, 409);
+        run(&mut viewer, Command::As(first, Box::new(aim(33.0))));
+        run(&mut viewer, aim(14.0));
+        assert_eq!(last(), None);
+    }
+
 
     /// The transparent window around its picture: all of it inside the
     /// desktop; at an edge only the part on the desktop, and where that part
@@ -6949,6 +7593,21 @@ mod tests {
         assert_eq!(key_from_name("Z"), (Key::Character("z".into()), KeyCode::KeyZ));
         assert_eq!(modifier_state(true, true, false), ModifiersState::CONTROL | ModifiersState::SHIFT);
     }
+}
+
+/// What the characters stand on when no scene is loaded: the studio floor.
+/// (A terrain would be another `ground::Ground` handed to the same places.)
+fn ground() -> crate::ground::FlatGround {
+    crate::ground::FlatGround::default()
+}
+
+/// [`App::stage_look`] from its parts (`scene`: a scene file is shown).
+fn stage_look(settings: &Settings, scene: bool) -> Option<render::stage::StageLook> {
+    use crate::ground::Ground;
+    (settings.display.studio() && !scene).then(|| render::stage::StageLook {
+        background: settings.display.background,
+        floor: settings.ik.foot_grounding.then(|| ground().height_at(0.0, 0.0)),
+    })
 }
 
 /// Body parts of the shown characters and the pet as capsules for their

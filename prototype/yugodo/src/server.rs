@@ -43,6 +43,8 @@
 //! * `POST /api/window/pet?on=1&kind=cat&seed=` a pet cat walking about the room (on=0 removes it; src/pet.rs)
 //! * `POST /api/window/tracking/iphone/pair?row=N` row N's face card to the iPhone, finding the phone by itself (handshake broadcast), QR code on screen; `stop=1` disconnects; `GET` reports (src/phone_pair.rs)
 //! * `GET  /api/window/tracking/iphone/qr.svg` the pairing QR code (iFacialMocap's App Store page)
+//! * `GET  /api/window/suggestions` what Auto UI offers right now (src/auto_ui.rs): at most five suggestions, each with id, icon, title / hint / AI prompt in zh-TW and en, and what a click does; and `menu`: the same as rounds of at most four bubbles (`rounds`, the first one always ending in "Talk to AI"), where the window is (`path`) and whether its bubbles are folded away (`collapsed`)
+//! * `POST /api/window/suggestions/action?do=run|dismiss&id=&revision=[&choice=]` do what a leaf bubble offers (`choice`: a name from the models / scenes list, or `body` / `face` / `keep`) or close a suggestion; `do=enter&round=&revision=` / `do=back` move the window's bubbles to another round; `do=collapse` / `do=expand` fold them into their button (remembered); `do=reset` shows closed and finished suggestions again; `do=enable` / `do=disable` is the Auto UI switch
 //! * `POST /api/agents/join`       an AI says who it is (JSON body, `src/agents.rs`)
 //! * `POST /api/agents/leave`      it is done (`X-Agent`)
 //! * `GET  /api/agents`            the AIs that joined
@@ -53,8 +55,11 @@
 //!   `stream?w=&h=&fps=&q=` (length-prefixed JPEG frames), POST `view`,
 //!   `light`, `animation`, `undo`, `redo`, `model?name=`,
 //!   `pointer?kind=rotate|pan|light|zoom|reset&dx=&dy=&h=&notches=` (the
-//!   panel's mouse on its picture) and `show` (bring the window back from
-//!   the tray, src/tray.rs)
+//!   panel's mouse on its picture), `show` (bring the window back from
+//!   the tray, src/tray.rs), GET `suggestions?rev=` (the Auto UI bubbles;
+//!   `{"unchanged":true}` while the revision is the same) and POST
+//!   `suggestions/action?do=run|dismiss&id=&revision=[&choice=]` or
+//!   `do=collapse|expand` (the panel's own bubbles folded away)
 //!
 //! A request with an `X-Agent: <id>` header (the id `join` gave) is
 //! attributed to that AI: its undo steps name it as their author and the
@@ -137,6 +142,9 @@ const MAX_LOADED: usize = 2;
 pub struct HttpError {
     pub status: u16,
     pub message: String,
+    /// More for the client beside `error` (a JSON object), when there is
+    /// something it should read (the suggestions after a refused click).
+    pub more: Option<serde_json::Value>,
 }
 
 impl HttpError {
@@ -144,7 +152,18 @@ impl HttpError {
         HttpError {
             status,
             message: message.into(),
+            more: None,
         }
+    }
+
+    /// The JSON the client gets: `error`, and what `more` holds.
+    fn json(&self) -> serde_json::Value {
+        let mut value = match &self.more {
+            Some(more @ serde_json::Value::Object(_)) => more.clone(),
+            _ => json!({}),
+        };
+        value["error"] = json!(self.message);
+        value
     }
 }
 
@@ -182,6 +201,7 @@ struct App {
     window: Option<WindowLink>,
     /// The AI that sent the request being handled (`X-Agent`).
     actor: Option<crate::agents::Author>,
+    panel_gesture: bool,
     /// Kept between clipping measurements: the characters' vertices and
     /// the solids of props that did not move (src/motion_check.rs).
     motion: crate::motion_check::Cache,
@@ -512,8 +532,13 @@ fn motion_report_json(report: &crate::motion_check::Report, all: bool) -> serde_
 struct PanelReply {
     cors: Vec<(&'static str, String)>,
     result: HttpResult<Body>,
-    stream: Option<crate::panel_direct::Want>,
+    stream: Option<PanelStream>,
     empty: bool,
+}
+
+enum PanelStream {
+    Picture(crate::panel_direct::Want),
+    Presence(crate::panel_lifetime::Connection),
 }
 
 fn json_body(value: &serde_json::Value) -> Body {
@@ -536,6 +561,9 @@ impl App {
                     Ok(info) => json!({
                         "name": name,
                         "title": info.title,
+                        // Metres, as the measurement table says it once
+                        // the character is on stage.
+                        "height": info.height.map(|h| (h as f64 * 100.0).round() / 100.0),
                         "vrm_version": info.vrm_version,
                         "authors": info.authors,
                         "license": info.license.summary,
@@ -705,6 +733,7 @@ impl App {
                 "addresses": crate::tracking::lan_addresses().iter().map(|ip| ip.to_string()).collect::<Vec<_>>(),
             }))),
             "/api/models" => Ok(self.models()),
+            "/api/mesh" => mesh_report(header("Content-Type"), body),
             "/api/model" => self.model(&pairs),
             "/api/render.png" => self.render(&pairs),
             "/api/window" => Ok(self.window_status()),
@@ -751,6 +780,9 @@ impl App {
             "/api/window/input" => self.window_input(header("Content-Type"), body),
             "/api/window/nodes" => self.window_nodes(),
             "/api/window/node" => self.window_node(&pairs, header("Content-Type"), body),
+            "/api/window/find" => self.window_find(&pairs),
+            "/api/window/stage" => self.window_stage(),
+            "/api/window/set" => self.window_set(header("Content-Type"), body),
             "/api/window/transparent" | "/api/window/pin" => self.window_toggle(&path, &pairs),
             "/api/window/bake" => self.window_bake(&pairs),
             "/api/window/reload" => self.window_reload(),
@@ -764,6 +796,16 @@ impl App {
             "/api/window/traffic" => self.window_traffic(&pairs),
             "/api/window/pet" => self.window_pet(&pairs),
             "/api/window/tracking/iphone/pair" => self.window_iphone_pair(&pairs, *method == Method::Post),
+            "/api/window/suggestions" => Ok(json_body(&self.suggestions()?)),
+            "/api/window/bubbles" => {
+                #[derive(serde::Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct Update { revision: u64, options: Vec<crate::auto_ui::AiOption> }
+                let update: Update = serde_json::from_value(json_request(header("Content-Type"), body)?)
+                    .map_err(|e| HttpError::new(400, format!("invalid bubble update: {e}")))?;
+                self.send_suggestion(crate::control::SuggestionRequest::ReplaceBubbles { revision: update.revision, options: update.options })
+            }
+            "/api/window/suggestions/action" => self.suggestion_action(&pairs, false),
             "/api/window/tracking/iphone/qr.svg" => Ok(Body {
                 content_type: "image/svg+xml",
                 bytes: crate::phone_pair::Qr::encode(crate::phone_pair::qr_text()).svg().into_bytes(),
@@ -799,6 +841,7 @@ impl App {
                 | "/api/window/tutorial"
                 | "/api/window/input"
                 | "/api/window/node"
+                | "/api/window/set"
                 | "/api/window/workspace"
                 | "/api/window/model/import"
                 | "/api/window/objects"
@@ -813,12 +856,15 @@ impl App {
                 | "/api/window/traffic"
                 | "/api/window/pet"
                 | "/api/window/tracking/iphone/pair"
+                | "/api/window/bubbles"
+                | "/api/window/suggestions/action"
                 | "/api/window/motion-fit"
                 | "/api/window/texture-stream"
                 | "/api/window/output"
                 | "/api/agents/join"
                 | "/api/agents/leave"
                 | "/api/panel/ticket"
+                | "/api/mesh"
         );
         // Settings can be read with GET as well as changed with POST.
         let readable_too =
@@ -929,6 +975,7 @@ impl App {
         let only = |keys: &[&str]| -> Vec<(String, String)> { pairs.iter().filter(|(k, _)| keys.contains(&k.as_str())).cloned().collect() };
         let post = *method == Method::Post;
         let get = *method == Method::Get;
+        self.panel_gesture = matches!(path.as_str(), "/panel/view" | "/panel/light" | "/panel/animation" | "/panel/undo" | "/panel/redo" | "/panel/model");
         let result = match path.as_str() {
             "/panel/stream" if get => {
                 let number = |key: &str, lo: u32, hi: u32, default: u32| param(&pairs, key).and_then(|v| v.parse::<u32>().ok()).map_or(default, |v| v.clamp(lo, hi));
@@ -944,15 +991,24 @@ impl App {
                     return PanelReply { cors, result: Err(HttpError::new(429, "too many pictures streaming; close another panel")), stream: None, empty: false };
                 }
                 return match self.window() {
-                    Ok(_) => PanelReply { cors, result: Ok(json_body(&json!({}))), stream: Some(want), empty: false },
+                    Ok(_) => PanelReply { cors, result: Ok(json_body(&json!({}))), stream: Some(PanelStream::Picture(want)), empty: false },
                     Err(e) => PanelReply { cors, result: Err(e), stream: None, empty: false },
                 };
             }
-            "/panel/hello" if get => self.window().map(|_| {
+            "/panel/presence" if get => {
+                self.actor = None;
+                return match self.window().and_then(|link| crate::panel_lifetime::Connection::new(link)
+                    .ok_or_else(|| HttpError::new(409, "this window cannot accept a panel lease"))) {
+                    Ok(presence) => PanelReply { cors, result: Ok(json_body(&json!({}))), stream: Some(PanelStream::Presence(presence)), empty: false },
+                    Err(e) => PanelReply { cors, result: Err(e), stream: None, empty: false },
+                };
+            }
+            "/panel/hello" if get => self.window().map(|link| {
                 let mut hello = crate::build_info::Identity::this_build().json();
                 hello["ok"] = json!(true);
                 hello["port"] = json!(self.port);
                 hello["stream"] = json!(true);
+                hello["panel_managed"] = json!(link.panels.lock().unwrap_or_else(|e| e.into_inner()).managed);
                 json_body(&hello)
             }),
             "/panel/status" if get => Ok(self.window_status()),
@@ -971,11 +1027,46 @@ impl App {
                 self.actor = None;
                 self.send(Command::ShowWindow).map(|()| json_body(&json!({ "ok": true })))
             }
-            "/panel/hello" | "/panel/status" | "/panel/models" | "/panel/stats" | "/panel/frame.jpg" | "/panel/stream" => Err(HttpError::new(405, "this path needs GET")),
-            "/panel/view" | "/panel/light" | "/panel/animation" | "/panel/undo" | "/panel/redo" | "/panel/model" | "/panel/pointer" | "/panel/show" => Err(HttpError::new(405, "this path needs POST")),
+            // The Auto UI cards: the list (one short answer while nothing
+            // changed), and the user's click on one. The user's own hand.
+            "/panel/suggestions/qr.svg" if get => Ok(Body {
+                content_type: "image/svg+xml",
+                bytes: crate::phone_pair::Qr::encode(crate::phone_pair::qr_text()).svg().into_bytes(),
+                timing: Vec::new(),
+            }),
+            "/panel/capture-settings" if get || post => self.capture_settings(&pairs, post),
+            "/panel/face-take" if get || post => self.face_take(if post { param(&pairs, "action").unwrap_or("") } else { "status" }),
+            "/panel/suggestions/capture" if get => self.capture_preview(&pairs),
+            "/panel/suggestions/thumbnail" if get => self.bubble_thumbnail(&pairs),
+            "/panel/suggestions" if get => self.suggestions().map(|value| {
+                let same = param(&pairs, "rev").and_then(|rev| rev.parse::<u64>().ok()).is_some_and(|rev| json!(rev) == value["revision"]);
+                let mut reply = if same { json!({ "unchanged": true, "revision": value["revision"], "feature_tip": value["feature_tip"], "menu": { "avoid": value["menu"]["avoid"], "primary_actor": value["menu"]["primary_actor"], "panel_collapsed": value["menu"]["panel_collapsed"], "panel_welcome_seen": value["menu"]["panel_welcome_seen"] } }) } else { value };
+                if param(&pairs, "chat") == Some("1") && let Some(link) = self.window.as_ref()
+                    && let Some(draft) = crate::bubble_chat::lock(&link.chat).poll(ticket, Instant::now()) {
+                    reply["native_draft"] = json!(draft);
+                }
+                json_body(&reply)
+            }),
+            "/panel/chat/ack" if post => {
+                if let (Some(link), Some(id)) = (self.window.as_ref(), param(&pairs, "id").and_then(|s| s.parse::<u64>().ok())) {
+                    crate::bubble_chat::lock(&link.chat).ack(ticket, id);
+                    Ok(json_body(&json!({"ok": true})))
+                } else {
+                    Err(HttpError::new(400, "missing draft id or window"))
+                }
+            }
+            "/panel/suggestions/action" if post && param(&pairs, "do").map(str::trim) == Some("return_chat") && origin.is_none() =>
+                Err(HttpError::new(403, "opening a chat requires a panel origin")),
+            "/panel/suggestions/action" if post => {
+                self.actor = None;
+                self.suggestion_action(&pairs, true)
+            }
+            "/panel/hello" | "/panel/status" | "/panel/models" | "/panel/stats" | "/panel/frame.jpg" | "/panel/stream" | "/panel/suggestions" | "/panel/suggestions/qr.svg" | "/panel/suggestions/thumbnail" | "/panel/suggestions/capture" => Err(HttpError::new(405, "this path needs GET")),
+            "/panel/view" | "/panel/light" | "/panel/animation" | "/panel/undo" | "/panel/redo" | "/panel/model" | "/panel/pointer" | "/panel/show" | "/panel/suggestions/action" | "/panel/chat/ack" => Err(HttpError::new(405, "this path needs POST")),
             _ => Err(HttpError::new(404, "not found")),
         };
         self.actor = None;
+        self.panel_gesture = false;
         PanelReply { cors, result, stream: None, empty: false }
     }
 
@@ -1011,6 +1102,271 @@ impl App {
     fn panel_model(&mut self, pairs: &[(String, String)]) -> HttpResult<Body> {
         let name = param(pairs, "name").ok_or_else(|| HttpError::new(400, "missing parameter: name"))?.to_string();
         let mut answer = self.window_model(&[("name".to_string(), name.clone())])?;
+        let moved = self.fit_after_model(&name)?;
+        if !moved.is_empty()
+            && let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&answer.bytes)
+        {
+            value["fitted"] = json!(moved);
+            answer = json_body(&value);
+        }
+        Ok(answer)
+    }
+
+    /// The Auto UI cards as the window last published them
+    /// (src/auto_ui.rs), with this window's port.
+    fn capture_settings(&self, pairs: &[(String, String)], write: bool) -> HttpResult<Body> {
+        use crate::capture_preview::{Kind, display_face};
+        use connect_motion::{ArkitBlendShape as Shape, ExpressionKey};
+        let round = param(pairs, "kind").unwrap_or("");
+        let kind = match round {
+            "phone" => Kind::Phone,
+            "body" => Kind::Body,
+            _ => return Err(HttpError::new(400, "unknown source")),
+        };
+        let row = self
+            .window()?
+            .capture_row(round)
+            .ok_or_else(|| HttpError::new(409, "source unavailable"))?;
+        let slot = crate::tracking::slot(row);
+        let mut settings = slot.preview_settings[kind as usize]
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if write {
+            match param(pairs, "action") {
+                Some("mirror") => {
+                    let mirror = match param(pairs, "value") {
+                        Some("1") => true,
+                        Some("0") => false,
+                        _ => return Err(HttpError::new(400, "invalid mirror value")),
+                    };
+                    settings.mirror = kind.displayed_mirror(&slot, mirror);
+                }
+                Some(action @ ("gain" | "smoothing" | "curve" | "reset_channel")) if kind == Kind::Phone => {
+                    let name = param(pairs,"shape").unwrap_or("");
+                    let motion = ["headRotation","eyeMovement"].iter().position(|&s| s==name);
+                    let raw = param(pairs, "value").unwrap_or("");
+                    let number = |s: &str, max| s.parse::<f32>().ok().filter(|v|(0.0..=max).contains(v))
+                        .ok_or_else(|| HttpError::new(400, "invalid tuning value"));
+                    let channel = match motion {
+                        Some(i) => &mut settings.motion[i],
+                        None => &mut settings.channels[Shape::from_name(name).ok_or_else(|| HttpError::new(400,"unknown shape"))? as usize],
+                    };
+                    if motion.is_some() && action=="curve" {return Err(HttpError::new(400,"rotation has no response curve"));}
+                    match action {
+                        "gain" => channel.gain=number(raw,if motion.is_some(){2.0}else{3.0})?,
+                        "smoothing" => channel.smoothing=number(raw,1.0)?,
+                        "curve" if raw=="off" => channel.curve=None,
+                        "curve" => {
+                            let points = raw.split(',').map(|s| number(s,1.0)).collect::<Result<Vec<_>,_>>()?;
+                            channel.curve=Some(points.try_into().map_err(|_|HttpError::new(400,"expected five curve points"))?);
+                        },
+                        _ => *channel=Default::default(),
+                    }
+                    settings.reset_history();
+                }
+                Some("reset") => *settings = Default::default(),
+                _ => return Err(HttpError::new(400, "unknown setting")),
+            }
+        }
+        let mut reply =
+            json!({"mirror":kind.displayed_mirror(&slot, settings.mirror),"original_rig":crate::capture_preview::original_rig()});
+        if kind == Kind::Phone {
+            let frame = display_face(&slot);
+            let mut channels = Shape::ALL.iter().map(|s| {
+                let c = settings.channels[*s as usize];
+                let input = frame.as_ref().and_then(|f|f.expressions.get(&ExpressionKey::Arkit(*s))).unwrap_or(0.0);
+                json!({"name":s.name(),"value":input,"output":c.output(input),"gain":c.gain,"smoothing":c.smoothing,"curve":c.curve})
+            }).collect::<Vec<_>>();
+            for (i,name) in ["headRotation","eyeMovement"].iter().enumerate(){
+                let c=settings.motion[i];
+                channels.push(json!({"name":name,"value":0.0,"output":0.0,"gain":c.gain,"smoothing":c.smoothing,"curve":null}));
+            }
+            reply["channels"]=json!(channels);
+            if let Some(s)=param(pairs,"shape").and_then(Shape::from_name)
+                && let Some(points)=settings.channels[s as usize].curve {
+                reply["graph"]=json!((0..=40).map(|i|crate::capture_preview::tuning::response(&points,i as f32/40.0)).collect::<Vec<_>>());
+            }
+        }
+        Ok(json_body(&reply))
+    }
+
+    fn face_take(&self, action: &str) -> HttpResult<Body> {
+        let row = self
+            .window()?
+            .capture_row("phone")
+            .ok_or_else(|| HttpError::new(409, "no face source selected"))?;
+        let slot = crate::tracking::slot(row);
+        let mut rec = slot.recorder.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        let _ = rec.status(now);
+        match action {
+            "status" => {}
+            "start" if slot.preview_face().is_some() => rec.start(now),
+            "start" => return Err(HttpError::new(409, "waiting for face signal")),
+            "stop" => rec.stop(now),
+            "play" if rec.play(now) => {}
+            "play" => return Err(HttpError::new(409, "no completed recording")),
+            "save" => {
+                let take = rec.clone();
+                drop(rec);
+                let dir = crate::settings::window_workspaces(&self.models_dir)
+                    .map_err(|e| HttpError::new(500, &e.to_string()))?
+                    .with_file_name("face-takes");
+                let path = take.save(&dir).map_err(|e| HttpError::new(409, &e))?;
+                return Ok(json_body(&json!({"path":path})));
+            }
+            _ => return Err(HttpError::new(400, "unknown recorder action")),
+        }
+        Ok(json_body(&json!(rec.status(now))))
+    }
+
+    fn capture_preview(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        use crate::capture_preview::{self, Kind, Sample};
+        let kind = param(pairs, "kind");
+        let window = self.window()?;
+        use connect_motion::{ArkitBlendShape as Shape,MotionFrame};
+        let focus=param(pairs,"focus").and_then(|s|match s {
+            "headRotation"=>Some(Shape::ALL.len()), "eyeMovement"=>Some(Shape::ALL.len()+1),
+            _=>Shape::from_name(s).map(|s|s as usize)
+        });
+        let sample;
+        let rest;
+        let image = match kind {
+            Some("neutral") if focus.is_some() => {
+                let mirror=Kind::Phone.preview_mirror(window.capture_row("phone"));
+                rest=capture_preview::rendered_face(&MotionFrame::new(0.0),mirror,focus);
+                &rest
+            }
+            Some("neutral") => capture_preview::neutral(),
+            Some(round @ ("phone" | "body")) => {
+                let source = if round == "phone" { Kind::Phone } else { Kind::Body };
+                sample = capture_preview::sample_focus(source, window.capture_row(round),focus);
+                match &sample {
+                    Sample::Live(image) => image,
+                    _ => return Ok(json_body(&json!({"state":sample.status()}))),
+                }
+            }
+            _ => return Err(HttpError::new(400, "unknown capture preview")),
+        };
+        let mut bytes = Vec::new();
+        if let Some(face)=image.as_rgba8(){
+            use image::{ImageEncoder,codecs::png::{CompressionType,FilterType,PngEncoder}};
+            PngEncoder::new_with_quality(&mut bytes,CompressionType::Fast,FilterType::Sub)
+                .write_image(face.as_raw(),face.width(),face.height(),image::ExtendedColorType::Rgba8)
+                .map_err(|e|HttpError::new(500,e.to_string()))?;
+            return Ok(Body{content_type:"image/png",bytes,timing:Vec::new()});
+        }
+        jpeg_encoder::Encoder::new(&mut bytes, 88)
+            .encode(image.as_bytes(), image.width() as u16, image.height() as u16, jpeg_encoder::ColorType::Rgb)
+            .map_err(|e| HttpError::new(500, &e.to_string()))?;
+        Ok(Body { content_type: "image/jpeg", bytes, timing: Vec::new() })
+    }
+
+    fn bubble_thumbnail(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let kind = param(pairs, "kind").unwrap_or("");
+        let name = param(pairs, "name").ok_or_else(|| HttpError::new(400, "missing name"))?;
+        let link = self.window()?;
+        let menu = link.suggestions().menu;
+        if !matches!(kind, "character" | "scene") { return Err(HttpError::new(400, "unknown catalog")); }
+        // Only serve an asset offered to this local panel right now.
+        let offered = menu.round(kind).is_some_and(|round| round.bubbles.iter().any(|bubble| {
+            bubble.kind == "picker" && bubble.options.iter().any(|item| item.name == name)
+        }));
+        if !offered { return Err(HttpError::new(404, "this asset is not offered")); }
+        let mut asset = name;
+        let root = if kind == "scene" {
+            crate::scenery::scenes_dir(&self.models_dir)
+        } else if let Some(file) = name.strip_prefix(crate::catalog::WORKSPACE_PREFIX) {
+            let workspace = link.status().workspace_path.ok_or_else(|| HttpError::new(404, "no workspace"))?;
+            asset = file;
+            crate::catalog::workspace_characters(Path::new(&workspace))
+        } else { self.models_dir.clone() };
+        let pixels = crate::bubble_preview::image(&root, asset).ok_or_else(|| HttpError::new(404, "no thumbnail"))?;
+        let mut png = std::io::Cursor::new(Vec::new());
+        pixels.write_to(&mut png, image::ImageFormat::Png).map_err(|e| HttpError::new(500, e.to_string()))?;
+        Ok(Body { content_type: "image/png", bytes: png.into_inner(), timing: Vec::new() })
+    }
+
+    fn suggestions(&self) -> HttpResult<serde_json::Value> {
+        let mut value = serde_json::to_value(self.window()?.suggestions()).unwrap_or_else(|_| json!({}));
+        value["port"] = json!(self.port);
+        Ok(value)
+    }
+
+    /// A click on a bubble, closing one, moving through the rounds,
+    /// folding the bubbles away, or the switch
+    /// (`do=run|dismiss|enter|back|collapse|expand|reset|enable|disable`).
+    /// Only these typed requests exist; the window thread checks the
+    /// suggestion, its revision and the choice against its own lists
+    /// before doing anything. The chat panel (`from_panel`) may only run a
+    /// leaf, close a bubble and fold or unfold its own bubbles.
+    fn suggestion_action(&mut self, pairs: &[(String, String)], from_panel: bool) -> HttpResult<Body> {
+        use crate::control::SuggestionRequest;
+        let text = |key: &str| param(pairs, key).map(str::trim).filter(|v| !v.is_empty());
+        let id = || text("id").map(str::to_string).ok_or_else(|| HttpError::new(400, "missing parameter: id"));
+        let revision = || {
+            text("revision")
+                .ok_or_else(|| HttpError::new(400, "missing parameter: revision (from the suggestions that were read)"))?
+                .parse::<u64>()
+                .map_err(|_| HttpError::new(400, "revision must be a whole number"))
+        };
+        let choice = text("choice").map(str::to_string);
+        if choice.as_ref().is_some_and(|c| c.len() > 300) {
+            return Err(HttpError::new(400, "choice is too long"));
+        }
+        let request = match text("do").unwrap_or("run") {
+            "visit" if from_panel && pairs.len() == 3 => SuggestionRequest::Visit { round: id()?, revision: revision()? },
+            "welcome_next" if from_panel && pairs.len() == 1 => SuggestionRequest::AcknowledgeWelcome { from_panel },
+            "return_chat" if from_panel && pairs.len() == 1 => SuggestionRequest::ReturnToChat,
+            "run" => SuggestionRequest::Run { id: id()?, revision: revision()?, choice, from_panel },
+            "dismiss" => SuggestionRequest::Dismiss { id: id()?, revision: revision()? },
+            "collapse" => SuggestionRequest::Collapse { collapsed: true, from_panel },
+            "expand" => SuggestionRequest::Collapse { collapsed: false, from_panel },
+            "reset" if !from_panel => SuggestionRequest::Reset,
+            "enable" if !from_panel => SuggestionRequest::Enable(true),
+            "disable" if !from_panel => SuggestionRequest::Enable(false),
+            // Where the window's own bubbles are. The chat panel keeps its
+            // place itself and never moves the window's.
+            "enter" if !from_panel => {
+                let round = text("round").ok_or_else(|| HttpError::new(400, "missing parameter: round"))?;
+                if round.len() > 40 {
+                    return Err(HttpError::new(400, "round is too long"));
+                }
+                SuggestionRequest::Enter { round: round.to_string(), revision: revision()? }
+            }
+            "back" if !from_panel => SuggestionRequest::Back,
+            _ if from_panel => return Err(HttpError::new(400, "do must be run, visit, dismiss, collapse, expand, welcome_next or return_chat")),
+            _ => return Err(HttpError::new(400, "do must be run, dismiss, enter, back, collapse, expand, reset, enable or disable")),
+        };
+        self.send_suggestion(request)
+    }
+
+    fn send_suggestion(&mut self, request: crate::control::SuggestionRequest) -> HttpResult<Body> {
+        let (sender, receiver) = channel();
+        self.send(Command::Suggestion(request, sender))?;
+        let reply = receiver
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| HttpError::new(504, "the window did not answer in time"))?;
+        let mut body = reply.body;
+        if reply.status != 200 {
+            let message = body["error"].as_str().unwrap_or("refused").to_string();
+            return Err(HttpError { status: reply.status, message, more: Some(body) });
+        }
+        // Another character in a pose from a feature pack is adjusted to
+        // fit where it sits, as the panel's own character button does.
+        if let Some(name) = body["changed"]["character"].as_str().map(str::to_string) {
+            let moved = self.fit_after_model(&name)?;
+            if !moved.is_empty() {
+                body["fitted"] = json!(moved);
+            }
+        }
+        Ok(json_body(&body))
+    }
+
+    /// After the window was asked for character `name`: wait until it shows
+    /// it, then have a character that no longer fits where it sits adjusted
+    /// in the same undo step. What moved, per row.
+    fn fit_after_model(&mut self, name: &str) -> HttpResult<Vec<serde_json::Value>> {
         let stem = name.rsplit('/').next().unwrap_or("").to_ascii_lowercase();
         for _ in 0..25 {
             let shown = self.window()?.status().model.clone().unwrap_or_default().to_ascii_lowercase();
@@ -1037,13 +1393,7 @@ impl App {
                 moved.push(json!({ "row": row, "moved": fit["moved"] }));
             }
         }
-        if !moved.is_empty()
-            && let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&answer.bytes)
-        {
-            value["fitted"] = json!(moved);
-            answer = json_body(&value);
-        }
-        Ok(answer)
+        Ok(moved)
     }
 
     fn window_output(&self, pairs: &[(String, String)], post: bool, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
@@ -1168,6 +1518,41 @@ impl App {
         let value = json_request(content_type, body)?;
         let timeout = if id == "display/quality" { 90 } else { 10 };
         self.ask_with_timeout(|reply| Command::Node(id, key, value, reply), timeout)
+    }
+
+    /// The few values of the tree a word or a sentence is about, one line
+    /// each: path, value now, what it takes, what it does (src/tree.rs).
+    /// Without `q`: the nodes of the tree and their values by name.
+    fn window_find(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        let link = self.window()?;
+        let limit = match param(pairs, "limit").filter(|v| !v.is_empty()) {
+            None => crate::tree::FIND_USUAL,
+            Some(v) => v.parse::<usize>().map_err(|_| HttpError::new(400, "limit must be a whole number"))?,
+        };
+        let found = crate::tree::find(&link.published().settings, param(pairs, "q").unwrap_or(""), limit);
+        Ok(json_body(&json!({ "ok": true, "found": found })))
+    }
+
+    /// Set values of the tree, all in one undo step or none of them: the
+    /// body is `{"<node id>.<param>": value, ...}`. Answers one line per
+    /// value as it was stored.
+    fn window_set(&self, content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+        let serde_json::Value::Object(map) = json_request(content_type, body)? else {
+            return Err(HttpError::new(400, "the body is {\"<node id>.<param>\": value, ...}; GET /api/window/find?q=<word> gives the paths"));
+        };
+        self.set_values(map.into_iter().collect())
+    }
+
+    fn set_values(&self, pairs: Vec<(String, serde_json::Value)>) -> HttpResult<Body> {
+        // The quality card can rebuild the renderer.
+        let timeout = if pairs.iter().any(|(path, _)| path.starts_with("display/")) { 90 } else { 10 };
+        let (sender, receiver) = channel();
+        self.send(Command::Set(pairs, sender))?;
+        let lines = receiver
+            .recv_timeout(Duration::from_secs(timeout))
+            .map_err(|_| HttpError::new(504, "the window did not answer in time"))?
+            .map_err(|e| HttpError::new(400, e))?;
+        Ok(json_body(&json!({ "ok": true, "set": lines.lines().collect::<Vec<_>>() })))
     }
 
     fn window_toggle(&self, path: &str, pairs: &[(String, String)]) -> HttpResult<Body> {
@@ -1462,6 +1847,7 @@ impl App {
             Some(author) => Command::As(author.clone(), Box::new(command)),
             None => command,
         };
+        let command = if self.panel_gesture { Command::PanelGesture(Box::new(command)) } else { command };
         self.window()?
             .send(command)
             .map_err(|e| HttpError::new(503, e))
@@ -1553,6 +1939,63 @@ impl App {
     /// measurement" compares with the same asker's previous call (by
     /// `X-Agent`).
     fn window_measure(&mut self, pairs: &[(String, String)]) -> HttpResult<Body> {
+        Ok(json_body(&self.measure_value(pairs)?))
+    }
+
+    /// The stage card: what an AI needs before its first change, in one
+    /// read instead of the status, the model list, the settings and the
+    /// nodes. What the numbers are measured in; the measurement table with
+    /// the motion check (src/measure.rs); the characters and scene files
+    /// that can be loaded, the characters with their heights; the tree's
+    /// values as they are now (src/tree.rs).
+    fn window_stage(&mut self) -> HttpResult<Body> {
+        /// A folder of hundreds of characters is not a card any more.
+        const MOST: usize = 30;
+        let pair = |key: &str, value: &str| (key.to_string(), value.to_string());
+        let measured = self.measure_value(&[pair("brief", "1"), pair("things", "names"), pair("check", "1")])?;
+        let link = self.window()?;
+        let (status, settings) = (link.status(), link.published().settings);
+        let mut card = vec![format!("stage: {}", crate::measure::STAGE)];
+        if let Some(error) = &status.last_error {
+            card.push(format!("! last error: {error}"));
+        }
+        card.extend(measured["table"].as_array().into_iter().flatten().filter_map(|line| line.as_str()).map(str::to_string));
+        let names = scan_models(&self.models_dir);
+        let characters: Vec<String> = names
+            .iter()
+            .take(MOST)
+            .map(|name| {
+                let path = name.split('/').fold(self.models_dir.clone(), |path, segment| path.join(segment));
+                let info = model::load_info(&path).ok();
+                let stem = name.rsplit('/').next().unwrap_or(name).rsplit_once('.').map_or(name.as_str(), |(stem, _)| stem);
+                let mut facts: Vec<String> = Vec::new();
+                if let Some(title) = info.as_ref().map(|i| i.title.trim()).filter(|t| !t.is_empty() && *t != stem) {
+                    facts.push(title.to_string());
+                }
+                if let Some(height) = info.as_ref().and_then(|i| i.height) {
+                    facts.push(format!("{height:.2} m"));
+                }
+                if let Some(row) = status.characters.iter().position(|c| c.model.as_deref() == Some(name.as_str())) {
+                    facts.push(format!("on stage, row {row}"));
+                }
+                if facts.is_empty() { name.clone() } else { format!("{name} ({})", facts.join(", ")) }
+            })
+            .collect();
+        if !characters.is_empty() {
+            let more = names.len().saturating_sub(MOST);
+            let tail = if more > 0 { format!("; and {more} more: GET /api/models") } else { String::new() };
+            card.push(format!("characters to load (POST /api/window/model?name=): {}{tail}", characters.join("; ")));
+        }
+        if !status.scenes.is_empty() {
+            let more = status.scenes.len().saturating_sub(MOST);
+            let tail = if more > 0 { format!("; and {more} more") } else { String::new() };
+            card.push(format!("scene files to load (scene.file): {}{tail}", status.scenes.iter().take(MOST).cloned().collect::<Vec<_>>().join("; ")));
+        }
+        card.extend(crate::tree::find(&settings, "", 0));
+        Ok(json_body(&json!({ "ok": true, "card": card })))
+    }
+
+    fn measure_value(&mut self, pairs: &[(String, String)]) -> HttpResult<serde_json::Value> {
         use crate::measure::Focus;
         let started = Instant::now();
         let scene = self.measure_scene()?;
@@ -1607,7 +2050,7 @@ impl App {
         if flag(pairs, "brief")? {
             value = json!({ "ok": true, "table": value["table"] });
         }
-        Ok(json_body(&value))
+        Ok(value)
     }
 
     /// Clipping in the frame on screen (src/clip_check.rs): which body part
@@ -1980,11 +2423,40 @@ impl App {
 
     fn window_light(&self, pairs: &[(String, String)]) -> HttpResult<Body> {
         let patch = parse_light_patch(pairs)?;
-        if patch.is_empty() {
-            return Err(HttpError::new(400, "nothing to change: give az, el or reset"));
+        let (warmth, brightness) = (number(pairs, "warmth")?, number(pairs, "brightness")?);
+        if patch.is_empty() && warmth.is_none() && brightness.is_none() {
+            return Err(HttpError::new(400, "nothing to change: give az, el, warmth, brightness or reset"));
         }
-        self.send(Command::Light(patch))?;
-        Ok(json_body(&json!({ "ok": true })))
+        if warmth.is_none() && brightness.is_none() && !patch.reset {
+            self.send(Command::Light(patch))?;
+            return Ok(json_body(&json!({ "ok": true })));
+        }
+        // Warmth and brightness are values of the tree (the picture's
+        // colour temperature and exposure): everything asked for is set
+        // as one undo step. `reset` puts them back as well.
+        use crate::tree::{LIGHT_BRIGHTNESS, LIGHT_WARMTH};
+        let settings = &self.window()?.published().settings;
+        let mut light = settings.light.lighting();
+        patch.apply(&mut light);
+        let default = |path: &str| crate::tree::default_of(settings, path).map_err(|e| HttpError::new(400, e));
+        let mut values: Vec<(String, serde_json::Value)> = Vec::new();
+        if !patch.is_empty() {
+            values.push(("light.azimuth".to_string(), json!(light.azimuth_degrees())));
+            values.push(("light.elevation".to_string(), json!(light.elevation_degrees())));
+        }
+        match warmth {
+            Some(w) => values.push((LIGHT_WARMTH.to_string(), json!(crate::tree::warmth_kelvin(w as f64)))),
+            None if patch.reset => values.push((LIGHT_WARMTH.to_string(), default(LIGHT_WARMTH)?)),
+            None => {}
+        }
+        for path in LIGHT_BRIGHTNESS {
+            match brightness {
+                Some(ev) => values.push((path.to_string(), json!(ev))),
+                None if patch.reset => values.push((path.to_string(), default(path)?)),
+                None => {}
+            }
+        }
+        self.set_values(values)
     }
 
     /// Texture streaming (crate::texture_stream). GET: the state and the
@@ -2029,6 +2501,21 @@ impl App {
 
 /// A JSON request body. The content type must say JSON: a page on another
 /// site cannot send that without the browser asking first (CORS preflight).
+/// `POST /api/mesh`: builds a `shape: "mesh"` recipe (or a part carrying
+/// one in `mesh`) without placing it, and answers what it measures; see
+/// `crate::modeling::report`. Needs no window.
+fn mesh_report(content_type: Option<&str>, body: &[u8]) -> HttpResult<Body> {
+    let mut value = json_request(content_type, body)?;
+    if value.get("base").is_none()
+        && let Some(m) = value.get_mut("mesh")
+    {
+        value = m.take();
+    }
+    let recipe: crate::modeling::Recipe =
+        serde_json::from_value(value).map_err(|e| HttpError::new(400, format!("bad mesh recipe: {e}")))?;
+    crate::modeling::report(&recipe).map(|r| json_body(&r)).map_err(|e| HttpError::new(400, e))
+}
+
 fn json_request(content_type: Option<&str>, body: &[u8]) -> HttpResult<serde_json::Value> {
     let is_json = content_type.is_some_and(|value| {
         value
@@ -2185,7 +2672,7 @@ fn respond(request: Request, result: HttpResult<Body>) {
         Err(error) => (
             error.status,
             "application/json; charset=utf-8",
-            json!({ "error": error.message }).to_string().into_bytes(),
+            error.json().to_string().into_bytes(),
             Vec::new(),
         ),
     };
@@ -2224,7 +2711,7 @@ fn respond_panel(request: Request, reply: PanelReply) {
     let (status, content_type, bytes) = match reply.result {
         Ok(_) if reply.empty => (204, "text/plain", Vec::new()),
         Ok(body) => (200, body.content_type, body.bytes),
-        Err(error) => (error.status, "application/json; charset=utf-8", json!({ "error": error.message }).to_string().into_bytes()),
+        Err(error) => (error.status, "application/json; charset=utf-8", error.json().to_string().into_bytes()),
     };
     let mut response = Response::from_data(bytes).with_status_code(status);
     let mut headers = vec![header("Content-Type", content_type), header("Cache-Control", "no-store"), header("X-Content-Type-Options", "nosniff")];
@@ -2347,6 +2834,7 @@ pub fn run(server: Server, models_dir: PathBuf, gpu: Res<SharedGpu>, window: Opt
         loaded: Vec::new(),
         window,
         actor: None,
+        panel_gesture: false,
         motion: Default::default(),
         measured: Default::default(),
         tickets: Default::default(),
@@ -2371,14 +2859,17 @@ pub fn run(server: Server, models_dir: PathBuf, gpu: Res<SharedGpu>, window: Opt
             match reply.stream {
                 // The stream goes on its own thread: this one keeps
                 // answering the other requests.
-                Some(want) => {
+                Some(stream) => {
                     let mut head = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n".to_string();
                     for (name, value) in &reply.cors {
                         head.push_str(&format!("{name}: {value}\r\n"));
                     }
                     head.push_str("\r\n");
                     let out = request.into_writer();
-                    let _ = std::thread::Builder::new().name("panel stream".into()).spawn(move || crate::panel_direct::stream(out, head, want));
+                    let _ = std::thread::Builder::new().name("panel stream".into()).spawn(move || match stream {
+                        PanelStream::Picture(want) => crate::panel_direct::stream(out, head, want),
+                        PanelStream::Presence(presence) => presence.serve(out, head),
+                    });
                 }
                 None => respond_panel(request, reply),
             }
@@ -2708,6 +3199,7 @@ mod tests {
             loaded: Vec::new(),
             window,
             actor: None,
+            panel_gesture: false,
             motion: Default::default(),
             measured: Default::default(),
             tickets: Default::default(),
@@ -2945,6 +3437,21 @@ mod tests {
         assert_eq!(request(&mut app, Method::Post, "/api/window/overlay?mode=loud"), Err(400));
     }
 
+    #[test]
+    fn panel_presence_requires_a_ticket_and_a_panel_owned_renderer() {
+        let (link, _) = crate::control::link(|| {});
+        let mut app = test_app(Some(link.clone()));
+        let host = header("Host", "127.0.0.1:4191").unwrap();
+        let ticket = app.tickets.give(None, Instant::now());
+        let key = header(crate::panel_direct::TICKET_HEADER, &ticket).unwrap();
+        let get = |app: &mut App, headers: &[Header]| app.panel(&Method::Get, "/panel/presence", headers);
+        assert_eq!(get(&mut app, std::slice::from_ref(&host)).result.err().unwrap().status, 401);
+        let headers = [host, key];
+        assert_eq!(get(&mut app, &headers).result.err().unwrap().status, 409);
+        link.panels.lock().unwrap().managed = true;
+        assert!(matches!(get(&mut app, &headers).stream, Some(PanelStream::Presence(_))));
+    }
+
     /// The chat panel's mouse and its show-window button go to the window
     /// only with a ticket, from a chat app's panel origin, addressed to
     /// 127.0.0.1; they are the user's hand (never under an AI's name), and
@@ -2992,6 +3499,235 @@ mod tests {
         assert!(request(&mut app, Method::Post, "/api/window/show").is_ok());
         assert!(matches!(end.commands.try_recv(), Ok(Command::ShowWindow)));
         assert_eq!(request(&mut app, Method::Get, "/api/window/show"), Err(405));
+    }
+
+    /// The Auto UI cards: anyone on the control interface reads the list
+    /// the window published; a click is one of a few typed requests, sent
+    /// to the window thread, which decides. The chat panel needs its
+    /// ticket, may only click and close, and its click is the user's hand.
+    #[test]
+    fn bubble_push_passes_a_typed_update_to_the_window_and_preserves_rejection() {
+        use crate::control::{SuggestionReply, SuggestionRequest};
+        let (link, end) = crate::control::link(|| {});
+        let mut app = test_app(Some(link));
+        let json_headers = [header("Host","127.0.0.1:4191").unwrap(), header("Content-Type","application/json").unwrap()];
+        let route = "/api/window/bubbles";
+        let post = |app: &mut App, data: &serde_json::Value| {
+            app.route_body(&Method::Post, route, &json_headers, &serde_json::to_vec(data).unwrap())
+                .map(|body| serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap())
+                .map_err(|error| error.status)
+        };
+        assert_eq!(request(&mut app, Method::Get, route), Err(405));
+        for invalid in [
+            json!({"revision":"2","options":[]}),
+            json!({"revision":2,"options":[{"label":"x","url":"https://example.com"}]}),
+            json!({"revision":2,"options":[],"unknown":true}),
+        ] {
+            assert_eq!(post(&mut app,&invalid), Err(400));
+        }
+        assert!(end.commands.try_recv().is_err(), "bad requests must not reach the engine");
+        let window = std::thread::spawn(move || {
+            for rev in [2, 1] {
+                let Command::Suggestion(SuggestionRequest::ReplaceBubbles { revision, options }, reply) =
+                    end.commands.recv_timeout(Duration::from_secs(2)).unwrap() else { panic!("expected a typed bubble update") };
+                assert_eq!(revision, rev);
+                if revision == 2 {
+                    assert_eq!(options.len(),2);
+                    assert_eq!(options[0].round.as_deref(),Some("phone"));
+                    assert_eq!(options[1].prompt.as_deref(),Some("Frame me"));
+                    reply.send(SuggestionReply {status:200,body:json!({"ok":true,"revision":3})}).unwrap();
+                } else {
+                    assert!(options.is_empty());
+                    reply.send(SuggestionReply {status:409,body:json!({"error":"stale revision"})}).unwrap();
+                }
+            }
+        });
+        let pushed = post(&mut app,&json!({"revision":2,"options":[{"label":"Pair phone","round":"phone"},{"label":"Frame","prompt":"Frame me"}]})).unwrap();
+        assert_eq!(pushed["revision"],3);
+        assert_eq!(post(&mut app,&json!({"revision":1,"options":[]})),Err(409));
+        window.join().unwrap();
+    }
+
+    #[test]
+    fn only_the_owning_chat_ticket_can_read_and_acknowledge_a_native_draft() {
+        let (link, end) = crate::control::link(|| {});
+        let mut app = test_app(Some(link));
+        let first = app.tickets.give(None, Instant::now());
+        let second = app.tickets.give(None, Instant::now());
+        let call = |app: &mut App, ticket: &str, method: Method, path: &str| {
+            let headers = [header("Host","127.0.0.1:4191").unwrap(), header("Origin","https://abc.claudemcpcontent.com").unwrap(),
+                header(crate::panel_direct::TICKET_HEADER,ticket).unwrap()];
+            app.panel(&method,path,&headers).result.map(|body| serde_json::from_slice::<serde_json::Value>(&body.bytes).unwrap()).map_err(|error|error.status)
+        };
+        let poll = "/panel/suggestions?chat=1&rev=0";
+        let quiet = "/panel/suggestions?rev=0";
+        assert!(call(&mut app,&first,Method::Get,quiet).unwrap()["native_draft"].is_null());
+        assert!(crate::bubble_chat::lock(&end.chat).offer("hello", Instant::now()).is_err(), "read-only panels cannot receive a draft");
+        call(&mut app,&first,Method::Get,poll).unwrap();
+        crate::bubble_chat::lock(&end.chat).offer("hello",Instant::now()).unwrap();
+        let first_read = call(&mut app,&first,Method::Get,poll).unwrap();
+        assert_eq!(first_read["unchanged"], true);
+        assert_eq!(first_read["native_draft"]["text"], "hello");
+        let id = first_read["native_draft"]["id"].as_u64().unwrap();
+        assert!(call(&mut app,&second,Method::Get,poll).unwrap()["native_draft"].is_null());
+        let ack = format!("/panel/chat/ack?id={id}");
+        assert_eq!(call(&mut app,"missing",Method::Post,&ack), Err(401));
+        call(&mut app,&second,Method::Post,&ack).unwrap();
+        assert_eq!(call(&mut app,&first,Method::Get,poll).unwrap()["native_draft"],first_read["native_draft"]);
+        call(&mut app,&first,Method::Post,&ack).unwrap();
+        call(&mut app,&first,Method::Post,&ack).unwrap();
+        assert!(call(&mut app,&first,Method::Get,poll).unwrap()["native_draft"].is_null());
+    }
+
+    #[test]
+    fn suggestions_are_read_and_clicked_through_typed_requests_only() {
+        use crate::auto_ui::{Character, Engine, Facts, SETTLE};
+        use crate::control::{SuggestionReply, SuggestionRequest};
+        let (link, end) = crate::control::link(|| {});
+        let mut app = test_app(Some(link));
+        // What the window publishes for a fresh stage.
+        let facts = Facts { character: Character::Shown { rigged: true }, model: Some("a.vrm".into()), models_available: 2, phone_pairing: true, webcam: true, scenes_available: 1, ..Default::default() };
+        let mut engine = Engine::new(Default::default());
+        let start = Instant::now();
+        engine.update(&facts, start);
+        engine.update(&facts, start + SETTLE);
+        end.publish_suggestions(engine.snapshot(crate::i18n::Lang::ZhTw, true));
+        let revision = engine.revision();
+
+        let read: serde_json::Value = serde_json::from_str(&request(&mut app, Method::Get, "/api/window/suggestions").unwrap()).unwrap();
+        assert_eq!(read["revision"], revision);
+        assert_eq!(read["port"], 4191);
+        assert_eq!(read["enabled"], true);
+        assert_eq!(read["window_hidden"], true);
+        let ids: Vec<&str> = read["suggestions"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["pair_phone", "track_body", "change_character", "change_scene", "check_framing"]);
+        assert_eq!(read["suggestions"][1]["title"]["zh-TW"], "用 webcam 捕捉身體動作");
+        let choices = read["menu"]["rounds"][0]["bubbles"].as_array().unwrap();
+        assert_eq!(choices.iter().filter_map(|b| b["round"].as_str()).collect::<Vec<_>>(),
+            ["phone", "body", "character", "scene"]);
+        assert_eq!(choices[4]["kind"], "chat_link");
+        assert_eq!(choices[4]["id"], "talk_ai");
+        assert!(choices[4]["round"].is_null());
+        assert_eq!(choices[0]["secondary"]["zh-TW"], "臉部追蹤");
+        assert_eq!(choices[1]["secondary"]["zh-TW"], "身體追蹤");
+        // Reading sends nothing to the window; POST does not read.
+        assert!(end.commands.try_recv().is_err());
+        assert_eq!(request(&mut app, Method::Post, "/api/window/suggestions"), Err(405));
+        assert_eq!(request(&mut app, Method::Get, "/api/window/suggestions/action?do=reset"), Err(405));
+
+        // Requests that are not well formed never reach the window.
+        for bad in [
+            "/api/window/suggestions/action?id=pair_phone",
+            "/api/window/suggestions/action?id=pair_phone&revision=two",
+            "/api/window/suggestions/action?revision=2",
+            "/api/window/suggestions/action?do=shell&id=pair_phone&revision=2",
+            "/api/window/suggestions/action?do=return_chat",
+            "/api/window/suggestions/action?do=dismiss&revision=2",
+        ] {
+            assert_eq!(request(&mut app, Method::Post, bad), Err(400), "{bad}");
+        }
+        let long = format!("/api/window/suggestions/action?id=change_scene&revision=2&choice={}", "a".repeat(301));
+        assert_eq!(request(&mut app, Method::Post, &long), Err(400));
+        assert!(end.commands.try_recv().is_err());
+
+        // The window answers each request once; the HTTP side passes it on.
+        let answer = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            for _ in 0..13 {
+                match end.commands.recv_timeout(Duration::from_secs(5)) {
+                    Ok(Command::Suggestion(request, reply)) => {
+                        let refused = matches!(&request, SuggestionRequest::Run { revision: 1, .. });
+                        seen.push(request);
+                        let body = if refused { json!({ "error": "the suggestions changed since that revision; read them again", "suggestions": { "revision": 7 } }) } else { json!({ "ok": true, "suggestions": { "revision": 7 } }) };
+                        reply.send(SuggestionReply { status: if refused { 409 } else { 200 }, body }).unwrap();
+                    }
+                    _ => panic!("expected a suggestion command"),
+                }
+            }
+            seen
+        });
+        let ok: serde_json::Value = serde_json::from_str(&request(&mut app, Method::Post, "/api/window/suggestions/action?id=change_scene&revision=5&choice=rooms%2Floft.glb").unwrap()).unwrap();
+        assert_eq!(ok["ok"], true);
+        assert_eq!(ok["suggestions"]["revision"], 7);
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=dismiss&id=pair_phone&revision=5").is_ok());
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=reset").is_ok());
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=disable").is_ok());
+        // An old revision: refused by the window, with the list as it is now.
+        let host = header("Host", "127.0.0.1:4191").expect("header");
+        let stale = app.route(&Method::Post, "/api/window/suggestions/action?id=pair_phone&revision=1", &[host.clone()]).err().expect("refused");
+        assert_eq!(stale.status, 409);
+        assert_eq!(stale.json()["suggestions"]["revision"], 7);
+        assert!(stale.json()["error"].as_str().unwrap().contains("changed"));
+
+        // The chat panel: its ticket, its origin, click and close only.
+        let ticket = app.tickets.give(Some("ai-1".into()), Instant::now());
+        let origin = header("Origin", "https://abc.claudemcpcontent.com").expect("header");
+        let pass = header(crate::panel_direct::TICKET_HEADER, &ticket).expect("header");
+        let status = |reply: PanelReply| reply.result.map(|_| 200).unwrap_or_else(|e| e.status);
+        let with = [host.clone(), origin.clone(), pass.clone()];
+        let listed = app.panel(&Method::Get, "/panel/suggestions", &with).result.unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&listed.bytes).unwrap();
+        assert_eq!(listed["suggestions"].as_array().unwrap().len(), 5);
+        // Nothing new since that revision: one short answer.
+        let same = app.panel(&Method::Get, &format!("/panel/suggestions?rev={revision}"), &with).result.unwrap();
+        let same: serde_json::Value = serde_json::from_slice(&same.bytes).unwrap();
+        assert_eq!(same, json!({ "unchanged": true, "revision": revision, "feature_tip": false, "menu": { "avoid":[], "primary_actor": null, "panel_collapsed": true, "panel_welcome_seen": false } }));
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions", &[host.clone(), origin.clone()])), 401);
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions", &with)), 405);
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions/capture?kind=phone", &[host.clone(), origin.clone()])), 401);
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions/capture?kind=unknown", &with)), 400);
+        let qr = app.panel(&Method::Get, "/panel/suggestions/qr.svg", &with).result.unwrap();
+        assert_eq!(qr.content_type, "image/svg+xml");
+        assert!(std::str::from_utf8(&qr.bytes).unwrap().contains("crispEdges"));
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions/qr.svg", &[host.clone(), origin.clone()])), 401);
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions/thumbnail?kind=scene&name=unknown.glb", &with)), 404);
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions/thumbnail?kind=other&name=a.vrm", &with)), 400);
+        assert_eq!(status(app.panel(&Method::Get, "/panel/suggestions/action?id=pair_phone&revision=5", &with)), 405);
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions/action?id=pair_phone&revision=5", &[host.clone(), origin.clone()])), 401);
+        let other = header("Origin", "https://evil.example.com").expect("header");
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions/action?id=pair_phone&revision=5", &[host.clone(), other, pass.clone()])), 403);
+        for not_for_the_panel in ["reset", "enable", "disable", "anything", "enter&round=character&revision=5", "back"] {
+            assert_eq!(status(app.panel(&Method::Post, &format!("/panel/suggestions/action?do={not_for_the_panel}"), &with)), 400, "{not_for_the_panel}");
+        }
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions/action?id=pair_phone&revision=5", &with)), 200);
+
+        // The rounds of bubbles: where the window is, and folding them
+        // away. Typed like the rest; a round is a short name the window
+        // looks up in its own menu.
+        for bad in ["do=enter&revision=5", "do=enter&round=character", "do=enter&round=character&revision=x"] {
+            assert_eq!(request(&mut app, Method::Post, &format!("/api/window/suggestions/action?{bad}")), Err(400), "{bad}");
+        }
+        assert_eq!(request(&mut app, Method::Post, &format!("/api/window/suggestions/action?do=enter&revision=5&round={}", "r".repeat(41))), Err(400));
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=enter&round=character&revision=5").is_ok());
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=back").is_ok());
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=collapse").is_ok());
+        assert!(request(&mut app, Method::Post, "/api/window/suggestions/action?do=expand").is_ok());
+        // The chat panel folds its own bubbles, not the window's.
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions/action?do=collapse", &with)), 200);
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions/action?do=expand", &with)), 200);
+
+        let return_path = "/panel/suggestions/action?do=return_chat";
+        assert_eq!(status(app.panel(&Method::Get, return_path, &with)),405);
+        assert_eq!(status(app.panel(&Method::Post, return_path, &[host.clone(), pass.clone()])),403);
+        assert_eq!(status(app.panel(&Method::Post, "/panel/suggestions/action?do=%20return_chat", &[host.clone(), pass.clone()])),403);
+        assert_eq!(status(app.panel(&Method::Post, return_path, &[host.clone(), origin.clone()])),401);
+        assert_eq!(status(app.panel(&Method::Post, &format!("{return_path}&url=https://example.com"), &with)),400);
+        assert_eq!(status(app.panel(&Method::Post, return_path, &with)),200);
+
+        let seen = answer.join().unwrap();
+        assert_eq!(seen[0], SuggestionRequest::Run { id: "change_scene".into(), revision: 5, choice: Some("rooms/loft.glb".into()), from_panel: false });
+        assert_eq!(seen[1], SuggestionRequest::Dismiss { id: "pair_phone".into(), revision: 5 });
+        assert_eq!(seen[2], SuggestionRequest::Reset);
+        assert_eq!(seen[3], SuggestionRequest::Enable(false));
+        assert_eq!(seen[5], SuggestionRequest::Run { id: "pair_phone".into(), revision: 5, choice: None, from_panel: true });
+        assert_eq!(seen[6], SuggestionRequest::Enter { round: "character".into(), revision: 5 });
+        assert_eq!(seen[7], SuggestionRequest::Back);
+        assert_eq!(seen[8], SuggestionRequest::Collapse { collapsed: true, from_panel: false });
+        assert_eq!(seen[9], SuggestionRequest::Collapse { collapsed: false, from_panel: false });
+        assert_eq!(seen[10], SuggestionRequest::Collapse { collapsed: true, from_panel: true });
+        assert_eq!(seen[11], SuggestionRequest::Collapse { collapsed: false, from_panel: true });
+        assert_eq!(seen[12], SuggestionRequest::ReturnToChat);
+        assert_eq!(seen.len(), 13, "nothing that was refused here reached the window");
     }
 
     #[test]

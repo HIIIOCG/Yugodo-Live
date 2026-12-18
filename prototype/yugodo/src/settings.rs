@@ -44,6 +44,8 @@ pub struct Settings {
     pub transparent_rows: Vec<usize>,
     pub camera: CameraSettings,
     pub light: LightSettings,
+    /// Inverse kinematics on top of the motion (feet on the ground).
+    pub ik: IkSettings,
     /// Cards described by data, added by the AI (see [`AiCard`]).
     pub ai_cards: Vec<AiCard>,
     /// Feature packs the AI added (see [`crate::feature`]): props, poses,
@@ -141,8 +143,9 @@ impl Default for Settings {
             characters: vec![Character::default()],
             scene: SceneSettings::default(),
             transparent_rows: vec![0],
-            camera: CameraSettings::from(&View::default()),
-            light: LightSettings::from(&Lighting::default()),
+            camera: CameraSettings::from(&View::studio()),
+            light: LightSettings::from(&Lighting::studio()),
+            ik: IkSettings::default(),
             ai_cards: Vec::new(),
             features: Shared::default(),
             fx: BTreeMap::new(),
@@ -153,6 +156,23 @@ impl Default for Settings {
     }
 }
 
+/// Inverse kinematics applied after the motion has posed a character.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IkSettings {
+    /// Keep the feet on the ground (src/foot_ik.rs): no foot under the
+    /// floor, a foot close to it planted flat on it, the pelvis lowered
+    /// when a leg cannot reach. On unless switched off; workspaces saved
+    /// before it existed get it too.
+    pub foot_grounding: bool,
+}
+
+impl Default for IkSettings {
+    fn default() -> Self {
+        IkSettings { foot_grounding: true }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Display {
@@ -160,8 +180,13 @@ pub struct Display {
     pub msaa: bool,
     /// Samples per pixel when on; rounded down to what the GPU supports.
     pub msaa_samples: u32,
-    /// Scene background, sRGB.
+    /// Scene background, sRGB. With the studio backdrop, the colour of its
+    /// middle.
     pub background: [u8; 3],
+    /// Behind the characters when no scene file is shown: `studio` (a soft
+    /// gradient and a grid floor with the characters' shadows) or `flat`
+    /// (the background colour alone).
+    pub backdrop: String,
     pub vsync: bool,
     /// Render debug view (index into `crate::debug_view::VIEWS`; 0 the
     /// final picture). Saved only when not 0.
@@ -178,14 +203,26 @@ impl Default for Display {
         Display {
             msaa: true,
             msaa_samples: crate::render::SAMPLE_COUNT,
-            background: crate::render::DEFAULT_BACKGROUND,
+            background: STUDIO_BACKGROUND,
+            backdrop: BACKDROP_STUDIO.to_string(),
             vsync: true,
             debug_view: 0,
         }
     }
 }
 
+/// The window's default background: the middle of the studio backdrop.
+pub const STUDIO_BACKGROUND: [u8; 3] = [0x3c, 0x3e, 0x42];
+/// [`Display::backdrop`] values.
+pub const BACKDROP_STUDIO: &str = "studio";
+pub const BACKDROP_FLAT: &str = "flat";
+
 impl Display {
+    /// The studio backdrop is on (anything but `flat`).
+    pub fn studio(&self) -> bool {
+        self.backdrop != BACKDROP_FLAT
+    }
+
     /// The sample count to draw with.
     pub fn samples(&self) -> u32 {
         if self.msaa { self.msaa_samples.max(1) } else { 1 }
@@ -599,7 +636,7 @@ pub struct CameraSettings {
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        CameraSettings::from(&View::default())
+        CameraSettings::from(&View::studio())
     }
 }
 
@@ -677,7 +714,7 @@ pub struct LightSettings {
 
 impl Default for LightSettings {
     fn default() -> Self {
-        LightSettings::from(&Lighting::default())
+        LightSettings::from(&Lighting::studio())
     }
 }
 
@@ -1336,6 +1373,9 @@ impl Settings {
         if self.display.background != after.display.background {
             parts.push("背景色".to_string());
         }
+        if self.display.backdrop != after.display.backdrop {
+            parts.push("背景".to_string());
+        }
         if self.display.vsync != after.display.vsync {
             parts.push("垂直同步".to_string());
         }
@@ -1356,6 +1396,9 @@ impl Settings {
         }
         if self.light != after.light {
             parts.push("光".to_string());
+        }
+        if self.ik != after.ik {
+            parts.push("腳貼地".to_string());
         }
         if self.features != after.features {
             let titles: Vec<String> = after
@@ -1734,6 +1777,54 @@ pub fn workspace_name(folder: &str) -> String {
         .unwrap_or_else(|| folder.to_string())
 }
 
+/// Publish a separate recovery workspace. An open desktop window can be
+/// editing the same named workspace, so panel cleanup must not overwrite it.
+pub(crate) fn save_panel_recovery(root: &Path, old_base: &Path, mut settings: Settings) -> Res<PathBuf> {
+    use std::io::Write;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?.as_nanos();
+    let folder = root.join(format!("Panel-Recovery-{stamp}-{}", std::process::id()));
+    std::fs::create_dir_all(root).and_then(|()| std::fs::create_dir(&folder))
+        .map_err(|e| format!("cannot create panel recovery {}: {e}", folder.display()))?;
+    if let Some(flow) = settings.flow.as_mut() {
+        crate::animate::rebase_flow(flow, old_base, &folder);
+    }
+    settings.workspace = Some(plain_path(&folder.display().to_string()));
+    // The workspace list discovers workspace.json. Publish it only after the
+    // entire snapshot reached disk, leaving the live scene intact on error.
+    let staging = folder.join("workspace.pending");
+    let character_dir = crate::catalog::workspace_characters(&folder);
+    let text = serde_json::to_vec_pretty(&settings).map_err(|e| e.to_string())?;
+    let write = || -> std::io::Result<()> {
+        // Imported models resolve under the workspace's own characters folder.
+        // Preserve the catalogue and require each live workspace model to resolve.
+        let mut names: BTreeSet<String> = crate::catalog::scan_workspace(old_base).into_iter().collect();
+        names.extend(settings.characters.iter().filter_map(|row| row.model.as_ref())
+            .filter(|name| name.starts_with(crate::catalog::WORKSPACE_PREFIX)).cloned());
+        for name in names {
+            let source = crate::catalog::resolve(old_base, Some(old_base), &name)
+                .map_err(std::io::Error::other)?;
+            let target = character_dir.join(&name[crate::catalog::WORKSPACE_PREFIX.len()..]);
+            std::fs::create_dir_all(target.parent().unwrap_or(&character_dir))?;
+            if std::fs::hard_link(&source, &target).is_err() {
+                std::fs::copy(source, target)?;
+            }
+        }
+        let mut file = std::fs::File::create_new(&staging)?;
+        file.write_all(&text)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&staging, folder.join(WORKSPACE_FILE))
+    };
+    if let Err(error) = write() {
+        let _ = std::fs::remove_file(&staging);
+        let _ = std::fs::remove_dir_all(&character_dir);
+        let _ = std::fs::remove_dir(&folder);
+        return Err(format!("cannot save panel recovery {}: {error}", folder.display()));
+    }
+    Ok(folder)
+}
+
 /// Save settings into a folder, creating it if needed.
 pub fn save_workspace_folder(folder: &Path, settings: &Settings) -> Res<()> {
     std::fs::create_dir_all(folder)
@@ -1754,9 +1845,41 @@ mod tests {
         let text = serde_json::to_string(&settings).unwrap();
         let back = Settings::from_json(&text).unwrap();
         assert_eq!(back, settings);
-        // The default light keeps its exact direction.
-        assert_eq!(back.light.lighting(), Lighting::default());
-        assert_eq!(back.camera.view().distance, 1.0);
+        // The window starts on the studio stage: its light and view,
+        // exactly.
+        assert_eq!(back.light.lighting(), Lighting::studio());
+        let view = back.camera.view();
+        assert_eq!(view.distance, crate::camera::STUDIO_DISTANCE);
+        assert_eq!(view.pitch_degrees, crate::camera::STUDIO_PITCH_DEGREES);
+        assert!(back.display.studio());
+        assert_eq!(back.display.background, STUDIO_BACKGROUND);
+    }
+
+    #[test]
+    fn foot_grounding_is_on_unless_switched_off() {
+        // Default, and a workspace saved before the setting existed.
+        assert!(Settings::default().ik.foot_grounding);
+        assert!(Settings::from_json(r#"{"display": {"msaa": false}}"#).unwrap().ik.foot_grounding);
+        // Off stays off through a save, and a patch switches it.
+        let off = Settings::default().patched(&json!({"ik": {"foot_grounding": false}})).unwrap();
+        assert!(!off.ik.foot_grounding);
+        let text = serde_json::to_string(&off).unwrap();
+        assert!(!Settings::from_json(&text).unwrap().ik.foot_grounding);
+        assert!(off.patched(&json!({"ik": null})).unwrap().ik.foot_grounding);
+        assert_eq!(Settings::default().describe_change(&off), "腳貼地");
+    }
+
+    #[test]
+    fn old_workspaces_get_the_studio_backdrop_and_flat_stays_flat() {
+        // Saved before the backdrop existed: the studio stage.
+        let old = Settings::from_json(r#"{"display":{"background":[38,42,51]}}"#).unwrap();
+        assert!(old.display.studio());
+        assert_eq!(old.display.background, [38, 42, 51]);
+        // The plain colour is kept when chosen.
+        let mut flat = Settings::default();
+        flat.display.backdrop = BACKDROP_FLAT.to_string();
+        let back = Settings::from_json(&serde_json::to_string(&flat).unwrap()).unwrap();
+        assert!(!back.display.studio());
     }
 
     /// A fixed camera and the saved views come back from a file exactly as
@@ -2029,6 +2152,31 @@ mod tests {
         for bad in ["", ".hidden", "a/b", "a\\b", "..", "c:", "x?", "end."] {
             assert!(validate_workspace_name(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn panel_recovery_preserves_shared_workspace_and_rebases_flow() {
+        let dir = std::env::temp_dir().join(format!("yugodo-panel-save-{}", std::process::id()));
+        let shared = dir.join("shared");
+        let original = Settings::default();
+        save_workspace_folder(&shared, &original).unwrap();
+        let original_bytes = std::fs::read(shared.join(WORKSPACE_FILE)).unwrap();
+        let mut changed = original;
+        let characters = crate::catalog::workspace_characters(&shared);
+        std::fs::create_dir_all(&characters).unwrap();
+        std::fs::write(characters.join("sample.vrm"), b"local model bytes").unwrap();
+        changed.characters[0].model = Some("@workspace/sample.vrm".into());
+        changed.camera.yaw = 42.0;
+        changed.flow = Some(json!({"nodes":[{"type":"source.vrma","params":{"path":"test.vrma"}}]}));
+        let recovery = save_panel_recovery(&dir, &shared, changed.clone()).unwrap();
+        let loaded = load_workspace_folder(&recovery).unwrap();
+        assert_eq!(loaded.camera.yaw, 42.0);
+        let model = crate::catalog::resolve(&dir, Some(&recovery), loaded.characters[0].model.as_deref().unwrap()).unwrap();
+        assert_eq!(std::fs::read(model).unwrap(), b"local model bytes");
+        assert_eq!(loaded.flow.unwrap()["nodes"][0]["params"]["path"], "../shared/test.vrma");
+        assert_eq!(std::fs::read(shared.join(WORKSPACE_FILE)).unwrap(), original_bytes);
+        assert!(save_panel_recovery(&shared.join(WORKSPACE_FILE), &shared, changed).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -30,6 +30,18 @@ where
     Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
 }
 
+/// A list of numbers; anything else (missing, `null`, a list with something
+/// that is not a number in it) becomes an empty list, so that odd bounds
+/// never keep a file from loading.
+fn numbers<'de, D>(deserializer: D) -> Result<Vec<f32>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = Option::<Value>::deserialize(deserializer)?;
+    let list = value.as_ref().and_then(Value::as_array);
+    Ok(list.and_then(|items| items.iter().map(|x| x.as_f64().map(|x| x as f32)).collect::<Option<Vec<f32>>>()).unwrap_or_default())
+}
+
 /// Convert a JSON index to `usize` if it addresses an element of a list of
 /// length `len`. Negative values (old UniVRM writes `-1` for "none") and
 /// out-of-range values yield `None`.
@@ -140,6 +152,13 @@ pub struct Accessor {
     #[serde(rename = "type")]
     pub ty: String,
     pub sparse: Option<Sparse>,
+    /// Declared bounds, one number per component (glTF requires them for
+    /// `POSITION`). Empty when the file leaves them out or writes
+    /// something that is not a list of numbers.
+    #[serde(deserialize_with = "numbers")]
+    pub min: Vec<f32>,
+    #[serde(deserialize_with = "numbers")]
+    pub max: Vec<f32>,
 }
 
 #[derive(Deserialize, Default, Debug)]

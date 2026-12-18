@@ -54,9 +54,27 @@ pub const CELL_STEP: f32 = 0.03;
 pub const EDGE_SHARE: f32 = 0.5;
 /// Less than this share of changed cells: nothing visible changed.
 pub const STILL: f32 = 0.002;
+/// What the numbers of the table are measured in. Left and right are said
+/// both ways because that is where requests go wrong: a character facing
+/// the camera has its own left on the right side of the picture.
+pub const STAGE: &str = "metres; +Y up, the floor is y = 0; a character at yaw 0 faces +Z, where the default camera stands, so its own left (+X) is the right side of the picture; picture x runs left to right and y top to bottom (0–1); brightness 0–1 as displayed; warmth = red − blue (+ = warm)";
 /// Brightness and warmth are said to have changed beyond these steps.
 pub const BRIGHTNESS_STEP: f32 = 0.02;
 pub const WARMTH_STEP: f32 = 0.01;
+/// Colours are said to have changed when they are more than this many
+/// times as saturated as before, or less than one part in it: at 1.11
+/// times the bundled character changes by one just-noticeable step
+/// (ΔE*ab 2.3; docs/research/2026-12-08_measure-thresholds.md, sections 6
+/// and 7). A ratio, because the same grade moves the mean by little in a
+/// picture that is mostly a grey wall and by a lot in a colourful one.
+pub const COLOUR_RATIO: f32 = 1.10;
+/// ...where there is colour to speak of: with less saturation than this
+/// before and after, the ratio is noise (four times the 0.001 the idle
+/// sway moves the picture's saturation by).
+pub const COLOUR_FLOOR: f32 = 0.004;
+/// The picture's contrast is said to have changed beyond this: three times
+/// what the idle sway moves it by when nothing is changed (0.002).
+pub const CONTRAST_STEP: f32 = 0.006;
 /// A thing counts as in the picture with at least this share of it inside.
 pub const IN_FRAME: f32 = 0.5;
 /// A thing is flagged as hidden from this share on; a character from
@@ -79,6 +97,10 @@ pub struct Scene {
     pub fov_y_deg: f32,
     /// Unit vector from the stage towards the main light.
     pub light: Option<Vec3>,
+    /// The light's warmth (−1…+1) and its brightness in stops, as the manual
+    /// exposure and as the compensation of the automatic one
+    /// (`crate::tree::light_grade`).
+    pub grade: Option<(f64, f64, f64)>,
     /// The scenery shown, if any (its own geometry is not measured).
     pub scenery: Option<String>,
     pub characters: Vec<Character>,
@@ -191,15 +213,20 @@ pub struct Thumb {
     pub brightness: f32,
     /// Mean red minus mean blue as displayed (+ warm, − cool).
     pub warmth: f32,
+    /// Mean over the cells of the largest minus the smallest channel as
+    /// displayed (0 grey, 1 pure colour).
+    pub saturation: f32,
+    /// Standard deviation of the cells' luma (0: one flat tone).
+    pub contrast: f32,
 }
 
 /// What a measurement keeps for the asker's next one to be compared with.
 #[derive(Debug, Clone)]
 pub struct Baseline {
     pub thumb: Thumb,
-    /// Per character row: brightness and warmth of the picture over its
-    /// head and trunk.
-    pub tones: Vec<(usize, [f32; 2])>,
+    /// Per character row: brightness, warmth and saturation of the
+    /// picture over its head and trunk.
+    pub tones: Vec<(usize, [f32; 3])>,
     /// What the motion check found wrong at that measurement (the caller
     /// fills it: src/server.rs), numbers taken out, so that the next table
     /// can say which problems were there before the change.
@@ -252,7 +279,10 @@ impl Thumb {
             .collect();
         let n = cells.len() as f32;
         let mean = cells.iter().fold([0.0f32; 3], |a, c| [a[0] + c[0] / n, a[1] + c[1] / n, a[2] + c[2] / n]);
-        Some(Thumb { w: tw, h: th, cells, spread, brightness: luma(mean), warmth: mean[0] - mean[2] })
+        let saturation = cells.iter().map(|c| c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])).sum::<f32>() / n;
+        let brightness = luma(mean);
+        let contrast = (cells.iter().map(|c| (luma(*c) - brightness).powi(2)).sum::<f32>() / n).sqrt();
+        Some(Thumb { w: tw, h: th, cells, spread, brightness, warmth: mean[0] - mean[2], saturation, contrast })
     }
 
     /// Share of the cells that differ from `before` (none when the picture
@@ -270,23 +300,54 @@ impl Thumb {
         Some(moved as f32 / self.cells.len() as f32)
     }
 
-    /// Brightness and warmth of the cells in a box of the picture (corners
-    /// in 0–1, x across and y down); none when the box is outside it.
-    pub fn tone(&self, lo: [f32; 2], hi: [f32; 2]) -> Option<[f32; 2]> {
+    /// Brightness, warmth and saturation of the cells in a box of the
+    /// picture (corners in 0–1, x across and y down); none when the box is
+    /// outside it. A cell counts by the share of it inside the box: the box
+    /// follows a character that sways, and whole cells would come and go a
+    /// column at a time (a fifth of a trunk four cells wide).
+    pub fn tone(&self, lo: [f32; 2], hi: [f32; 2]) -> Option<[f32; 3]> {
         if self.cells.is_empty() || hi[0] < 0.0 || hi[1] < 0.0 || lo[0] > 1.0 || lo[1] > 1.0 || lo[0] > hi[0] || lo[1] > hi[1] {
             return None;
         }
-        let cell = |v: f32, n: usize| ((v.clamp(0.0, 1.0) * n as f32) as usize).min(n - 1);
-        let (x0, x1, y0, y1) = (cell(lo[0], self.w), cell(hi[0], self.w), cell(lo[1], self.h), cell(hi[1], self.h));
-        let (mut sum, mut n) = ([0.0f32; 3], 0.0f32);
-        for y in y0..=y1 {
-            for c in &self.cells[y * self.w + x0..=y * self.w + x1] {
-                sum = [sum[0] + c[0], sum[1] + c[1], sum[2] + c[2]];
-                n += 1.0;
+        // The cells a span touches, each with the length of it inside the
+        // span (in cells; a span thinner than a cell still counts its cell).
+        let cover = |lo: f32, hi: f32, n: usize| -> Vec<(usize, f32)> {
+            let (a, b) = (lo.clamp(0.0, 1.0) * n as f32, hi.clamp(0.0, 1.0) * n as f32);
+            let (first, last) = ((a as usize).min(n - 1), (b as usize).min(n - 1));
+            (first..=last).map(|i| (i, (b.min(i as f32 + 1.0) - a.max(i as f32)).max(1e-3))).collect()
+        };
+        let (across, down) = (cover(lo[0], hi[0], self.w), cover(lo[1], hi[1], self.h));
+        let (mut sum, mut saturation, mut n) = ([0.0f32; 3], 0.0f32, 0.0f32);
+        for &(y, wy) in &down {
+            for &(x, wx) in &across {
+                let (c, k) = (self.cells[y * self.w + x], wx * wy);
+                sum = [sum[0] + c[0] * k, sum[1] + c[1] * k, sum[2] + c[2] * k];
+                saturation += (c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])) * k;
+                n += k;
             }
         }
         let mean = [sum[0] / n, sum[1] / n, sum[2] / n];
-        Some([luma(mean), mean[0] - mean[2]])
+        Some([luma(mean), mean[0] - mean[2], saturation / n])
+    }
+}
+
+/// How the colours changed from a saturation `was` to `now`, in the
+/// table's words; none within a step, or where there is no colour to
+/// speak of.
+pub fn colour_words(now: f32, was: f32) -> Option<String> {
+    if now.max(was) < COLOUR_FLOOR {
+        return None;
+    }
+    if was < COLOUR_FLOOR / 4.0 {
+        return Some("more colourful (it was black and white)".to_string());
+    }
+    let ratio = now / was;
+    if ratio > COLOUR_RATIO {
+        Some(format!("more colourful (colours ×{ratio:.2})"))
+    } else if ratio < 1.0 / COLOUR_RATIO {
+        Some(format!("less colourful (colours ×{ratio:.2})"))
+    } else {
+        None
     }
 }
 
@@ -776,29 +837,37 @@ pub fn report(scene: &Scene, before: Option<&Baseline>, focus: Focus) -> (Value,
 
     // The picture.
     let thumb = scene.picture.as_ref().and_then(Thumb::of);
-    let picture;
+    let mut picture;
+    // The picture as a whole did not change; whether nothing visible did
+    // waits for the characters (one of them alone may have).
+    let mut still = false;
+    let picture_at = table.len();
     if let (Some(t), Some(p)) = (&thumb, &scene.picture) {
         let mut line = format!("picture: brightness {:.2}, warmth {:+.2}", t.brightness, t.warmth);
-        let mut value = json!({ "width": p.width, "height": p.height, "brightness": r3(t.brightness), "warmth": r3(t.warmth) });
+        let mut value = json!({ "width": p.width, "height": p.height, "brightness": r3(t.brightness), "warmth": r3(t.warmth), "saturation": r3(t.saturation), "contrast": r3(t.contrast) });
         if let Some(b) = before.map(|b| &b.thumb) {
-            value["was"] = json!({ "brightness": r3(b.brightness), "warmth": r3(b.warmth) });
-            let mut words: Vec<&str> = Vec::new();
+            value["was"] = json!({ "brightness": r3(b.brightness), "warmth": r3(b.warmth), "saturation": r3(b.saturation), "contrast": r3(b.contrast) });
+            let mut words: Vec<String> = Vec::new();
             let (db, dw) = (t.brightness - b.brightness, t.warmth - b.warmth);
             if db.abs() > BRIGHTNESS_STEP {
-                words.push(if db > 0.0 { "brighter" } else { "darker" });
+                words.push(if db > 0.0 { "brighter" } else { "darker" }.to_string());
             }
             if dw.abs() > WARMTH_STEP {
-                words.push(if dw > 0.0 { "warmer" } else { "cooler" });
+                words.push(if dw > 0.0 { "warmer" } else { "cooler" }.to_string());
+            }
+            // Colour and contrast are said only when they moved: a grade
+            // changes them without moving any one cell far.
+            words.extend(colour_words(t.saturation, b.saturation));
+            let dc = t.contrast - b.contrast;
+            if dc.abs() > CONTRAST_STEP {
+                words.push(format!("{} (contrast {:.3}, was {:.3})", if dc > 0.0 { "more contrast" } else { "flatter" }, t.contrast, b.contrast));
             }
             line = format!("picture: brightness {:.2} (was {:.2}), warmth {:+.2} (was {:+.2})", t.brightness, b.brightness, t.warmth, b.warmth);
             match t.changed(b) {
                 Some(changed) => {
                     value["changed"] = json!(r3(changed));
                     line.push_str(&format!("; {} of it changed since your last measurement", pct(changed)));
-                    if changed < STILL && words.is_empty() {
-                        line.push_str(": nothing visible changed");
-                        value["says"] = json!("nothing visible changed");
-                    }
+                    still = changed < STILL && words.is_empty();
                 }
                 None => line.push_str("; its size changed since your last measurement"),
             }
@@ -839,13 +908,30 @@ pub fn report(scene: &Scene, before: Option<&Baseline>, focus: Focus) -> (Value,
             light["camera"] = json!(lit);
             light["camera_angle_deg"] = json!(r2(between));
             let height = if pitch >= 0.0 { format!("{pitch:.0}° up") } else { format!("{:.0}° below", -pitch) };
-            table.push(format!("light: from row {}'s {}, {height} ({lit} from the camera)", c.row, side_word(yaw)));
+            let mut line = format!("light: from row {}'s {}, {height} ({lit} from the camera)", c.row, side_word(yaw));
+            // Its warmth and brightness, when they are not the plain ones.
+            if let Some((warmth, manual, auto)) = scene.grade {
+                light["warmth"] = json!(r2(warmth as f32));
+                light["brightness_ev"] = json!(r2(manual as f32));
+                if (manual - auto).abs() > 0.005 {
+                    light["brightness_metered_ev"] = json!(r2(auto as f32));
+                }
+                if warmth.abs() > 0.005 {
+                    line.push_str(&format!("; warmth {warmth:+.2}"));
+                }
+                if (manual - auto).abs() > 0.005 {
+                    line.push_str(&format!("; brightness {manual:+.1} EV with a character alone, {auto:+.1} EV with a scene or furniture"));
+                } else if manual.abs() > 0.005 {
+                    line.push_str(&format!("; brightness {manual:+.1} EV"));
+                }
+            }
+            table.push(line);
         }
     }
 
     // Characters.
     let mut characters = Vec::new();
-    let mut tones: Vec<(usize, [f32; 2])> = Vec::new();
+    let mut tones: Vec<(usize, [f32; 3])> = Vec::new();
     let mut camera = json!({ "fov_deg": r2(scene.fov_y_deg), "eye": arr(scene.eye) });
     for c in &scene.characters {
         let j = &c.joints;
@@ -1013,18 +1099,21 @@ pub fn report(scene: &Scene, before: Option<&Baseline>, focus: Focus) -> (Value,
             if let Some(t) = tone {
                 entry["brightness"] = json!(r3(t[0]));
                 entry["warmth"] = json!(r3(t[1]));
+                entry["saturation"] = json!(r3(t[2]));
                 line.push_str(&format!("; brightness {:.2}, warmth {:+.2}", t[0], t[1]));
                 if let Some(w) = tone_was {
-                    entry["was"] = json!({ "brightness": r3(w[0]), "warmth": r3(w[1]) });
+                    entry["was"] = json!({ "brightness": r3(w[0]), "warmth": r3(w[1]), "saturation": r3(w[2]) });
                     line.push_str(&format!(" (was {:.2}, {:+.2}", w[0], w[1]));
-                    let mut words: Vec<&str> = Vec::new();
+                    let mut words: Vec<String> = Vec::new();
                     if (t[0] - w[0]).abs() > BRIGHTNESS_STEP {
-                        words.push(if t[0] > w[0] { "brighter" } else { "darker" });
+                        words.push(if t[0] > w[0] { "brighter" } else { "darker" }.to_string());
                     }
                     if (t[1] - w[1]).abs() > WARMTH_STEP {
-                        words.push(if t[1] > w[1] { "warmer" } else { "cooler" });
+                        words.push(if t[1] > w[1] { "warmer" } else { "cooler" }.to_string());
                     }
+                    words.extend(colour_words(t[2], w[2]));
                     if !words.is_empty() {
+                        still = false;
                         entry["says"] = json!(words.join(", "));
                         line.push_str(&format!(": {}", words.join(", ")));
                     }
@@ -1194,10 +1283,17 @@ pub fn report(scene: &Scene, before: Option<&Baseline>, focus: Focus) -> (Value,
     if let Some(name) = &scene.scenery {
         table.push(format!("scenery {name} is shown; it is not measured (it can still hide things)"));
     }
+    // No cell of the picture moved and no character changed its tone.
+    if still {
+        if let Some(line) = table.get_mut(picture_at) {
+            line.push_str(": nothing visible changed");
+        }
+        picture["says"] = json!("nothing visible changed");
+    }
     table.extend(flags.iter().map(|f| format!("! {f}")));
     let value = json!({
         "ok": true,
-        "stage": "metres; +Y up; a character faces its +Z and its left is +X; picture x runs left to right and y top to bottom (0–1); brightness 0–1 as displayed; warmth = red − blue (+ warm)",
+        "stage": STAGE,
         "picture": picture, "light": light, "camera": camera, "characters": characters, "things": things,
         "scenery": scene.scenery, "stale": scene.stale, "flags": flags, "table": table,
     });
@@ -1305,6 +1401,21 @@ mod tests {
     }
 
     #[test]
+    fn colours_are_judged_by_how_many_times_more_saturated() {
+        // The same grade on a colourful picture and on one that is mostly
+        // a grey wall: the mean moves by 0.019 and by 0.0012, both by 1.2.
+        assert_eq!(colour_words(0.118, 0.099).as_deref(), Some("more colourful (colours ×1.19)"));
+        assert_eq!(colour_words(0.0072, 0.0060).as_deref(), Some("more colourful (colours ×1.20)"));
+        assert_eq!(colour_words(0.027, 0.052).as_deref(), Some("less colourful (colours ×0.52)"));
+        assert_eq!(colour_words(0.0, 0.099).as_deref(), Some("less colourful (colours ×0.00)"));
+        assert_eq!(colour_words(0.099, 0.0).as_deref(), Some("more colourful (it was black and white)"));
+        // Within a step, and where there is no colour to speak of.
+        assert_eq!(colour_words(0.108, 0.099), None);
+        assert_eq!(colour_words(0.092, 0.099), None);
+        assert_eq!(colour_words(0.0030, 0.0010), None);
+    }
+
+    #[test]
     fn the_picture_numbers_say_brighter_and_warmer() {
         let grey = Thumb::of(&flat(200, 100, [128, 128, 128])).unwrap();
         assert!((grey.brightness - 128.0 / 255.0).abs() < 1e-3 && grey.warmth.abs() < 1e-4);
@@ -1324,6 +1435,9 @@ mod tests {
         assert!((corner.changed(&grey).unwrap() - 0.0625).abs() < 0.01);
         assert!(corner.tone([0.02, 0.02], [0.2, 0.2]).unwrap()[1] > 0.4);
         assert!(corner.tone([0.5, 0.5], [0.9, 0.9]).unwrap()[1].abs() < 1e-4);
+        // And its saturation: red 255 over green and blue 128.
+        assert!((corner.tone([0.02, 0.02], [0.2, 0.2]).unwrap()[2] - 127.0 / 255.0).abs() < 0.02);
+        assert!(corner.tone([0.5, 0.5], [0.9, 0.9]).unwrap()[2].abs() < 1e-4);
         assert!(corner.tone([1.2, 0.0], [1.5, 0.5]).is_none());
         assert_eq!(Thumb::of(&flat(100, 100, [0, 0, 0])).unwrap().changed(&grey), None);
         // An edge that moves by a pixel or two (idle sway) changes nothing;
@@ -1339,6 +1453,26 @@ mod tests {
         };
         assert_eq!(edge(98).changed(&edge(97)), Some(0.0));
         assert!(edge(99).changed(&edge(97)).unwrap() > 0.0);
+    }
+
+    #[test]
+    fn a_box_counts_each_cell_by_the_share_of_it_inside() {
+        // One pixel per cell: the left half red, the right half grey.
+        let mut p = flat(48, 30, [128, 128, 128]);
+        for y in 0..30 {
+            for x in 0..24 {
+                p.rgb[(y * 48 + x) * 3..][..3].copy_from_slice(&[255, 0, 0]);
+            }
+        }
+        let t = Thumb::of(&p).unwrap();
+        let saturation = |from: f32| t.tone([from / 48.0, 0.2], [(from + 4.0) / 48.0, 0.8]).unwrap()[2];
+        // Four cells wide, two of them red; a quarter of a cell to the
+        // right, a quarter of a red cell less (not a whole column at once).
+        assert!((saturation(22.0) - 0.5).abs() < 1e-3);
+        assert!((saturation(22.25) - 0.4375).abs() < 1e-3);
+        assert!((saturation(22.5) - 0.375).abs() < 1e-3);
+        // A box thinner than a cell reads the cell it is in.
+        assert!((t.tone([0.1, 0.5], [0.1, 0.5]).unwrap()[2] - 1.0).abs() < 1e-3);
     }
 
     fn camera() -> (Vec3, Mat4) {
@@ -1363,6 +1497,7 @@ mod tests {
             view_proj,
             fov_y_deg: 40.0,
             light: Some(Vec3::new(0.3, 0.5, 1.0)),
+            grade: None,
             scenery: None,
             characters,
             things,
@@ -1492,8 +1627,39 @@ mod tests {
             }
         }
         let (v, _) = report(&scene, base.as_ref(), Focus::Names);
-        assert_eq!(v["characters"][0]["says"], "warmer");
+        // (The picture of the test stage is grey to begin with.)
+        assert_eq!(v["characters"][0]["says"], "warmer, more colourful (it was black and white)");
         let line = v["table"][3].as_str().unwrap();
-        assert!(line.starts_with("row 0 in the picture: seen from the front, full body, head 50% across") && line.ends_with(": warmer)"), "{line}");
+        assert!(
+            line.starts_with("row 0 in the picture: seen from the front, full body, head 50% across") && line.ends_with(": warmer, more colourful (it was black and white))"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn a_change_of_the_character_alone_is_not_nothing() {
+        let mut scene = stage(vec![person()], Vec::new());
+        // A picture with some colour everywhere.
+        for px in scene.picture.as_mut().unwrap().rgb.chunks_mut(3) {
+            px.copy_from_slice(&[140, 128, 116]);
+        }
+        let (_, base) = report(&scene, None, Focus::Names);
+        let (v, _) = report(&scene, base.as_ref(), Focus::Names);
+        assert_eq!(v["picture"]["says"], "nothing visible changed");
+        assert!(v["table"][0].as_str().unwrap().ends_with(": nothing visible changed"), "{}", v["table"][0]);
+        // Where the character stands the colours grow by a third, each
+        // channel by less than a cell's step: no cell of the picture counts
+        // as changed and its means hardly move, but the character did change.
+        let p = scene.picture.as_mut().unwrap();
+        for y in 0..90 {
+            for x in 70..90 {
+                p.rgb[(y * 160 + x) * 3] = 144;
+                p.rgb[(y * 160 + x) * 3 + 2] = 112;
+            }
+        }
+        let (v, _) = report(&scene, base.as_ref(), Focus::Names);
+        assert_eq!(v["characters"][0]["says"], "warmer, more colourful (colours ×1.33)");
+        assert!(v["picture"]["says"].is_null(), "{}", v["picture"]);
+        assert!(v["table"][0].as_str().unwrap().ends_with("0% of it changed since your last measurement"), "{}", v["table"][0]);
     }
 }

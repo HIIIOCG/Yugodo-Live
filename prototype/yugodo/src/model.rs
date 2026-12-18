@@ -348,7 +348,59 @@ pub fn load_info(path: &Path) -> Res<Info> {
         .unwrap_or_default();
     let root = gltf::parse_json(&json)?;
     let version = vrm::detect(&root)?;
-    Ok(vrm::build_info(&root, version, &name, file_size))
+    let mut info = vrm::build_info(&root, version, &name, file_size);
+    info.height = declared_height(&root, version);
+    Ok(info)
+}
+
+/// Every model faces +Z, towards the default camera: VRM 0.x models face
+/// -Z and are turned half a turn about +Y, VRM 1.0 models face +Z already
+/// (the glTF convention).
+fn facing_transform(version: VrmVersion) -> Mat4 {
+    match version {
+        VrmVersion::V0 => Mat4::from_rotation_y(std::f32::consts::PI),
+        VrmVersion::V1 => Mat4::IDENTITY,
+    }
+}
+
+/// How tall the rest pose stands, from the bounds the file declares for
+/// its vertex positions: no vertex is read, so listing many files stays
+/// cheap. A skinned mesh is taken where its vertices are stored (a VRM is
+/// bound in its rest pose), an unskinned one where its node puts it.
+/// `None` when no visible mesh declares bounds. Within a centimetre of the
+/// measured height on the eleven bundled characters
+/// (docs/research/2026-12-08_param-effects.md).
+fn declared_height(root: &Root, version: VrmVersion) -> Option<f32> {
+    let node_world = world_matrices(root, facing_transform(version), &mut Vec::new());
+    let visible = scene_nodes(root);
+    let (mut low, mut high) = (f32::INFINITY, f32::NEG_INFINITY);
+    for (index, node) in root.nodes.iter().enumerate() {
+        if !visible[index] {
+            continue;
+        }
+        let Some(mesh) = idx(node.mesh, root.meshes.len()) else { continue };
+        let skinned = idx(node.skin, root.skins.len()).is_some_and(|skin| !root.skins[skin].joints.is_empty());
+        for primitive in &root.meshes[mesh].primitives {
+            let Some(position) = idx(primitive.attributes.get("POSITION").copied(), root.accessors.len()) else { continue };
+            let (min, max) = (&root.accessors[position].min, &root.accessors[position].max);
+            if min.len() < 3 || max.len() < 3 {
+                continue;
+            }
+            if skinned {
+                low = low.min(min[1]);
+                high = high.max(max[1]);
+                continue;
+            }
+            for corner in 0..8 {
+                let pick = |axis: usize| if (corner >> axis) & 1 == 0 { min[axis] } else { max[axis] };
+                let y = node_world[index].transform_point3(Vec3::new(pick(0), pick(1), pick(2))).y;
+                low = low.min(y);
+                high = high.max(y);
+            }
+        }
+    }
+    let height = high - low;
+    (height.is_finite() && height > 0.0).then_some(height)
 }
 
 /// Parse a `.vrm` file already in memory.
@@ -362,6 +414,7 @@ pub fn load_bytes(data: Vec<u8>, file_name: &str) -> Res<Model> {
         min: built.bounds_min.to_array(),
         max: built.bounds_max.to_array(),
     });
+    info.height = Some(built.bounds_max.y - built.bounds_min.y);
     Ok(Model {
         info,
         version,
@@ -893,13 +946,7 @@ fn build(
     let bin = container.bin.clone().map(|range| &data[range]);
     let buffers = Buffers { root, bin };
 
-    // Orientation: VRM 0.x models face -Z, VRM 1.0 models face +Z (the glTF
-    // convention). Turning 0.x models half a turn about +Y makes every model
-    // face +Z, towards the default camera.
-    let root_transform = match version {
-        VrmVersion::V0 => Mat4::from_rotation_y(std::f32::consts::PI),
-        VrmVersion::V1 => Mat4::IDENTITY,
-    };
+    let root_transform = facing_transform(version);
     let node_world = world_matrices(root, root_transform, warnings);
     let visible = scene_nodes(root);
 

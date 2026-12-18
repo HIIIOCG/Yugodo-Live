@@ -1060,6 +1060,13 @@ pub struct CharacterAnim {
     /// Every node's world rotation at rest, to tell a bone's turn from rest
     /// (props held in a hand).
     rest_rotations: Vec<Quat>,
+    /// The legs, for keeping the feet on the ground (src/foot_ik.rs); none
+    /// when the model has no complete leg.
+    feet: Option<crate::foot_ik::Feet>,
+    /// The foot grounding's memory between frames.
+    grounding: crate::foot_ik::FootGrounding,
+    /// Keep the feet on the ground (the window's `ik.foot_grounding`).
+    pub foot_grounding: bool,
     pub warnings: Vec<String>,
 }
 
@@ -1073,6 +1080,17 @@ fn hip_line(rig: &rig::Rig) -> Option<Vec3> {
 }
 
 /// Box around the positions of these node matrices.
+/// The box around the humanoid bones only: hair, skirt and other spring
+/// joints swing with every head turn, and counting them made the camera
+/// zoom in and out with the hair.
+fn body_box(rig: &rig::Rig, transform: Mat4) -> Option<(Vec3, Vec3)> {
+    let bones: Vec<Mat4> = rig::HumanoidBone::ALL.iter().filter_map(|b| rig.bone_world(*b)).collect();
+    if bones.len() < 3 {
+        return joint_box(rig.world().iter(), transform);
+    }
+    joint_box(bones.iter(), transform)
+}
+
 fn joint_box<'a>(world: impl Iterator<Item = &'a Mat4>, transform: Mat4) -> Option<(Vec3, Vec3)> {
     let mut found = None;
     for m in world {
@@ -1108,7 +1126,10 @@ impl CharacterAnim {
             pose_loop: Default::default(),
             roam: None,
             rest_rotations: rig.world().iter().map(|m| m.to_scale_rotation_translation().1).collect(),
-            rest_joints: joint_box(rig.world().iter(), Mat4::IDENTITY),
+            rest_joints: body_box(&rig, Mat4::IDENTITY),
+            feet: crate::foot_ik::Feet::of(&rig),
+            grounding: Default::default(),
+            foot_grounding: false,
             rig,
             warnings,
         })
@@ -1194,7 +1215,7 @@ impl CharacterAnim {
     pub fn framing(&self, model: &GpuModel, place: Mat4) -> crate::camera::Subject {
         let rest = model.subject.transformed(place);
         let root = place * model.root_transform;
-        let (Some(posed), Some((rest_lo, rest_hi))) = (joint_box(self.rig.world().iter(), root), self.rest_joints)
+        let (Some(posed), Some((rest_lo, rest_hi))) = (body_box(&self.rig, root), self.rest_joints)
         else {
             return rest;
         };
@@ -1226,8 +1247,9 @@ impl CharacterAnim {
     }
 
     /// Advance by `dt` seconds with this pose and these expression weights,
-    /// and send the result to the GPU. `offset` is where the character
-    /// stands (world metres), beside the others.
+    /// and send the result to the GPU. `place` is where the character
+    /// stands (world metres), beside the others; `ground` what it stands on
+    /// (its feet are kept on it, see [`CharacterAnim::foot_grounding`]).
     #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
@@ -1239,6 +1261,7 @@ impl CharacterAnim {
         gpu: &crate::render::Gpu,
         model: &GpuModel,
         place: Mat4,
+        ground: &dyn crate::ground::Ground,
     ) -> AnimTimes {
         let mut times = AnimTimes::default();
 
@@ -1256,7 +1279,7 @@ impl CharacterAnim {
         }
 
         // One step; the rig reports each stage's time itself.
-        let stages = self.pose_rig(pose, sway, dt);
+        let stages = self.pose_rig(pose, sway, dt, Some((place * model.root_transform, ground)));
         times.pose_ms = stages.pose.as_secs_f64() * 1000.0;
         times.spring_ms = stages.springs.as_secs_f64() * 1000.0;
         times.joints_ms = stages.matrices.as_secs_f64() * 1000.0;
@@ -1307,7 +1330,13 @@ impl CharacterAnim {
     /// its `loop_weight`), the body turned by `sway` (radians), the pose's
     /// node poses and skirt helpers, then the rig (spring bones advanced by
     /// `dt` seconds). Nothing of the GPU.
-    fn pose_rig(&mut self, mut pose: rig::HumanoidPose, sway: f32, dt: f64) -> rig::FrameTimings {
+    ///
+    /// With `ground` (the world transform of the rig's space and what the
+    /// character stands on), the feet are kept on it after the pose
+    /// (src/foot_ik.rs) while [`CharacterAnim::foot_grounding`] is on and
+    /// the character is not in a feature's pose (sitting: the motion check
+    /// places those).
+    fn pose_rig(&mut self, mut pose: rig::HumanoidPose, sway: f32, dt: f64, ground: Option<(Mat4, &dyn crate::ground::Ground)>) -> rig::FrameTimings {
         // Roaming (src/roam.rs): the standing / walking pose, the feature
         // pose (sitting) mixed in by the seat weight, then the head look.
         let roam_seat = self.roam.as_ref().map(|l| l.seat);
@@ -1373,7 +1402,48 @@ impl CharacterAnim {
         self.rig.set_skirt_colliders(&colliders);
         self.rig.set_skirt_gravity(gravity);
 
-        self.rig.update(&pose, dt.clamp(0.0, 0.25))
+        let dt = dt.clamp(0.0, 0.25);
+        let Some((root, ground)) = ground.filter(|_| self.feet.is_some()) else {
+            return self.rig.update(&pose, dt);
+        };
+        // The same stages as `Rig::update`, the feet in between.
+        let start = Instant::now();
+        self.rig.apply_pose(&pose);
+        let posed = Instant::now();
+        // Standing or walking: all of it; sitting down: less and less.
+        let standing = match (roam_seat, &self.pose_override) {
+            (Some(seat), _) => 1.0 - seat.clamp(0.0, 1.0),
+            (None, Some(_)) => 0.0,
+            (None, None) => 1.0,
+        };
+        let amount = if self.foot_grounding { standing } else { 0.0 };
+        if let Some(feet) = &self.feet {
+            feet.ground(&mut self.grounding, &mut self.rig, root, ground, amount, dt as f32);
+        }
+        let grounded = Instant::now();
+        self.rig.run_springs(dt);
+        let sprung = Instant::now();
+        self.rig.update_joint_matrices();
+        rig::FrameTimings { pose: posed - start, collision: grounded - posed, springs: sprung - grounded, matrices: sprung.elapsed() }
+    }
+
+    /// The feet as last posed: how much of the grounding is applied, how
+    /// far it lowers the pelvis (metres), and the lowest point of the left
+    /// and of the right sole above `ground` (metres; negative: under it).
+    pub fn feet_status(&self, model: &GpuModel, place: Mat4, ground: &dyn crate::ground::Ground) -> Option<(f32, f32, [Option<f32>; 2])> {
+        let feet = self.feet.as_ref()?;
+        let soles = feet.pose(&self.rig, place * model.root_transform).map(|leg| {
+            let leg = leg?;
+            let above = |p: Vec3| ground.cast_down(p).map(|hit| p.y - hit.point.y);
+            Some(above(leg.heel)?.min(above(leg.toe)?))
+        });
+        Some((self.grounding.weight(), self.grounding.pelvis_drop(), soles))
+    }
+
+    /// How far the foot grounding lowers the pelvis now (metres) and how
+    /// much of it is applied (0 off … 1 on); none without legs.
+    pub fn grounding(&self) -> Option<(f32, f32)> {
+        self.feet.as_ref().map(|_| (self.grounding.pelvis_drop(), self.grounding.weight()))
     }
 
     /// The joint palette of the skeleton as it is now, in the order the
@@ -1417,6 +1487,9 @@ impl CharacterAnim {
             sway: Default::default(),
             pose_loop: Default::default(),
             rest_rotations: self.rest_rotations.clone(),
+            feet: self.feet.clone(),
+            grounding: Default::default(),
+            foot_grounding: false,
             warnings: Vec::new(),
         }
     }
@@ -1431,7 +1504,7 @@ impl CharacterAnim {
         self.sway.angle = sway;
         self.rig.reset_springs();
         for _ in 0..steps.max(1) {
-            self.pose_rig(pose.clone(), sway, 1.0 / 60.0);
+            self.pose_rig(pose.clone(), sway, 1.0 / 60.0, None);
         }
         self.fill_palette(layout, root);
         &self.palette
@@ -1500,6 +1573,109 @@ mod tests {
         // The document is a valid workflow for the registry with our node.
         let workflow: Workflow = serde_json::from_value(flow).unwrap();
         assert!(workflow.nodes.iter().any(|n| n.kind == "source.expression"));
+    }
+
+    /// The default character (HairSample_Female, VRM 0.x), if it is here.
+    fn default_character() -> Option<CharacterAnim> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("models/vroid-hairsample-female/HairSample_Female.vrm");
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("skipped: HairSample_Female.vrm is not here");
+            return None;
+        };
+        Some(CharacterAnim::new(&bytes).unwrap())
+    }
+
+    /// Lowest point of both soles in the world after `frames` frames of
+    /// this pose, with the feet on `FlatGround` at y = 0.
+    fn lowest_sole(anim: &mut CharacterAnim, pose: &rig::HumanoidPose, frames: usize) -> f32 {
+        let floor = crate::ground::FlatGround::default();
+        for _ in 0..frames {
+            anim.pose_rig(pose.clone(), 0.0, 1.0 / 60.0, Some((Mat4::IDENTITY, &floor)));
+        }
+        let feet = anim.feet.clone().unwrap();
+        let legs = feet.pose(&anim.rig, Mat4::IDENTITY);
+        legs.iter().flatten().flat_map(|l| [l.heel.y, l.toe.y]).fold(f32::INFINITY, f32::min)
+    }
+
+    #[test]
+    fn the_default_characters_feet_stay_on_the_floor() {
+        let Some(mut anim) = default_character() else { return };
+        // Both legs are found through the VRM's humanoid bone map.
+        let feet = anim.feet.clone().expect("legs");
+        assert!(feet.has_pelvis());
+        assert!(feet.pose(&anim.rig, Mat4::IDENTITY).iter().all(Option::is_some));
+        let hips = anim.rig.to_standard(anim.rig.bone_world(rig::HumanoidBone::Hips).unwrap().w_axis.truncate());
+        let leg_bones = |anim: &CharacterAnim| {
+            let at = |b| anim.rig.bone_world(b).unwrap().w_axis.truncate();
+            use rig::HumanoidBone::*;
+            ((at(LeftLowerLeg) - at(LeftUpperLeg)).length(), (at(LeftFoot) - at(LeftLowerLeg)).length(), at(Hips).y)
+        };
+        let mut pose = rig::HumanoidPose::new();
+        pose.hips_position = Some(hips);
+        // At rest the soles are on the model's floor (y = 0) already.
+        let rest = lowest_sole(&mut anim, &pose, 1);
+        assert!(rest.abs() < 0.01, "{rest}");
+        let (thigh, shin, hips_y) = leg_bones(&anim);
+
+        // The motion puts the hips 5 cm too low. Off: the feet are 5 cm
+        // under the floor.
+        pose.hips_position = Some(hips - Vec3::Y * 0.05);
+        let off = lowest_sole(&mut anim, &pose, 30);
+        assert!((off - (rest - 0.05)).abs() < 1e-3, "{off}");
+        // On: lifted out (the knees bend), the hips stay where the motion
+        // put them, the bones keep their lengths.
+        anim.foot_grounding = true;
+        let on = lowest_sole(&mut anim, &pose, 30);
+        assert!(on > -1e-3 && on < 2e-3, "{on}");
+        let (thigh_now, shin_now, hips_now) = leg_bones(&anim);
+        assert!((thigh_now - thigh).abs() < 1e-4 && (shin_now - shin).abs() < 1e-4);
+        assert!((hips_now - (hips_y - 0.05)).abs() < 1e-3, "{hips_now}");
+        assert_eq!(anim.grounding().map(|g| g.1), Some(1.0));
+
+        // The hips 2 cm too high on straight legs: the feet are planted
+        // and the pelvis comes down for them.
+        pose.hips_position = Some(hips + Vec3::Y * 0.02);
+        let planted = lowest_sole(&mut anim, &pose, 90);
+        assert!(planted.abs() < 2e-3, "{planted}");
+        let (drop, _) = anim.grounding().unwrap();
+        assert!(drop > 0.01 && drop < 0.03, "{drop}");
+        assert!((leg_bones(&anim).2 - (hips_y + 0.02 - drop)).abs() < 1e-3);
+
+        // A feature's pose (sitting): the grounding fades out and the pose
+        // is the motion's again.
+        anim.pose_override = Some(Default::default());
+        let seated = lowest_sole(&mut anim, &pose, 30);
+        assert_eq!(anim.grounding().map(|g| g.1), Some(0.0));
+        assert!((seated - (rest + 0.02)).abs() < 1e-3, "{seated}");
+
+        // The motion check's copy never grounds: it measures the pose itself.
+        assert!(!anim.probe().foot_grounding);
+    }
+
+    #[test]
+    fn a_model_without_leg_bones_is_left_alone() {
+        let Some(anim) = default_character() else { return };
+        use rig::HumanoidBone::*;
+        // One shin missing: the other leg still works.
+        let mut rig = anim.rig.clone();
+        let mut map = rig.bone_map().clone();
+        map.remove(LeftLowerLeg);
+        rig.set_bone_map(map.clone());
+        let feet = crate::foot_ik::Feet::of(&rig).expect("the right leg");
+        let legs = feet.pose(&rig, Mat4::IDENTITY);
+        assert!(legs[0].is_none() && legs[1].is_some());
+        // No complete leg: nothing to ground, and posing works as before.
+        map.remove(RightFoot);
+        rig.set_bone_map(map);
+        assert!(crate::foot_ik::Feet::of(&rig).is_none());
+        let mut legless = anim.probe();
+        legless.feet = None;
+        legless.foot_grounding = true;
+        let floor = crate::ground::FlatGround::default();
+        let before = legless.rig.world().to_vec();
+        legless.pose_rig(rig::HumanoidPose::new(), 0.0, 1.0 / 60.0, Some((Mat4::IDENTITY, &floor)));
+        assert_eq!(legless.rig.world().len(), before.len());
+        assert_eq!(legless.grounding(), None);
     }
 
     #[test]

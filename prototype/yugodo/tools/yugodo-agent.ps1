@@ -59,12 +59,17 @@ function Get-Identity {
     if (-not $name) { $name = $env:YUGODO_AGENT_NAME }
     if (-not $name) {
         if ($env:CLAUDECODE -or $env:CLAUDE_CODE_SESSION_ID) { $name = 'Claude Code' }
-        elseif ($env:CODEX_SANDBOX -or $env:CODEX_HOME) { $name = 'Codex' }
+        elseif ($env:CODEX_THREAD_ID -or $env:CODEX_SANDBOX -or $env:CODEX_HOME) { $name = 'Codex' }
         else { $name = 'AI' }
     }
     $session = $env:YUGODO_AGENT_SESSION
     if (-not $session) { $session = $env:CLAUDE_CODE_SESSION_ID }
+    if (-not $session -and $name -eq 'Codex') { $session = $env:CODEX_THREAD_ID }
     $join = [ordered]@{ name = $name }
+    if ($env:YUGODO_CHAT_URL) { $join.chat_url = $env:YUGODO_CHAT_URL }
+    elseif ($name -eq 'Codex' -and $env:CODEX_THREAD_ID) {
+        $join.chat_url = "codex://threads/$($env:CODEX_THREAD_ID)"
+    }
     if ($env:AI_AGENT) { $join.agent = $env:AI_AGENT }
     if ($session) { $join.session = $session }
     if ($env:CLAUDE_CODE_HOST_SESSION_ID) { $join.host_session = $env:CLAUDE_CODE_HOST_SESSION_ID }

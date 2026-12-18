@@ -1,6 +1,6 @@
 {
   "name": "yugodo",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "VTube through Gemini: install and run your Yugodo Live 3D character by talking: character, camera, light, scene.",
   "mcpServers": {
     "yugodo": {

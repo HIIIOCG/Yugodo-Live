@@ -9,7 +9,7 @@
 | 路徑 | 用途 |
 | --- | --- |
 | `/` | 檢視網頁（內嵌在執行檔裡，不載入任何外部資源） |
-| `/api/models` | 模型清單：名稱、標題、VRM 版本、作者、授權、檔案大小，以及使用中的顯示卡 |
+| `/api/models` | 模型清單：名稱、標題、VRM 版本、作者、授權、檔案大小、站著的身高（`height`，公尺；從檔案裡每個網格的範圍算，不用把模型載進來），以及使用中的顯示卡 |
 | `/api/model?name=` | 單一模型的完整資料，內容和 `info` 指令相同 |
 | `/api/render.png?name=&preset=&yaw=&pitch=&dist=&w=&h=&bg=&light_az=&light_el=` | 繪製結果（PNG）。`w`、`h` 會被限制在 64 到 2048 之間，預設 768；光的角度沒給就用預設 |
 
@@ -24,7 +24,10 @@
 | `GET /api/window` | 視窗的狀態：程式的 `pid` 和控制埠 `port`（多開時用來分辨是哪一個）、是哪一份 Yugodo（`version`、`channel`、`commit`、`branch`、`label`，見「版本和管道」）、顯示中的模型、大小、3D 區域（`viewport`）、每秒張數、視角、光、介面狀態（`ui`）、可復原／重做的步數、效能數字（`perf`）、最近的錯誤 |
 | `GET /api/window/frame.png` | 3D 區域現在顯示的畫面（PNG，和 3D 區域一樣大），**不含介面** |
 | `GET /api/window/perf` | 效能顯示的數字 |
-| `GET /api/window/measure` | 量測表（`src/measure.rs`）：舞台現在的樣子寫成數字，讓 AI 拿數字對照使用者要的，不用靠看小圖判斷。回 `characters`（每個角色的姿勢、坐或站在什麼上面、兩手拿什麼和碰到什麼、景別、頭在畫面的位置、被什麼擋住、身上的亮度和冷暖）、`things`（每個功能包物件的大小、位置、放在什麼上面、離角色多遠、入鏡和被擋的比例）、`camera`、`light`（從角色的哪一側、仰角）、`picture`（亮度 0–1、冷暖＝紅減藍、跟同一個呼叫者上次量的時候比有多少畫面變了）、`flags`（問題）和 `table`（同樣內容的幾行字，問題在最後、以 `!` 開頭）。`things=all`（預設）每個物件一行、`things=<功能 id>` 只列那一包、`things=names` 只列名字；`brief=1` 只回 `table`；`check=1` 把快速版動作驗證找到的穿模和懸空也列進問題，上次量的時候就有的會註明。門檻和來源見 `docs/research/2026-12-08_measure-thresholds.md` |
+| `GET /api/window/measure` | 量測表（`src/measure.rs`）：舞台現在的樣子寫成數字，讓 AI 拿數字對照使用者要的，不用靠看小圖判斷。回 `characters`（每個角色的姿勢、坐或站在什麼上面、兩手拿什麼和碰到什麼、景別、頭在畫面的位置、被什麼擋住、身上的亮度、冷暖和彩度，跟上次比變亮變暗、變暖變冷、顏色變成幾倍）、`things`（每個功能包物件的大小、位置、放在什麼上面、離角色多遠、入鏡和被擋的比例）、`camera`、`light`（從角色的哪一側、仰角）、`picture`（亮度 0–1、冷暖＝紅減藍、彩度、對比，跟同一個呼叫者上次量的時候比有多少畫面變了；畫面每一格都沒動、每個角色也都沒變時才說 `nothing visible changed`）、`flags`（問題）和 `table`（同樣內容的幾行字，問題在最後、以 `!` 開頭）。`things=all`（預設）每個物件一行、`things=<功能 id>` 只列那一包、`things=names` 只列名字；`brief=1` 只回 `table`；`check=1` 把快速版動作驗證找到的穿模和懸空也列進問題，上次量的時候就有的會註明。門檻和來源見 `docs/research/2026-12-08_measure-thresholds.md` |
+| `GET /api/window/stage` | 舞台卡：AI 動手前要知道的事，一次讀完（`card`，一行一件）。第一行是單位和方向的約定（公尺、+Y 朝上、角色 yaw 0 面向 +Z 也就是預設鏡頭、角色自己的左邊是畫面右邊、畫面 x 由左到右 y 由上到下）；接著是量測表（同 `measure?brief=1&things=names&check=1`）、最近的錯誤（有的話，`!` 開頭）、可以載入的角色（名稱、標題、身高、已經在台上的是第幾行）和場景檔，最後是每個節點現在的值（同 `find` 不帶 `q`）。角色超過 30 個只列前 30 個 |
+| `GET /api/window/find?q=&limit=` | 找參數（`src/tree.rs`）：`q` 是一個詞或使用者的整句話，中英文都行（`shadow`、`背景`、`燈光暖一點`）。回 `found`，最對得上的在前，一行一個：`<節點 id>.<參數> = 現在的值 (範圍或選項) 名稱 — 往上調會怎樣`。方向都是在視窗上量過才寫的（數字在 `docs/research/2026-12-08_param-effects.md`）。預設回 8 行，`limit` 最多 30；不帶 `q` 回每個節點和它現在的值 |
+| `POST /api/window/set` | 一次設多個值，算一步復原：body 是 `{"<節點 id>.<參數>": 值, …}`，例如 `{"display/quality.saturation": 1.2, "character/0/model.yaw": 30}`。回 `set`，一行一個存進去的值；數字超出範圍會收進範圍並在那一行寫明。有一個路徑或值不對就整批不做，錯誤訊息列出最接近的路徑 |
 | `GET /api/window/motion-check` | 動作驗證：每個角色的整段動作（坐姿、來回動作、搖擺、每個旋鈕兩端、走動的每個站點）用骨架的複製品在背景逐一擺出來，對功能包零件的真實網格量穿模和支撐。`ok: true` 是交件條件；`row=N`、`quick=1`、`all=1`。說明見 `features/README.md` 的「穿模：每次都要自己檢查」（`src/motion_check.rs`、`src/clip_check.rs`） |
 | `POST /api/window/motion-fit?row=N` | 只動角色把它修到過關：腰的位置和姿勢裡的角度、站點的位置，並算出旋鈕的安全範圍；`apply=1` 把姿勢和站點寫回功能包（一步可復原），再加 `ranges=1` 連旋鈕範圍也寫，`budget_s` 搜尋時間上限。家具不動。管坐高的旋鈕可以調到原本的範圍外（最多 15 cm），範圍跟著搬：坐多高是身材和座面決定的，換了角色原本的範圍就不適用。`merge=1` 把寫回的改動併進同一個 AI 的上一步（復原時一起回去），`brief=1` 只回調了什麼（`moved`）和還剩什麼（`left`、`next`）。送功能包（`POST /api/window/feature`）時視窗已經自動做一次 |
 | `GET /api/window/motion-scenario?row=N&state=…` | 一個狀態匯出成情境：角色照那個狀態擺好＋周圍零件的 binary glTF（`part=glb`）、分析要用的資料（`part=meta`）、這個角色有哪些狀態（`part=states`）。給 `tools/motion-demo/` 做 Blender 示範檔 |
@@ -40,6 +43,7 @@
 | `POST /api/window/card` | 新增或替換一張 AI 卡片（JSON body） |
 | `POST /api/window/card/remove?id=` | 移除一張 AI 卡片 |
 | `POST /api/window/feature` | 新增或替換一個功能包（JSON body）：用形狀拼的物件、蓋過動作的姿勢、旋鈕卡片。回應附 `motion_check`；沒過關的角色會先自動調到合身（只動角色，和這包同一步復原，`motion_check.fitted` 列出調了什麼），`fit=0` 不調、`check=0` 不驗。格式與做法見 [features/README.md](../features/README.md)，範例 `features/gaming-chair.json`；`GET /api/window` 的 `features` 回報每個物件的位置、轉角與套了姿勢的角色 |
+| `POST /api/mesh` | 只建不放，量一份 `shape: "mesh"` 的建模食譜（JSON body：食譜，或帶 `mesh` 的零件）：`size_m`、`min`/`max`/`center`、`vertices`/`faces`/`triangles`、`closed`（有沒有破洞、翻面）、`volume_m3`、`area_m2`、`tags`（每個標籤的面數、面積、朝向、中心）、`steps`、`problems`；食譜錯了回 400 並說哪一步。不需要視窗。寫法見 [features/README.md](../features/README.md) 的「自己建模」 |
 | `POST /api/window/feature/remove?id=` | 移除一個功能包和它的卡片 |
 | `POST /api/window/undo`、`POST /api/window/redo` | 復原、重做 |
 | `GET /api/window/history` | 復原紀錄：每一步的說明、來源（panel、mouse、keyboard、ai、workspace）、改了哪些節點參數；AI 帶 `X-Agent` 做的步驟多一個 `author`（見「是哪個 AI 在改」） |
@@ -55,7 +59,7 @@
 | `POST /api/window/view?preset=&yaw=&pitch=&dist=&panx=&pany=&panz=&reset=` | 改視角，只改有給的項目；`reset=1` 先回到預設再套用其餘項目 |
 | `POST /api/window/view?fixed=1&eye=x,y,z&target=x,y,z&fov=` | 固定鏡頭：釘在世界座標（公尺）、不跟角色，`fov` 是垂直視野（度，5 到 120，沒給是 30）；`preset=fixed` 等於 `fixed=1`。只給 `fixed=1` 是把鏡頭凍結在現在的位置；`fixed=0` 回到跟隨。回答裡的 `view` 有確切的 `eye`／`target`／`fov`（見「固定鏡頭與視角書籤」） |
 | `POST /api/window/view?save=<名稱>`、`?recall=<名稱>`、`?forget=<名稱>` | 視角書籤：把現在的鏡頭存成這個名字、切到存好的視角（變成固定鏡頭）、刪掉。可以和上面的參數一起給（先改視角，再 `recall`、`save`、`forget`）。沒有這個名字回 404 |
-| `POST /api/window/light?az=&el=&reset=` | 改光的方向（度），只改有給的項目；`reset=1` 先回到預設的光 |
+| `POST /api/window/light?az=&el=&warmth=&brightness=&reset=` | 改光，只改有給的項目。`az`、`el` 是主光的方向（度）；`warmth` −1 到 +1（0 是中性，正的偏暖、負的偏冷，存成畫面的色溫 `display/quality.wb_temperature`）；`brightness` 是曝光的級數（0 是正常，正的變亮，同時寫 `exposure_ev` 和 `exposure_compensation`，台上只有角色或有家具都有效）。一次給的幾項算一步復原；`reset=1` 先把方向、冷暖、亮度都回到預設 |
 | `POST /api/window/vsync?on=1\|0` | 開關垂直同步 |
 | `POST /api/window/crowd?count=&model=&springs=1\|0&near=&layout=grid\|city` | `layout=city`：人群變成房間後窗外的城市街景（分區照 `target/city-layout.md`、活動照 `target/city-plan.md`），每個人做自己的事：對面人行道兩個方向走（有人邊走邊滑手機、提購物袋、提公事包、兩人並肩聊天、外送抱箱子、慢跑）、在斑馬線兩端等，行人綠燈才過（60 秒週期，35–55 秒；`crowd::pedestrian_green(time)` 給交通號誌對齊）、等公車（對面站牌站著等）、發傳單（手往路人伸）、三四人圍一圈聊天比手勢、咖啡座坐著喝咖啡、小吃攤老闆和排隊的人、手搖飲排隊、廣場長椅看書吃便當、街頭藝人彈吉他和圍觀拍手、小孩繞圈跑（縮小 0.65）、掃地、拍照自拍、走進便利商店再提袋子出來。手上的小東西（手機、杯子、袋子、書、便當、傳單、掃把、吉他、箱子）是另一個 instanced 模型，每格跟著手骨（或胸口）位置。誰做什麼由編號決定，同樣人數每次都一樣；窗外三公尺內不站人：近側人行道（窗前）留空，沒有人的位置比 z = −4.6 更靠近房間（牆外面是 −1.52），讓從後窗照進來的陽光和街景不被擋住；走路、聊天、發傳單、等公車都在對面人行道和廣場，過馬路的人在近側只沿著路緣走開、綠燈前回來等；人群不投影子（角色陰影圖只涵蓋房間，以前只有房間附近的人有影子、在街上變成黑塊），走到馬路上的只有綠燈時的過馬路的人。建議 600 人：`POST /api/window/crowd?count=600&model=shapell-vrm1/shapell.vrm&springs=1&layout=city`，姿勢約 2.5–3.5 ms（23 執行緒）。不給 `layout` 或 `layout=grid` 是下面的壓力測試。姿勢執行緒在 Windows 用高於一般的優先權，同時有 cargo 編譯佔滿 CPU 時才不會整格等到幾百毫秒 |
 | `POST /api/window/crowd?...&models=a.vrm,b.vrm&weights=3,1,n2`（或 `models=all`） | 混合人群：每個模型一批 instanced，誰用哪個模型由編號和比重決定（同樣的請求每次一樣）；`weights` 是相對比重，`n2` 表示剛好 2 個人（吉祥物用）。`models=all`（同 `auto`）掃 `models/` 和下一層資料夾 底下所有 `.vrm`（不含 `models/private/`），名字有 banana／mascot 的只放 2 個。不管單一或多個模型，每個人都有自己的髮色（黑、深棕、棕、深金、少數染色）和衣服、褲子／外套、鞋子的顏色（自然低彩度的色票，約一成保留原色），材質照名字分類（Hair／Tops、cloth／Bottoms、blazer、jacket／Shoes），臉、眼睛、皮膚（Face、Eye、Skin、Body）絕不染；顏色放在每人骨架矩陣的最後一格，著色器（`shader.wgsl` 的 `crowd_tint`）照材質平均亮度換色、保留原本貼圖的明暗。身高 0.92–1.06 倍、肩寬 0.94–1.06 倍。狀態 `GET /api/window` 的 `crowd.models` 列出每個模型幾個人。建議：`POST /api/window/crowd?count=600&springs=1&layout=city&models=vroid-hairsample-female/HairSample_Female.vrm,shapell-vrm1/shapell.vrm,cool-banana/24_CoolBanana.vrm&weights=1,1,n2` |
@@ -142,6 +146,33 @@ AI 開的 Yugodo（`yugodo-mcp` 的 `yugodo_open`、安裝程式、`start.ps1 -H
 - **滑鼠和顯示視窗**（2026-12-10）：面板上的滑鼠跟視窗裡一樣（左鍵拖曳旋轉、右鍵／中鍵／Shift＋左鍵拖曳移動、Ctrl＋左鍵拖曳移燈光、滾輪縮放、雙擊回預設視角），送 POST `pointer?kind=rotate|pan|light|zoom|reset&dx=&dy=&h=&notches=`：`dx`、`dy` 是面板上的 CSS 像素，`pan` 另帶畫面高度 `h` 讓滑鼠下的點跟著走，`zoom` 的 `notches` 正值拉近；每個值限 ±4000、`h` 至少 16。不等視窗回覆就回 `{"ok":true}`；面板把移動累加起來，一次只送一個請求。右下角按鈕送 POST `show`，把收在系統匣的視窗叫出來並移到最前面。這兩個是使用者自己的手，不算 AI 的復原步驟；拖曳和滾輪停 0.5 秒才算一步，跟視窗裡一樣。
 - **串流** `stream`：一條長回應，每格是 4 位元組 little-endian 長度＋JPEG（長度 0 是保活）；只有有人在看時視窗才在 GPU 上縮圖、讀回、編碼，最多同時 8 條（多的回 429）。
 - **跨站**：只有 `Origin` 符合白名單的網頁拿得到 CORS 回應（預設 `https://*.claudemcpcontent.com`、`https://*.web-sandbox.oaiusercontent.com`；環境變數 `YUGODO_PANEL_ORIGINS` 可以逗號分隔再加，例如模擬器的 `http://localhost:4311`）。其他來源連預檢都是 403。`/api/...` 照舊拒絕所有跨站請求。
+
+### 自動介面的建議泡泡
+
+視窗的規則引擎依照舞台、模型、場景、追蹤裝置與先前完成的操作建立選單。原生視窗、MCP App 面板及 AI 讀取同一份資料。舞台穩定約 0.8 秒後開始顯示。
+
+| 操作 | 介面 |
+|---|---|
+| 讀取選單 | `GET /api/window/suggestions` 或 `yugodo_suggestions`。快照版本 3，含 `enabled`、`revision`、`suggestions`、`ai_generation` 和 `menu`。初始圓球預設收合。視窗與面板分別在 menu.welcome_seen 和 menu.panel_welcome_seen 記錄是否按過「下一步」，面板以 POST `/panel/suggestions/action?do=welcome_next` 確認。展開後首頁四個設定操作，另有一個文字連結。手機與 webcam 在 secondary 附上雙語追蹤類型。 |
+| 換輪／返回 | `POST /api/window/suggestions/action?do=enter&round=<id>&revision=N` 或 `do=back`。面板在本地記錄自己的路徑。 |
+| 點選與收合 | `do=run&id=<id>&revision=N&choice=<值>` 提交選項；`do=dismiss` 關閉一項建議，`do=collapse`／`expand` 收合或展開。 |
+| 自動介面偏好 | `do=enable`／`disable` 切換；`do=reset` 清除完成、關閉和自訂建議，回到首輪。 |
+| AI 更新建議 | `POST /api/window/bubbles` 或 `yugodo_bubbles`，提交 `revision` 和 `options`。每項提供 `label`，並從現有 `round` 或待編輯的 `prompt` 中擇一。提供二至三項，或用空陣列恢復自動建議。修訂過期回 409。 |
+
+例如 AI 可讀取現況，以目前的 revision 提交下列兩個選項。使用者選取後才會執行下一步。
+
+```json
+{"revision":12,"options":[{"label":"選一位角色","round":"character"},{"label":"請 AI 調光","prompt":"請幫我把舞台燈光調暖一點。"}]}
+```
+
+- 每個一般選單都有 `id=talk_ai, kind=chat_link` 小字連結。使用者點擊後回到此視窗最近操作者的 AI 聊天；面板使用本機票券 POST `/panel/suggestions/action?do=return_chat`。成功回 200，缺少該操作者的精確連結回 409。AI 提供的建議句仍能使用草稿編輯器。選單的 `enter`、`back`、`action` 用於導航或提交，`picker` 提供角色、場景或裝置選項，`qr` 顯示手機配對碼，`chat`、`prompt` 開啟對話輸入。角色與場景選項取自視窗目前可用的資源。
+- 面板用本機票券讀取 `/panel/suggestions`、`/panel/suggestions/thumbnail` 和 `/panel/suggestions/qr.svg`，在 `/panel/suggestions/action` 提交使用者操作。選單支援 `rev` 以略過重傳。畫面保護區與主要角色的投影（`menu.primary_actor`）隨角色位置更新。
+- 支援使用者送訊的聊天主機會在面板的讀取請求帶 `chat=1`。獨立視窗在只有一個可用面板時可交出草稿，原票券取得 `native_draft` 後以 `POST /panel/chat/ack?id=N` 確認。傳送訊息到聊天須由使用者按下送出。沒有聊天主機時保留文字並提供複製。
+- 原生視窗及聊天面板共用自動建議，面板泡泡直接連本機；截圖、面板串流和 Spout 影像本身不含泡泡，面板在視訊上方另行繪製。
+
+### 登記返回聊天的位置
+
+在 `POST /api/agents/join` 可附上選填的 `chat_url`。接受 Codex 的 `codex://threads/<UUID>`、ChatGPT 的 `https://chatgpt.com/c/<UUID>`、Claude 的 `https://claude.ai/chat/<UUID>`。工具使用本機 Codex 提供的 `CODEX_THREAD_ID`，其他 MCP 主機可於每次調用帶上 `_meta["yugodo/chat_url"]`，或在會修改舞台的工具參數附上確切的 `chat_url`。獨立程序可明確設定 `YUGODO_CHAT_URL`。最近的操作者成功改變舞台才更新返回目標，沒有提供對話連結時回報無法返回。
 
 ### 安全
 

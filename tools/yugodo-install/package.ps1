@@ -110,7 +110,13 @@ if (-not (Test-Path $exe)) { throw "missing $exe; build it first" }
 if (-not (Test-Path $mcpExe)) { throw "missing $mcpExe; build it first (cargo build --profile dist --bin yugodo --bin yugodo-mcp)" }
 if (-not (Test-Path $agentExe)) { throw "missing $agentExe; build it first (cargo build --release in tools\yugodo-relay\agent)" }
 # Never ship a development or test build (also with -NoBuild).
-$identity = (& $mcpExe --identity | Out-String) | ConvertFrom-Json
+# The label is UTF-8 (正式版); Windows PowerShell 5.1 would decode it with the
+# console code page (950 on a zh-TW PC) and break the JSON.
+$oldOutEnc = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    $identity = (& $mcpExe --identity | Out-String) | ConvertFrom-Json
+} finally { [Console]::OutputEncoding = $oldOutEnc }
 if ($identity.channel -ne 'release') { throw "$mcpExe is a '$($identity.channel)' build (commit $($identity.commit)); rebuild with YUGODO_CHANNEL=release (run without -NoBuild)" }
 Write-Step "build: version $($identity.version), channel $($identity.channel), commit $($identity.commit)"
 

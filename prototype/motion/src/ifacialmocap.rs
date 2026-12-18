@@ -7,7 +7,10 @@
 //! ```
 //!
 //! Blend shapes are `name-value` (v1) or `name&value` (v2), values 0..100.
-//! Head and eye angles are Unity-style Euler angles in degrees.
+//! Head and eye angles are Euler angles in degrees, composed in Unity's
+//! order but turning the standard (right-handed) way: `+x` looks down, `+y`
+//! turns towards the person's own left, `+z` tilts the top of the head
+//! towards their right shoulder.
 //!
 //! Conversion rules (the same as Yugo's iFacialMocap receiver):
 //!
@@ -16,13 +19,18 @@
 //!   shapes are kept as custom expressions;
 //! - the head rotation becomes the `head` bone, the eye rotations the
 //!   `leftEye` / `rightEye` bones: Euler angles composed in Unity's order
-//!   (Z, then X, then Y), then converted from Unity to the standard frame;
+//!   (Z, then X, then Y) and used as they are, with no Unity-to-standard
+//!   flip. The official sample proves it: both eyes look in
+//!   (`eyeLookIn_R`, `eyeLookIn_L`) while `rightEye` has `y = +2.4` and
+//!   `leftEye` `y = -1.7`, so `+y` turns towards the person's left, which is
+//!   `+y` in the standard frame and `-y` in Unity's. Flipping as if the
+//!   values were Unity's turned the head and eyes the wrong way;
 //! - the head position is not used.
 //!
 //! Mirroring swaps left and right expressions and eyes and negates yaw and
 //! roll, which is what [`crate::MotionFrame::mirrored`] does to the result.
 
-use crate::coords::{unity_euler_degrees, unity_rotation};
+use crate::coords::{normalized, unity_euler_degrees};
 use crate::{ExpressionKey, HumanoidBone, MotionFrame};
 
 /// Most blend shapes kept from one frame (ARKit sends 52).
@@ -118,9 +126,10 @@ fn parse_numbers(list: &str) -> Vec<f32> {
         .collect()
 }
 
-/// Euler degrees in Unity's convention to a rotation in the standard frame.
+/// iFacialMocap Euler degrees to a rotation in the standard frame (Unity's
+/// composition order, standard axes: see the module notes).
 fn euler_to_standard(degrees: [f32; 3]) -> Option<glam::Quat> {
-    unity_rotation(unity_euler_degrees(degrees[0], degrees[1], degrees[2]).to_array())
+    normalized(unity_euler_degrees(degrees[0], degrees[1], degrees[2]))
 }
 
 /// Convert a parsed frame into standard data stamped with `timestamp` seconds.
@@ -199,12 +208,61 @@ mod tests {
         let text = "=head#0,30,0,0,0,0|";
         let plain = convert(text, 0.0, Options::default());
         let head = plain.pose.get(HumanoidBone::Head).unwrap();
-        // Unity +30 degrees about Y becomes -30 degrees about Y here.
-        assert!(angle_between(head, Quat::from_rotation_y((-30.0f32).to_radians())) < 1e-5);
+        // +30 degrees about Y stays +30 degrees about Y (towards the left).
+        assert!(angle_between(head, Quat::from_rotation_y(30.0f32.to_radians())) < 1e-5);
 
         let mirrored = convert(text, 0.0, Options { mirror: true });
         let head = mirrored.pose.get(HumanoidBone::Head).unwrap();
-        assert!(angle_between(head, Quat::from_rotation_y(30.0f32.to_radians())) < 1e-5);
+        assert!(angle_between(head, Quat::from_rotation_y((-30.0f32).to_radians())) < 1e-5);
+    }
+
+    /// Where the character's face points after `q` (it faces +Z, its left is +X).
+    fn forward(q: Quat) -> Vec3 {
+        q * Vec3::Z
+    }
+
+    #[test]
+    fn every_head_axis_turns_like_the_person() {
+        // Yaw: the person turns to their own left, the character to its left (+X).
+        let left = convert("=head#0,25,0|", 0.0, Options::default());
+        let f = forward(left.pose.get(HumanoidBone::Head).unwrap());
+        assert!(f.x > 0.4 && f.y.abs() < 1e-5, "{f:?}");
+        // Mirrored, it turns to its right instead, like a mirror image.
+        let mirrored = convert("=head#0,25,0|", 0.0, Options { mirror: true });
+        let f = forward(mirrored.pose.get(HumanoidBone::Head).unwrap());
+        assert!(f.x < -0.4, "{f:?}");
+
+        // Pitch: +x looks down, mirrored or not.
+        for mirror in [false, true] {
+            let down = convert("=head#20,0,0|", 0.0, Options { mirror });
+            let f = forward(down.pose.get(HumanoidBone::Head).unwrap());
+            assert!(f.y < -0.3 && f.x.abs() < 1e-5, "{f:?}");
+        }
+
+        // Roll: +z tips the top of the head towards the right shoulder (-X).
+        let tilt = convert("=head#0,0,20|", 0.0, Options::default());
+        let up = tilt.pose.get(HumanoidBone::Head).unwrap() * Vec3::Y;
+        assert!(up.x < -0.3, "{up:?}");
+        let tilt = convert("=head#0,0,20|", 0.0, Options { mirror: true });
+        let up = tilt.pose.get(HumanoidBone::Head).unwrap() * Vec3::Y;
+        assert!(up.x > 0.3, "{up:?}");
+    }
+
+    #[test]
+    fn official_sample_eyes_look_in_and_down_like_their_blendshapes() {
+        // The sample has eyeLookIn_R 9, eyeLookIn_L 4 and eyeLookDown on both:
+        // each eye turns towards the nose and down.
+        let frame = convert(OFFICIAL_SAMPLE, 0.0, Options::default());
+        let right = forward(frame.pose.get(HumanoidBone::RightEye).unwrap());
+        let left = forward(frame.pose.get(HumanoidBone::LeftEye).unwrap());
+        // The right eye sits on -X, so in is +X; the left eye's in is -X.
+        assert!(right.x > 0.0 && left.x < 0.0, "{right:?} {left:?}");
+        assert!(right.y < 0.0 && left.y < 0.0, "{right:?} {left:?}");
+        // Mirrored, the eyes swap bones and still look in.
+        let mirrored = convert(OFFICIAL_SAMPLE, 0.0, Options { mirror: true });
+        let right = forward(mirrored.pose.get(HumanoidBone::RightEye).unwrap());
+        let left = forward(mirrored.pose.get(HumanoidBone::LeftEye).unwrap());
+        assert!(right.x > 0.0 && left.x < 0.0, "{right:?} {left:?}");
     }
 
     #[test]

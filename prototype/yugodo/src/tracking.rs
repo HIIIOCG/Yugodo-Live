@@ -32,6 +32,8 @@ use connect_motion::mix::{BodyMask, mix_expressions, mix_pose};
 use connect_motion::one_euro::FrameFilter;
 use connect_motion::coords::slerp_shortest;
 use connect_motion::{BodyPart, HumanoidBone, MotionFrame, Quat};
+
+pub mod head_split;
 pub use connect_motion::udp::Listen;
 use flow::{BuildCtx, ComputeCtx, Data, DataType, Motion, NodeImpl, NodeType, ParamSpec, PortSpec, Registry};
 
@@ -152,6 +154,8 @@ pub struct SourceStatus {
     /// The source is a picture (webcam or video file), so the card can show
     /// a preview of it.
     pub picture: bool,
+    #[serde(skip)]
+    pub webcam: bool,
     /// iPhone sources: the phone that is sending (found by itself when no
     /// IP was given).
     pub phone: Option<String>,
@@ -173,6 +177,11 @@ pub struct Status {
 pub struct Slot {
     body: Mutex<Option<(MotionFrame, Instant)>>,
     face: Mutex<Option<(MotionFrame, Instant)>>,
+    pub(crate) recorder: Mutex<crate::face_take::Recorder>,
+    pub(crate) preview_settings: [Mutex<crate::capture_preview::Settings>; 2],
+    face_input: Mutex<Option<(MotionFrame, Instant)>>,
+    face_is_phone: AtomicBool,
+    face_workflow_mirror: AtomicBool,
     /// Body smoothing 0..1 (f32 bits), set by the node from its parameter.
     smooth: AtomicU32,
     /// The body frames are raw (VMC): the node smooths them every displayed
@@ -185,6 +194,8 @@ pub struct Slot {
     /// [`epoch`] plus one (0 = never). The body thread only builds previews
     /// while this is recent, so a hidden or collapsed preview costs nothing.
     preview_wanted: AtomicU64,
+    landmarks: Mutex<Option<(crate::capture_preview::Landmarks, Instant)>>,
+    landmarks_wanted: Mutex<Option<Instant>>,
 }
 
 /// A downscaled frame of the body source with what was detected on it, for
@@ -289,11 +300,55 @@ impl Slot {
         *lock(&self.face) = Some((frame, Instant::now()));
     }
     pub fn clear(&self) {
+        *lock(&self.landmarks) = None;
+        *lock(&self.preview) = None;
         *lock(&self.body) = None;
+        self.clear_face();
+    }
+    /// Take the next face frame's head rotation as straight ahead (the
+    /// same as [`Request::CalibrateFace`]).
+    pub(crate) fn calibrate_face(&self) {
+        self.calibrate.store(true, Ordering::Relaxed);
+    }
+
+    /// Convert between the preview's mirror setting and the displayed direction.
+    /// A separate workflow reflection reverses both the avatar and the phone preview.
+    pub(crate) fn phone_mirror(&self, mirror: bool) -> bool {
+        mirror ^ self.face_workflow_mirror.load(Ordering::Relaxed)
+    }
+
+    fn live_settings(&self, mut settings: LiveSettings) -> LiveSettings {
+        self.face_workflow_mirror.store(settings.face_mirror, Ordering::Relaxed);
+        if self.face_is_phone.load(Ordering::Relaxed) {
+            let preview = lock(&self.preview_settings[crate::capture_preview::Kind::Phone as usize]);
+            settings.face_mirror = self.phone_mirror(preview.mirror);
+            settings.head_split = preview.head_split.enabled.then_some(preview.head_split);
+        }
+        settings
+    }
+
+    pub(crate) fn preview_face(&self) -> Option<MotionFrame> {
+        Self::fresh(&self.face_input).or_else(|| self.face())
+    }
+    fn clear_face(&self) {
+        lock(&self.recorder).stop(Instant::now());
+        *lock(&self.face_input) = None;
         *lock(&self.face) = None;
     }
+    pub(crate) fn face_received(&self) -> bool { lock(&self.face).is_some() }
+
+    pub(crate) fn landmarks(&self) -> (Option<crate::capture_preview::Landmarks>, bool) {
+        *lock(&self.landmarks_wanted) = Some(Instant::now());
+        let data = lock(&self.landmarks);
+        (data.as_ref().filter(|(_, at)| at.elapsed() < FRESH).map(|(points, _)| points.clone()), lock(&self.body).is_some())
+    }
+
     fn fresh(cell: &Mutex<Option<(MotionFrame, Instant)>>) -> Option<MotionFrame> {
         lock(cell).as_ref().filter(|(_, at)| at.elapsed() < FRESH).map(|(f, _)| f.clone())
+    }
+    /// Whether the current camera is still delivering frames to the character.
+    pub fn body_is_fresh(&self) -> bool {
+        lock(&self.body).as_ref().is_some_and(|(_, at)| at.elapsed() < FRESH)
     }
     /// Body data if it is recent.
     pub fn body(&self) -> Option<MotionFrame> {
@@ -393,21 +448,28 @@ impl Hub {
                 self.body.remove(&character);
                 *lock(&slot(character).body) = None;
                 *lock(&slot(character).preview) = None;
+                *lock(&slot(character).landmarks) = None;
                 let label = match &source {
                     BodySource::Camera { name, .. } => name.clone(),
                     BodySource::VideoFile(path) => file_name(path),
                     BodySource::Vmc { port, listen } => format!("VMC {}:{port}", listen.address()),
                 };
-                self.body.insert(character, Worker::spawn(label, move |stop, status| run_body(source, character, stop, status)));
+                self.body.insert(character, Worker::spawn(label, move |stop, status| {
+                    lock(&status).webcam = matches!(source, BodySource::Camera { .. });
+                    run_body(source, character, stop, status)
+                }));
             }
             Request::StopBody { character } => {
                 self.body.remove(&character);
                 *lock(&slot(character).body) = None;
                 *lock(&slot(character).preview) = None;
+                *lock(&slot(character).landmarks) = None;
             }
             Request::StartFace { character, source } => {
                 self.face.remove(&character);
-                *lock(&slot(character).face) = None;
+                let slot = slot(character);
+                slot.clear_face();
+                slot.face_is_phone.store(matches!(&source, FaceSource::Phone(_)), Ordering::Relaxed);
                 let label = match &source {
                     FaceSource::Vmc { port, listen } => format!("VMC {}:{port}", listen.address()),
                     FaceSource::Phone(Some(ip)) => format!("iFacialMocap {ip}"),
@@ -420,7 +482,7 @@ impl Hub {
             }
             Request::StopFace { character } => {
                 self.face.remove(&character);
-                *lock(&slot(character).face) = None;
+                slot(character).clear_face();
             }
             Request::CalibrateFace { character } => slot(character).calibrate.store(true, Ordering::Relaxed),
             Request::ListCameras => match crate::tracking_capture::list_devices() {
@@ -699,6 +761,13 @@ fn run_body(source: BodySource, character: usize, stop: Arc<AtomicBool>, status:
                 // the card shows it; the card takes the latest one (older
                 // ones are simply replaced).
                 let now = Instant::now();
+                let want_points = lock(&slot.landmarks_wanted).is_some_and(|at| at.elapsed() < PREVIEW_WANTED_FOR);
+                if want_points {
+                    let points = crate::capture_preview::Landmarks::new(&result.observation, frame.width, frame.height);
+                    *lock(&slot.landmarks) = Some((points, now));
+                } else {
+                    *lock(&slot.landmarks) = None;
+                }
                 if slot.preview_wanted() && now >= preview_due {
                     // Keep the rhythm (a 30 fps source gives every second
                     // frame) without bursting after a pause.
@@ -882,12 +951,15 @@ impl FacePublisher {
     }
 
     fn publish(&mut self, mut frame: MotionFrame, arrived: Instant, status: &Mutex<SourceStatus>) {
+        lock(&self.slot.recorder).push(arrived, &frame);
         if let Some(head) = frame.pose.get(HumanoidBone::Head) {
             if self.slot.calibrate.swap(false, Ordering::Relaxed) {
                 self.offset = head;
             }
             frame.pose.set(HumanoidBone::Head, self.offset.conjugate() * head);
         }
+        // After calibration, so the preview faces front with the character.
+        *lock(&self.slot.face_input) = Some((frame.clone(), arrived));
         let frame = self.filter.update(&frame);
         self.slot.publish_face(frame);
         let mut s = lock(status);
@@ -909,21 +981,32 @@ fn run_face(source: FaceSource, character: usize, stop: Arc<AtomicBool>, status:
                 Ok(t) => t,
                 Err(e) => return fail(&status, format!("{}: {e}", path.display())),
             };
-            let frames = connect_motion::ifacialmocap::parse_recording(&text, 60.0, Default::default());
+            let (frames, period) = if text.trim_start().starts_with('{') {
+                match crate::face_take::Recorder::read(&text) {
+                    Ok(take) => take,
+                    Err(e) => return fail(&status, e),
+                }
+            } else {
+                let frames = connect_motion::ifacialmocap::parse_recording(&text, 60.0, Default::default());
+                let period = Duration::from_secs_f64(frames.len() as f64 / 60.0);
+                (frames, period)
+            };
             if frames.is_empty() {
                 return fail(&status, "the recording has no frames");
             }
-            let mut index = 0u64;
+            let mut index = 0;
+            let mut cycle = started;
             while !stop.load(Ordering::Relaxed) {
-                let due = started + Duration::from_secs_f64(index as f64 / 60.0);
+                let due = cycle + Duration::from_secs_f64(frames[index].timestamp);
                 if let Some(wait) = due.checked_duration_since(Instant::now()) {
                     std::thread::sleep(wait.min(Duration::from_millis(5)));
                     continue;
                 }
-                let mut frame = frames[(index % frames.len() as u64) as usize].clone();
-                frame.timestamp = index as f64 / 60.0;
+                let mut frame = frames[index].clone();
+                frame.timestamp = (due - started).as_secs_f64();
                 publisher.publish(frame, Instant::now(), &status);
                 index += 1;
+                if index == frames.len() { index = 0; cycle += period; }
             }
         }
         FaceSource::Vmc { port, listen } => {
@@ -1189,6 +1272,7 @@ pub fn register(registry: &mut Registry) {
                         smooth: cx.params.f32(param::SMOOTH),
                         face_weight: cx.params.f32(param::FACE_WEIGHT),
                         face_mirror: cx.params.bool(param::FACE_MIRROR),
+                        head_split: None,
                         display_smooth: false,
                     },
                     state: LiveState::default(),
@@ -1208,6 +1292,9 @@ pub struct LiveSettings {
     pub smooth: f32,
     pub face_weight: f32,
     pub face_mirror: bool,
+    /// Share a phone's head turn with the neck, chest and spine (set from
+    /// the phone preview's settings, not a node parameter).
+    pub head_split: Option<head_split::HeadSplit>,
     /// Smooth the body here, every displayed frame, with `smooth` (set from
     /// the slot: raw VMC frames). Not a node parameter.
     pub display_smooth: bool,
@@ -1223,6 +1310,7 @@ impl Default for LiveSettings {
             smooth: 0.5,
             face_weight: 1.0,
             face_mirror: false,
+            head_split: None,
             display_smooth: false,
         }
     }
@@ -1315,9 +1403,16 @@ pub fn blend_live(
         state.hips_spring = Default::default();
     }
     if let Some(live) = &state.last_face {
-        let live = if settings.face_mirror { live.mirrored() } else { live.clone() };
+        let mut live = if settings.face_mirror { live.mirrored() } else { live.clone() };
         let weight = settings.face_weight * state.face_fade;
+        let split = settings.head_split.zip(live.pose.get(HumanoidBone::Head));
+        if let Some((split, head)) = split {
+            live.pose.set(HumanoidBone::Head, split.head(head));
+        }
         frame.pose = mix_pose(&frame.pose, &live.pose, weight, &BodyMask::only(&[BodyPart::Head]));
+        if let Some((split, head)) = split {
+            split.apply_back(&mut frame.pose, head, weight);
+        }
         frame.expressions = mix_expressions(&frame.expressions, &live.expressions, weight);
     }
     frame_to_motion(&frame)
@@ -1335,7 +1430,8 @@ impl NodeImpl for LiveSource {
         slot.set_smooth(self.settings.smooth);
         self.settings.display_smooth = slot.body_raw();
         let dt = if cx.pulse.dt > 0.0 { cx.pulse.dt as f32 } else { 1.0 / 60.0 };
-        let out = blend_live(&base, slot.body(), slot.face(), &self.settings, &mut self.state, dt);
+        let settings = slot.live_settings(self.settings);
+        let out = blend_live(&base, slot.body(), slot.face(), &settings, &mut self.state, dt);
         Ok(vec![Data::Motion(Arc::new(out))])
     }
 }
@@ -1344,6 +1440,36 @@ impl NodeImpl for LiveSource {
 mod tests {
     use super::*;
     use connect_motion::coords::angle_between;
+
+    #[test]
+    fn capture_bubbles_expire_stale_samples_and_only_request_body_landmarks() {
+        use crate::capture_preview::{self, Kind, Landmarks};
+        let row = 74;
+        let slot = slot(row);
+        let preview = |kind| capture_preview::sample(kind, Some(row)).status();
+        assert_eq!(preview(Kind::Phone), "waiting");
+        assert_eq!(preview(Kind::Body), "waiting");
+        assert!(!slot.preview_wanted());
+        assert!(lock(&slot.landmarks_wanted).is_some());
+        let frame = connect_motion::ifacialmocap::convert("jawOpen-90|eyeBlink_L-85|", 0.0, Default::default());
+        slot.publish_face(frame.clone());
+        let capture_preview::Sample::Live(image) = capture_preview::sample(Kind::Phone, Some(row)) else { panic!("missing face") };
+        assert_ne!(&image, capture_preview::neutral());
+        let stale = Instant::now() - FRESH;
+        *lock(&slot.face) = Some((frame.clone(), stale));
+        assert_eq!(preview(Kind::Phone), "lost");
+        slot.publish_body(frame.clone());
+        let empty = Landmarks::new(&Default::default(), 640, 480);
+        *lock(&slot.landmarks) = Some((empty.clone(), Instant::now()));
+        assert_eq!(preview(Kind::Body), "no_pose");
+        *lock(&slot.landmarks) = Some((empty, stale));
+        *lock(&slot.body) = Some((frame, stale));
+        assert_eq!(preview(Kind::Body), "lost");
+        slot.clear();
+        assert_eq!(preview(Kind::Phone), "waiting");
+        assert_eq!(preview(Kind::Body), "waiting");
+        assert!(slot.preview().is_none());
+    }
 
     #[test]
     fn preview_downscale_keeps_aspect_and_averages() {
@@ -1488,6 +1614,81 @@ mod tests {
         // against the rest pose (idle has no right arm).
         let right = bone(&out, vrma::HumanBone::RightUpperArm);
         assert!(angle_between(right, Quat::from_rotation_z(-0.25)) < 1e-4, "{right:?}");
+    }
+
+    #[test]
+    fn phone_face_and_capture_preview_share_one_reflection() {
+        use crate::capture_preview::Kind;
+        use connect_motion::{ArkitBlendShape as Shape, ExpressionKey, coords::mirror_rotation};
+
+        let slot = Slot::default();
+        slot.face_is_phone.store(true, Ordering::Relaxed);
+        let frame = connect_motion::ifacialmocap::convert(
+            "eyeBlink_L-85|=head#12,25,-18|leftEye#4,15,3|",
+            0.0,
+            Default::default(),
+        );
+        let head = frame.pose.get(HumanoidBone::Head).unwrap();
+        let eye = frame.pose.get(HumanoidBone::LeftEye).unwrap();
+        let workflow = LiveSettings::default();
+        assert!(slot.live_settings(workflow).face_mirror);
+
+        for (workflow_mirror, displayed_mirror) in [(false, true), (false, false), (true, false), (true, true)] {
+            let workflow = LiveSettings { face_mirror: workflow_mirror, ..workflow };
+            slot.live_settings(workflow);
+            let stored = Kind::Phone.displayed_mirror(&slot, displayed_mirror);
+            lock(&slot.preview_settings[Kind::Phone as usize]).mirror = stored;
+            let settings = slot.live_settings(workflow);
+
+            assert_eq!(Kind::Phone.displayed_mirror(&slot, stored), displayed_mirror);
+            assert_eq!(settings.face_mirror, displayed_mirror);
+            let out = blend_live(
+                &Motion::default(),
+                None,
+                Some(frame.clone()),
+                &settings,
+                &mut LiveState { face_fade: 1.0, ..LiveState::default() },
+                0.25,
+            );
+            let expected = if displayed_mirror { mirror_rotation(head) } else { head };
+            assert!(angle_between(bone(&out, vrma::HumanBone::Head), expected) < 1e-4);
+            let out = motion_to_frame(&out);
+            let (eye_bone, eye_rotation, blink) = if displayed_mirror {
+                (HumanoidBone::RightEye, mirror_rotation(eye), Shape::EyeBlinkRight)
+            } else {
+                (HumanoidBone::LeftEye, eye, Shape::EyeBlinkLeft)
+            };
+            assert!(angle_between(out.pose.get(eye_bone).unwrap(), eye_rotation) < 1e-4);
+            assert_eq!(out.expressions.get(&ExpressionKey::Arkit(blink)), Some(0.85));
+        }
+
+        slot.face_is_phone.store(false, Ordering::Relaxed);
+        assert!(!slot.live_settings(workflow).face_mirror);
+        assert!(slot.live_settings(LiveSettings { face_mirror: true, ..workflow }).face_mirror);
+    }
+
+    #[test]
+    fn calibrate_makes_the_current_head_straight_ahead_for_character_and_preview() {
+        // A slot no other test uses.
+        let character = 913;
+        let slot = slot(character);
+        let mut publisher = FacePublisher::new(character);
+        let status = Mutex::new(SourceStatus::default());
+        let turned = connect_motion::ifacialmocap::convert("=head#0,20,0|", 0.0, Default::default());
+        let head = turned.pose.get(HumanoidBone::Head).unwrap();
+        publisher.publish(turned.clone(), Instant::now(), &status);
+        assert!(angle_between(slot.preview_face().unwrap().pose.get(HumanoidBone::Head).unwrap(), head) < 1e-4);
+
+        slot.calibrate_face();
+        publisher.publish(turned.clone(), Instant::now(), &status);
+        let preview = slot.preview_face().unwrap().pose.get(HumanoidBone::Head).unwrap();
+        assert!(angle_between(preview, Quat::IDENTITY) < 1e-3, "{preview:?}");
+        // Turning further from there still turns the same way.
+        let further = connect_motion::ifacialmocap::convert("=head#0,35,0|", 0.0, Default::default());
+        publisher.publish(further, Instant::now(), &status);
+        let f = slot.preview_face().unwrap().pose.get(HumanoidBone::Head).unwrap() * glam::Vec3::Z;
+        assert!(f.x > 0.2, "{f:?}");
+        slot.clear();
     }
 
     #[test]
